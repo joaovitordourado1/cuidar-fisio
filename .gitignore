@@ -1,0 +1,16 @@
+# Credenciais e configuração local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependências e saídas futuras
+node_modules/
+.next/
+dist/
+coverage/
+
+# Arquivos locais
+.DS_Store
+*.log
