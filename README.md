@@ -1,6 +1,6 @@
 # Cuidar — Sistema de Gestão Fisioterapêutica
 
-**Situação: proposta e documentação inicial.** Este repositório apresenta o planejamento de um sistema web para apoiar a rotina de uma fisioterapeuta que atende em clínica e em domicílio, com participação de uma profissional parceira. Ainda não há aplicação, banco de dados ou integrações implementados.
+**Situação: proposta, documentação e protótipo interativo.** Este repositório apresenta o planejamento de um sistema web para apoiar a rotina de uma fisioterapeuta que atende em clínica e em domicílio, com participação de uma profissional parceira. Inclui também um protótipo de demonstração, sem banco de dados ou integrações implementados.
 
 ## Problema e objetivo
 
@@ -27,10 +27,22 @@ O sistema é pensado inicialmente para a operação da Paula e de sua parceira, 
 
 ## Proposta tecnológica
 
-Para uma futura implementação, recomenda-se um monólito modular com **Next.js, React, TypeScript, Tailwind CSS, PostgreSQL e Prisma**. A proposta usa Node.js LTS e pnpm, com Docker Compose para o banco local. Autenticação e serviços externos ainda serão escolhidos. Essas tecnologias são planejamento, não dependências já instaladas no projeto.
+Para uma futura implementação, recomenda-se um monólito modular com **Next.js, React, TypeScript, Tailwind CSS, PostgreSQL e Prisma**. A proposta usa Node.js LTS e pnpm, com Docker Compose para o banco local. Autenticação e serviços externos ainda serão escolhidos. Essas tecnologias são planejamento e não são necessárias para executar o protótipo atual.
+
+## Executar o protótipo
+
+O protótipo em `frontend/` usa HTML, CSS e JavaScript e não precisa de instalação de dependências. Na raiz do repositório, inicie um servidor local com Python 3:
+
+```bash
+python3 -m http.server 8000 --directory frontend
+```
+
+Acesse <http://localhost:8000> e encerre o servidor com `Ctrl+C`. Também é possível abrir `frontend/index.html` diretamente no navegador. A fonte visual usa Google Fonts quando há conexão; fontes alternativas são usadas caso contrário.
+
+Os dados de demonstração e as alterações ficam no armazenamento local do navegador. O protótipo não possui banco de dados, autenticação ou controle real de acesso, e as integrações de WhatsApp, Pix e armazenamento em nuvem não estão implementadas. Use somente dados fictícios.
 
 ## Uso deste repositório
 
-Para consultar a proposta, leia os arquivos Markdown no GitHub ou clone o repositório com Git. Não existe comando de instalação ou execução da aplicação nesta fase. Instruções para desenvolvimento, testes e ambiente local serão adicionadas quando houver implementação.
+Para consultar a proposta, leia os arquivos Markdown no GitHub ou clone o repositório com Git. O protótipo permite explorar a interface e as funções de demonstração descritas acima.
 
 O histórico utiliza `main` como branch principal; mudanças futuras podem ser feitas em branches curtas e registradas com commits como `docs: ...`, `feat: ...` e `fix: ...`. Não inclua dados reais de pacientes, credenciais ou arquivos clínicos neste repositório.
