@@ -2,17 +2,22 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import type {
+  ApiErrorDetail,
   ApiSession,
   AuthProfessional,
   PatientCatalogItem,
   ProfessionalCatalogItem,
+  RepeatMonths,
   Role,
+  SeriesEditScope,
   SessionStatus,
 } from '../types/agenda';
 import { agendaApi, ApiClientError } from '../lib/api';
 import {
+  buildLocalWeeklyOccurrences,
   DEFAULT_TIME_ZONE,
   extractLocalCivilDate,
+  extractLocalTimeHHMM,
   getMonday,
   hasHalfOpenOverlap,
   toIsoDate,
@@ -236,23 +241,18 @@ export function CuidarApp() {
     startsAt: string;
     endsAt: string;
     timeZone: string;
+    repeatMonths?: RepeatMonths;
+    scope?: SeriesEditScope;
   }) => {
     if (token && apiOnline) {
-      try {
-        const saved = payload.sessionId
-          ? await agendaApi.rescheduleSession(token, payload.sessionId, {
-              startsAt: payload.startsAt,
-              endsAt: payload.endsAt,
-              timeZone: payload.timeZone,
-              professionalId: payload.professionalId,
-            })
-          : await agendaApi.createSession(token, {
-              patientId: payload.patientId,
-              professionalId: payload.professionalId,
-              startsAt: payload.startsAt,
-              endsAt: payload.endsAt,
-              timeZone: payload.timeZone,
-            });
+      if (payload.sessionId) {
+        const saved = await agendaApi.rescheduleSession(token, payload.sessionId, {
+          startsAt: payload.startsAt,
+          endsAt: payload.endsAt,
+          timeZone: payload.timeZone,
+          professionalId: payload.professionalId,
+          scope: payload.scope || 'SINGLE',
+        });
         const nextDate = extractLocalCivilDate(saved.startsAt, saved.timeZone);
         setSelectedDate(nextDate);
         await fetchWeekFromApi(
@@ -260,23 +260,190 @@ export function CuidarApp() {
           nextDate,
           currentUser.role === 'PARTNER' ? '' : professionalFilter,
         );
-        showToast(payload.sessionId ? 'Horário remarcado.' : 'Agendamento criado.');
+        const count = saved.updatedItems?.length || 1;
+        showToast(
+          count > 1 ? `${count} ocorrências da série remarcadas.` : 'Horário remarcado.',
+        );
         return;
-      } catch (err) {
-        if (err instanceof ApiClientError) {
-          throw new Error(err.message);
-        }
-        throw err;
       }
+
+      if (payload.repeatMonths && payload.repeatMonths > 0) {
+        const seriesRes = await agendaApi.createSeries(token, {
+          patientId: payload.patientId,
+          professionalId: payload.professionalId,
+          startsAt: payload.startsAt,
+          endsAt: payload.endsAt,
+          timeZone: payload.timeZone,
+          repeatMonths: payload.repeatMonths as 1 | 2 | 3,
+        });
+        const first = seriesRes.items[0];
+        const nextDate = extractLocalCivilDate(first.startsAt, first.timeZone);
+        setSelectedDate(nextDate);
+        await fetchWeekFromApi(
+          token,
+          nextDate,
+          currentUser.role === 'PARTNER' ? '' : professionalFilter,
+        );
+        showToast(`Série semanal criada com ${seriesRes.items.length} ocorrências.`);
+        return;
+      }
+
+      const saved = await agendaApi.createSession(token, {
+        patientId: payload.patientId,
+        professionalId: payload.professionalId,
+        startsAt: payload.startsAt,
+        endsAt: payload.endsAt,
+        timeZone: payload.timeZone,
+      });
+      const nextDate = extractLocalCivilDate(saved.startsAt, saved.timeZone);
+      setSelectedDate(nextDate);
+      await fetchWeekFromApi(
+        token,
+        nextDate,
+        currentUser.role === 'PARTNER' ? '' : professionalFilter,
+      );
+      showToast('Agendamento criado.');
+      return;
     }
 
-    // Fallback local com a mesma regra de intervalo semiaberto [startsAt, endsAt)
+    // Fallback local com a mesma regra de intervalo semiaberto [startsAt, endsAt) e suporte a séries
     if (currentUser.role === 'PARTNER' && payload.professionalId !== currentUser.id) {
       throw new Error('Acesso negado: você só pode alterar a própria agenda.');
     }
 
     const startUtc = new Date(payload.startsAt).toISOString();
     const endUtc = new Date(payload.endsAt).toISOString();
+
+    if (!payload.sessionId && payload.repeatMonths && payload.repeatMonths > 0) {
+      if (currentUser.role !== 'ADMIN') {
+        throw new Error('Apenas a administradora pode criar séries recorrentes.');
+      }
+      const civilDate = extractLocalCivilDate(startUtc, payload.timeZone);
+      const startHHMM = extractLocalTimeHHMM(startUtc, payload.timeZone);
+      const endHHMM = extractLocalTimeHHMM(endUtc, payload.timeZone);
+      const occurrences = buildLocalWeeklyOccurrences(
+        civilDate,
+        startHHMM,
+        endHHMM,
+        payload.repeatMonths as 1 | 2 | 3,
+      );
+
+      const conflicts: ApiErrorDetail[] = [];
+      occurrences.forEach((occ, idx) => {
+        const match = sessions.find(
+          (s) =>
+            s.professionalId === payload.professionalId &&
+            s.status !== 'CANCELLED' &&
+            hasHalfOpenOverlap(occ.startsAt, occ.endsAt, s.startsAt, s.endsAt),
+        );
+        if (match) {
+          conflicts.push({
+            field: `occurrences[${idx}]`,
+            message: 'Conflito de horário.',
+            startsAt: occ.startsAt,
+            endsAt: occ.endsAt,
+            conflictingSessionId: match.id,
+          });
+        }
+      });
+
+      if (conflicts.length > 0) {
+        throw new ApiClientError(409, {
+          error: {
+            code: 'SCHEDULE_CONFLICT',
+            message: `Conflito de horário em ${conflicts.length} ocorrência(s) da série.`,
+            details: conflicts,
+          },
+        });
+      }
+
+      const seriesId = crypto.randomUUID();
+      const createdList: ApiSession[] = occurrences.map((occ) => ({
+        id: crypto.randomUUID(),
+        patientId: payload.patientId,
+        professionalId: payload.professionalId,
+        packageId: null,
+        seriesId,
+        startsAt: occ.startsAt,
+        endsAt: occ.endsAt,
+        timeZone: payload.timeZone,
+        status: 'CONFIRMED',
+      }));
+      setSessions((prev) => [...prev, ...createdList]);
+      setSelectedDate(civilDate);
+      showToast(`Série semanal criada com ${createdList.length} ocorrências.`);
+      return;
+    }
+
+    if (payload.sessionId) {
+      const anchor = sessions.find((s) => s.id === payload.sessionId);
+      if (!anchor) return;
+      const scope = payload.scope || 'SINGLE';
+
+      if (scope !== 'SINGLE' && anchor.seriesId) {
+        const deltaMs = new Date(startUtc).getTime() - new Date(anchor.startsAt).getTime();
+        const durationMs = new Date(endUtc).getTime() - new Date(startUtc).getTime();
+        const targets = sessions.filter((s) => {
+          if (s.seriesId !== anchor.seriesId || s.status !== 'CONFIRMED') return false;
+          if (s.id === anchor.id) return true;
+          if (scope === 'THIS_AND_FUTURE') return s.startsAt >= anchor.startsAt;
+          return true;
+        });
+        const targetIds = new Set(targets.map((t) => t.id));
+        const conflicts: ApiErrorDetail[] = [];
+
+        const shifted = targets.map((t) => {
+          const nextS = new Date(new Date(t.startsAt).getTime() + deltaMs).toISOString();
+          const nextE = new Date(new Date(nextS).getTime() + durationMs).toISOString();
+          const match = sessions.find(
+            (other) =>
+              !targetIds.has(other.id) &&
+              other.professionalId === payload.professionalId &&
+              other.status !== 'CANCELLED' &&
+              hasHalfOpenOverlap(nextS, nextE, other.startsAt, other.endsAt),
+          );
+          if (match) {
+            conflicts.push({
+              field: 'startsAt',
+              message: 'Conflito de horário.',
+              startsAt: nextS,
+              endsAt: nextE,
+              conflictingSessionId: match.id,
+            });
+          }
+          return { id: t.id, startsAt: nextS, endsAt: nextE };
+        });
+
+        if (conflicts.length > 0) {
+          throw new ApiClientError(409, {
+            error: {
+              code: 'SCHEDULE_CONFLICT',
+              message: `Conflito de horário em ${conflicts.length} ocorrência(s) da série.`,
+              details: conflicts,
+            },
+          });
+        }
+
+        const shiftMap = new Map(shifted.map((item) => [item.id, item]));
+        setSessions((prev) =>
+          prev.map((s) => {
+            const up = shiftMap.get(s.id);
+            return up
+              ? {
+                  ...s,
+                  professionalId: payload.professionalId,
+                  startsAt: up.startsAt,
+                  endsAt: up.endsAt,
+                  timeZone: payload.timeZone,
+                }
+              : s;
+          }),
+        );
+        setSelectedDate(extractLocalCivilDate(startUtc, payload.timeZone));
+        showToast(`${shifted.length} ocorrências da série remarcadas.`);
+        return;
+      }
+    }
 
     const conflict = sessions.find(
       (s) =>
@@ -310,6 +477,7 @@ export function CuidarApp() {
         patientId: payload.patientId,
         professionalId: payload.professionalId,
         packageId: null,
+        seriesId: null,
         startsAt: startUtc,
         endsAt: endUtc,
         timeZone: payload.timeZone,
@@ -321,20 +489,40 @@ export function CuidarApp() {
     setSelectedDate(extractLocalCivilDate(startUtc, payload.timeZone));
   };
 
-  const handleUpdateStatus = async (sessionId: string, nextStatus: SessionStatus) => {
+  const handleUpdateStatus = async (
+    sessionId: string,
+    nextStatus: SessionStatus,
+    scope: SeriesEditScope = 'SINGLE',
+  ) => {
     if (token && apiOnline) {
-      await agendaApi.updateSessionStatus(token, sessionId, nextStatus);
+      const res = await agendaApi.updateSessionStatus(token, sessionId, nextStatus, scope);
       await fetchWeekFromApi(
         token,
         selectedDate,
         currentUser.role === 'PARTNER' ? '' : professionalFilter,
       );
-      showToast('Status atualizado.');
+      const count = res.updatedItems?.length || 1;
+      showToast(
+        count > 1 ? `${count} ocorrências da série atualizadas.` : 'Status atualizado.',
+      );
       return;
     }
 
     const target = sessions.find((s) => s.id === sessionId);
     if (!target) return;
+
+    if (scope !== 'SINGLE' && target.seriesId && nextStatus === 'CANCELLED') {
+      setSessions((prev) =>
+        prev.map((s) => {
+          if (s.seriesId !== target.seriesId || s.status !== 'CONFIRMED') return s;
+          if (scope === 'THIS_AND_FUTURE' && s.startsAt < target.startsAt) return s;
+          return { ...s, status: 'CANCELLED' };
+        }),
+      );
+      showToast('Ocorrências da série canceladas.');
+      return;
+    }
+
     if (target.status === 'CANCELLED' && nextStatus !== 'CANCELLED') {
       const conflict = sessions.find(
         (s) =>
@@ -353,9 +541,11 @@ export function CuidarApp() {
     showToast('Status atualizado.');
   };
 
-  const handleCancelSession = async (sessionId: string) => {
-    await handleUpdateStatus(sessionId, 'CANCELLED');
-    showToast('Sessão cancelada e intervalo liberado.');
+  const handleCancelSession = async (
+    sessionId: string,
+    scope: SeriesEditScope = 'SINGLE',
+  ) => {
+    await handleUpdateStatus(sessionId, 'CANCELLED', scope);
   };
 
   const handleSwitchDemoRole = (role: Role) => {

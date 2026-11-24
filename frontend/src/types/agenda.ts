@@ -2,6 +2,10 @@ export type Role = 'ADMIN' | 'PARTNER';
 
 export type SessionStatus = 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED';
 
+export type SeriesEditScope = 'SINGLE' | 'THIS_AND_FUTURE' | 'ALL';
+
+export type RepeatMonths = 0 | 1 | 2 | 3;
+
 export interface AuthProfessional {
   id: string;
   name: string;
@@ -20,10 +24,17 @@ export interface ApiSession {
   patientId: string;
   professionalId: string;
   packageId: string | null;
+  seriesId?: string | null;
   startsAt: string;
   endsAt: string;
   timeZone: string;
   status: SessionStatus;
+}
+
+export interface ApiSeriesCreateResponse {
+  seriesId: string;
+  repeatMonths: number;
+  items: ApiSession[];
 }
 
 export interface PatientCatalogItem {
@@ -40,6 +51,9 @@ export interface ProfessionalCatalogItem {
 export interface ApiErrorDetail {
   field: string;
   message: string;
+  startsAt?: string;
+  endsAt?: string;
+  conflictingSessionId?: string;
 }
 
 export interface ApiErrorPayload {

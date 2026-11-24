@@ -117,3 +117,35 @@ export function getInitials(name: string): string {
     .slice(0, 2)
     .join('');
 }
+
+export function buildLocalWeeklyOccurrences(
+  civilDate: string,
+  startHHMM: string,
+  endHHMM: string,
+  repeatMonths: 1 | 2 | 3,
+): { startsAt: string; endsAt: string }[] {
+  const firstStart = new Date(buildFortalezaRfc3339(civilDate, startHHMM));
+  const firstEnd = new Date(buildFortalezaRfc3339(civilDate, endHHMM));
+  const durationMs = firstEnd.getTime() - firstStart.getTime();
+
+  const [year, month, day] = civilDate.split('-').map(Number);
+  const startCivilUtc = new Date(Date.UTC(year, month - 1, day));
+  const limitCivilUtc = new Date(Date.UTC(year, month - 1 + repeatMonths, day));
+
+  const list: { startsAt: string; endsAt: string }[] = [];
+  let cursor = new Date(startCivilUtc.getTime());
+
+  while (cursor < limitCivilUtc) {
+    const occDateStr = `${cursor.getUTCFullYear()}-${pad2(cursor.getUTCMonth() + 1)}-${pad2(cursor.getUTCDate())}`;
+    const occStart = new Date(buildFortalezaRfc3339(occDateStr, startHHMM));
+    const occEnd = new Date(occStart.getTime() + durationMs);
+    list.push({
+      startsAt: occStart.toISOString(),
+      endsAt: occEnd.toISOString(),
+    });
+    cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), cursor.getUTCDate() + 7));
+  }
+
+  return list;
+}
+

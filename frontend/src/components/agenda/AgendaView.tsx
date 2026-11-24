@@ -3,7 +3,9 @@ import type {
   ApiSession,
   PatientCatalogItem,
   ProfessionalCatalogItem,
+  RepeatMonths,
   Role,
+  SeriesEditScope,
   SessionStatus,
 } from '../../types/agenda';
 import {
@@ -46,9 +48,15 @@ export interface AgendaViewProps {
     startsAt: string;
     endsAt: string;
     timeZone: string;
+    repeatMonths?: RepeatMonths;
+    scope?: SeriesEditScope;
   }) => Promise<void>;
-  onUpdateStatus: (sessionId: string, nextStatus: SessionStatus) => Promise<void>;
-  onCancelSession: (sessionId: string) => Promise<void>;
+  onUpdateStatus: (
+    sessionId: string,
+    nextStatus: SessionStatus,
+    scope?: SeriesEditScope,
+  ) => Promise<void>;
+  onCancelSession: (sessionId: string, scope?: SeriesEditScope) => Promise<void>;
 }
 
 export function AgendaView({
@@ -306,7 +314,10 @@ export function AgendaView({
                   >
                     <div className="mini-avatar">{getInitials(patientName)}</div>
                     <div>
-                      <b>{patientName}</b>
+                      <b>
+                        {patientName}
+                        {session.seriesId ? ' ↻' : ''}
+                      </b>
                       <small>
                         <i className={dotClass} />
                         {STATUS_LABELS[session.status]} ·{' '}
@@ -351,18 +362,19 @@ export function AgendaView({
           session={activeSession}
           patientName={getPatientName(activeSession.patientId)}
           professionalName={getProfessionalName(activeSession.professionalId)}
+          currentUserRole={currentUserRole}
           onClose={() => setActiveSessionId(null)}
           onEditSchedule={(session) => {
             setActiveSessionId(null);
             setEditingSession(session);
             setFormOpen(true);
           }}
-          onUpdateStatus={async (sessionId, nextStatus) => {
-            await onUpdateStatus(sessionId, nextStatus);
+          onUpdateStatus={async (sessionId, nextStatus, scope) => {
+            await onUpdateStatus(sessionId, nextStatus, scope);
             setActiveSessionId(null);
           }}
-          onCancelSession={async (sessionId) => {
-            await onCancelSession(sessionId);
+          onCancelSession={async (sessionId, scope) => {
+            await onCancelSession(sessionId, scope);
             setActiveSessionId(null);
           }}
         />
