@@ -58,10 +58,10 @@ export function SessionFormModal({
     : defaultDate;
   const initialStart = initialSession
     ? extractLocalTimeHHMM(initialSession.startsAt, initialSession.timeZone)
-    : '17:20';
+    : '';
   const initialEnd = initialSession
     ? extractLocalTimeHHMM(initialSession.endsAt, initialSession.timeZone)
-    : '17:50';
+    : '';
 
   const [patientId, setPatientId] = useState<string>(
     initialSession?.patientId || patients[0]?.id || '',
@@ -82,7 +82,11 @@ export function SessionFormModal({
       : professionals;
 
   const applyDurationPreset = (minutes: number) => {
-    if (!startTime) return;
+    if (!startTime) {
+      setErrorMessage('Informe o horário de início antes de aplicar uma duração rápida.');
+      return;
+    }
+    setErrorMessage('');
     setEndTime(addMinutesToTimeHHMM(startTime, minutes));
   };
 
