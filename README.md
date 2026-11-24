@@ -75,17 +75,18 @@ Encerre a API com `Ctrl+C`; na raiz, `docker compose down` para o banco preserva
 
 **Escopo atual:** estão implementados a rota de saúde, o esquema inicial, o controle de acesso por perfis e as operações de agenda (`GET /sessions`, `POST /sessions`, `PATCH /sessions/:id`, `PATCH /sessions/:id/status`, `POST /sessions/:id/cancel`) com proteção de conflito concorrente por intervalo semiaberto no PostgreSQL. Operações de pacientes, recorrências, pacotes e prontuário e integração com o frontend ainda serão implementadas. O recurso financeiro ainda não fornece dados: a parceira recebe `403` e a administradora recebe `501`. O limite de tentativas de login fica em memória e vale por processo; implantação com múltiplas instâncias exige uma estratégia compartilhada. A base não está pronta para dados reais ou produção.
 
-## Executar o protótipo
+## Executar o frontend (React / Next.js)
 
-O protótipo em `frontend/` usa HTML, CSS e JavaScript e não precisa de instalação de dependências. Na raiz do repositório, inicie um servidor local com Python 3:
+O frontend em `frontend/` utiliza React, Next.js e TypeScript com componentes reutilizáveis e se conecta à API NestJS (`NEXT_PUBLIC_API_URL`, padrão `http://127.0.0.1:3333/api/v1`):
 
 ```bash
-python3 -m http.server 8000 --directory frontend
+cd frontend
+cp .env.example .env
+npm ci
+npm run dev
 ```
 
-Acesse <http://localhost:8000> e encerre o servidor com `Ctrl+C`. Também é possível abrir `frontend/index.html` diretamente no navegador. A fonte visual usa Google Fonts quando há conexão; fontes alternativas são usadas caso contrário.
-
-Os dados de demonstração e as alterações ficam no armazenamento local do navegador. O protótipo não possui banco de dados, autenticação ou controle real de acesso, e as integrações de WhatsApp, Pix e armazenamento em nuvem não estão implementadas. Use somente dados fictícios.
+Acesse <http://localhost:3000>. Quando a API local estiver em execução na porta `3333`, a Agenda consulta, agenda, remarca (com durações livres, como `17:20–17:50`) e cancela sessões diretamente no PostgreSQL via NestJS, respeitando o perfil autenticado (`Administradora` ou `Parceira`). O protótipo estático original permanece disponível caso desejado com `python3 -m http.server 8000 --directory frontend`.
 
 ## Uso deste repositório
 
