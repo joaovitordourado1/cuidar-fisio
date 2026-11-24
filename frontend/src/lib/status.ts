@@ -1,17 +1,17 @@
-import type { SessionStatus } from '../types/agenda';
+import type { StatusSessao } from '../types/agenda';
 
-export const STATUS_LABELS: Record<SessionStatus, string> = {
+export const ROTULOS_STATUS: Record<StatusSessao, string> = {
   CONFIRMED: 'Confirmado',
   COMPLETED: 'Realizado',
   MISSED: 'Faltou',
   CANCELLED: 'Desmarcado',
 };
 
-export const STATUS_CLASSES: Record<SessionStatus, string> = {
+export const CLASSES_STATUS: Record<StatusSessao, string> = {
   CONFIRMED: 'confirmado',
   COMPLETED: 'realizado',
   MISSED: 'faltou',
   CANCELLED: 'desmarcado',
 };
 
-export const STATUS_ORDER: SessionStatus[] = ['CONFIRMED', 'COMPLETED', 'MISSED', 'CANCELLED'];
+export const ORDEM_STATUS: StatusSessao[] = ['CONFIRMED', 'COMPLETED', 'MISSED', 'CANCELLED'];

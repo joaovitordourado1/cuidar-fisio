@@ -1,180 +1,180 @@
 import React, { useEffect, useState } from 'react';
 import type {
-  ApiSession,
-  ApiSessionStatusChange,
-  Role,
-  SeriesEditScope,
-  SessionStatus,
+  SessaoApi,
+  AlteracaoStatusSessaoApi,
+  Perfil,
+  EscopoEdicaoSerie,
+  StatusSessao,
 } from '../../types/agenda';
 import {
-  extractLocalCivilDate,
-  extractLocalTimeHHMM,
-  formatHumanDate,
-  formatTimeInterval,
-  getDurationMinutes,
+  extrairDataCivilLocal,
+  extrairHorarioLocal,
+  formatarDataLegivel,
+  formatarIntervaloHorario,
+  obterDuracaoMinutos,
 } from '../../lib/date-time';
-import { STATUS_LABELS } from '../../lib/status';
-import { Button } from '../ui/Button';
-import { FormField } from '../ui/FormField';
-import { ModalDialog } from '../ui/ModalDialog';
-import { StatusPill } from '../ui/StatusPill';
-import { StatusQuickSelector } from './StatusQuickSelector';
+import { ROTULOS_STATUS } from '../../lib/status';
+import { Botao } from '../ui/Button';
+import { CampoFormulario } from '../ui/FormField';
+import { JanelaModal } from '../ui/ModalDialog';
+import { IndicadorStatus } from '../ui/StatusPill';
+import { SeletorRapidoStatus } from './StatusQuickSelector';
 
-export interface SessionDetailModalProps {
-  session: ApiSession;
-  patientName: string;
-  professionalName: string;
-  statusUpdatedByName?: string | null;
-  currentUserId: string;
-  currentUserRole: Role;
-  canModify: boolean;
-  packageSummary?: string;
-  onLoadStatusHistory?: (sessionId: string) => Promise<ApiSessionStatusChange[]>;
-  onClose: () => void;
-  onEditSchedule: (session: ApiSession) => void;
-  onUpdateStatus: (
-    sessionId: string,
-    nextStatus: SessionStatus,
-    scope?: SeriesEditScope,
+export interface PropriedadesModalDetalhesSessao {
+  sessao: SessaoApi;
+  nomePaciente: string;
+  nomeProfissional: string;
+  nomeResponsavelStatus?: string | null;
+  idUsuarioAtual: string;
+  perfilUsuarioAtual: Perfil;
+  podeModificar: boolean;
+  resumoPacote?: string;
+  aoCarregarHistoricoStatus?: (idSessao: string) => Promise<AlteracaoStatusSessaoApi[]>;
+  aoFechar: () => void;
+  aoEditarHorario: (sessao: SessaoApi) => void;
+  aoAtualizarStatus: (
+    idSessao: string,
+    proximoStatus: StatusSessao,
+    escopo?: EscopoEdicaoSerie,
   ) => Promise<void>;
-  onCancelSession: (sessionId: string, scope?: SeriesEditScope) => Promise<void>;
+  aoCancelarSessao: (idSessao: string, escopo?: EscopoEdicaoSerie) => Promise<void>;
 }
 
-export function SessionDetailModal({
-  session,
-  patientName,
-  professionalName,
-  statusUpdatedByName,
-  currentUserRole,
-  canModify,
-  packageSummary,
-  onLoadStatusHistory,
-  onClose,
-  onEditSchedule,
-  onUpdateStatus,
-  onCancelSession,
-}: SessionDetailModalProps) {
-  const [status, setStatus] = useState<SessionStatus>(session.status);
-  const [cancelScope, setCancelScope] = useState<SeriesEditScope>('SINGLE');
-  const [submitting, setSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [history, setHistory] = useState<ApiSessionStatusChange[]>([]);
+export function ModalDetalhesSessao({
+  sessao: sessao,
+  nomePaciente: nomePaciente,
+  nomeProfissional: nomeProfissional,
+  nomeResponsavelStatus: nomeResponsavelStatus,
+  perfilUsuarioAtual: perfilUsuarioAtual,
+  podeModificar: podeModificar,
+  resumoPacote: resumoPacote,
+  aoCarregarHistoricoStatus: aoCarregarHistoricoStatus,
+  aoFechar: aoFechar,
+  aoEditarHorario: aoEditarHorario,
+  aoAtualizarStatus: aoAtualizarStatus,
+  aoCancelarSessao: aoCancelarSessao,
+}: PropriedadesModalDetalhesSessao) {
+  const [status, definirStatus] = useState<StatusSessao>(sessao.status);
+  const [escopoCancelamento, definirEscopoCancelamento] = useState<EscopoEdicaoSerie>('SINGLE');
+  const [enviando, definirEnviando] = useState(false);
+  const [mensagemErro, definirMensagemErro] = useState('');
+  const [historico, definirHistorico] = useState<AlteracaoStatusSessaoApi[]>([]);
 
-  const belongsToSeries = Boolean(session.seriesId);
-  const isFinalStatusLocked = session.status !== 'CONFIRMED';
-  const civilDate = extractLocalCivilDate(session.startsAt, session.timeZone);
-  const intervalLabel = formatTimeInterval(session.startsAt, session.endsAt, session.timeZone);
-  const durationMinutes = getDurationMinutes(session.startsAt, session.endsAt);
+  const pertenceASerie = Boolean(sessao.seriesId);
+  const statusFinalBloqueado = sessao.status !== 'CONFIRMED';
+  const dataCivil = extrairDataCivilLocal(sessao.startsAt, sessao.timeZone);
+  const rotuloIntervalo = formatarIntervaloHorario(sessao.startsAt, sessao.endsAt, sessao.timeZone);
+  const duracaoMinutos = obterDuracaoMinutos(sessao.startsAt, sessao.endsAt);
 
   useEffect(() => {
     let active = true;
-    if (onLoadStatusHistory) {
-      onLoadStatusHistory(session.id)
-        .then((items) => {
-          if (active) setHistory(items);
+    if (aoCarregarHistoricoStatus) {
+      aoCarregarHistoricoStatus(sessao.id)
+        .then((itens) => {
+          if (active) definirHistorico(itens);
         })
         .catch(() => undefined);
     }
     return () => {
       active = false;
     };
-  }, [session.id, onLoadStatusHistory]);
+  }, [sessao.id, aoCarregarHistoricoStatus]);
 
-  const handleSaveStatus = async () => {
-    setErrorMessage('');
-    setSubmitting(true);
+  const salvarStatus = async () => {
+    definirMensagemErro('');
+    definirEnviando(true);
     try {
-      const effectiveScope = status === 'CANCELLED' && belongsToSeries ? cancelScope : 'SINGLE';
-      await onUpdateStatus(session.id, status, effectiveScope);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Falha ao atualizar status.');
+      const escopoEfetivo = status === 'CANCELLED' && pertenceASerie ? escopoCancelamento : 'SINGLE';
+      await aoAtualizarStatus(sessao.id, status, escopoEfetivo);
+    } catch (erro) {
+      definirMensagemErro(erro instanceof Error ? erro.message : 'Falha ao atualizar status.');
     } finally {
-      setSubmitting(false);
+      definirEnviando(false);
     }
   };
 
-  const handleCancel = async () => {
-    setErrorMessage('');
-    setSubmitting(true);
+  const tratarCancelamento = async () => {
+    definirMensagemErro('');
+    definirEnviando(true);
     try {
-      await onCancelSession(session.id, belongsToSeries ? cancelScope : 'SINGLE');
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Falha ao cancelar sessão.');
+      await aoCancelarSessao(sessao.id, pertenceASerie ? escopoCancelamento : 'SINGLE');
+    } catch (erro) {
+      definirMensagemErro(erro instanceof Error ? erro.message : 'Falha ao cancelar sessão.');
     } finally {
-      setSubmitting(false);
+      definirEnviando(false);
     }
   };
 
   return (
-    <ModalDialog
-      title="Detalhes do atendimento"
-      onClose={onClose}
-      actions={
-        canModify && !isFinalStatusLocked ? (
+    <JanelaModal
+      titulo="Detalhes do atendimento"
+      aoFechar={aoFechar}
+      acoes={
+        podeModificar && !statusFinalBloqueado ? (
           <>
-            <Button variant="danger" onClick={handleCancel} disabled={submitting}>
-              {belongsToSeries && cancelScope !== 'SINGLE'
+            <Botao variante="danger" onClick={tratarCancelamento} disabled={enviando}>
+              {pertenceASerie && escopoCancelamento !== 'SINGLE'
                 ? 'Cancelar série (liberar vagas)'
                 : 'Cancelar sessão (liberar vaga)'}
-            </Button>
-            <Button onClick={() => onEditSchedule(session)} disabled={submitting}>
+            </Botao>
+            <Botao onClick={() => aoEditarHorario(sessao)} disabled={enviando}>
               Remarcar horário
-            </Button>
-            <Button variant="primary" onClick={handleSaveStatus} disabled={submitting}>
-              {submitting ? 'Salvando...' : 'Salvar status'}
-            </Button>
+            </Botao>
+            <Botao variante="primary" onClick={salvarStatus} disabled={enviando}>
+              {enviando ? 'Salvando...' : 'Salvar status'}
+            </Botao>
           </>
         ) : (
-          <Button onClick={onClose}>Fechar</Button>
+          <Botao onClick={aoFechar}>Fechar</Botao>
         )
       }
     >
       <div className="notice">
         <div className="notice-header-row">
           <div>
-            <b>{patientName}</b>
-            {belongsToSeries ? <span className="series-badge">↻ Série semanal</span> : null}
+            <b>{nomePaciente}</b>
+            {pertenceASerie ? <span className="series-badge">↻ Série semanal</span> : null}
           </div>
-          <StatusPill status={session.status} />
+          <IndicadorStatus status={sessao.status} />
         </div>
-        {formatHumanDate(civilDate)} · {intervalLabel} ({durationMinutes} min) · {professionalName}
-        {packageSummary ? (
+        {formatarDataLegivel(dataCivil)} · {rotuloIntervalo} ({duracaoMinutos} min) · {nomeProfissional}
+        {resumoPacote ? (
           <>
             <br />
-            {packageSummary}
+            {resumoPacote}
           </>
         ) : null}
-        {session.statusUpdatedAt && (
+        {sessao.statusUpdatedAt && (
           <div className="status-audit-note">
             Última atualização de status:{' '}
-            <b>{statusUpdatedByName || professionalName}</b> em{' '}
-            {formatHumanDate(extractLocalCivilDate(session.statusUpdatedAt, session.timeZone))} às{' '}
-            {extractLocalTimeHHMM(session.statusUpdatedAt, session.timeZone)}
+            <b>{nomeResponsavelStatus || nomeProfissional}</b> em{' '}
+            {formatarDataLegivel(extrairDataCivilLocal(sessao.statusUpdatedAt, sessao.timeZone))} às{' '}
+            {extrairHorarioLocal(sessao.statusUpdatedAt, sessao.timeZone)}
           </div>
         )}
       </div>
 
-      {isFinalStatusLocked ? (
+      {statusFinalBloqueado ? (
         <div className="form-note" style={{ marginBottom: 14 }}>
-          Este atendimento já foi registrado como <b>{STATUS_LABELS[session.status]}</b>. Não é mais
+          Este atendimento já foi registrado como <b>{ROTULOS_STATUS[sessao.status]}</b>. Não é mais
           possível alterar seu status, remarcar ou cancelar a sessão.
         </div>
-      ) : canModify ? (
+      ) : podeModificar ? (
         <>
-          <FormField label="Marcar presença / status da sessão">
-            <StatusQuickSelector
-              value={status}
-              onChange={setStatus}
-              disabled={submitting}
+          <CampoFormulario rotulo="Marcar presença / status da sessão">
+            <SeletorRapidoStatus
+              valor={status}
+              aoAlterar={definirStatus}
+              desabilitado={enviando}
             />
-          </FormField>
+          </CampoFormulario>
 
-          {belongsToSeries && currentUserRole === 'ADMIN' && (
-            <FormField label="Alcance do cancelamento na série" htmlFor="session-cancel-scope">
+          {pertenceASerie && perfilUsuarioAtual === 'ADMIN' && (
+            <CampoFormulario rotulo="Alcance do cancelamento na série" htmlFor="session-cancel-scope">
               <select
                 id="session-cancel-scope"
-                value={cancelScope}
-                onChange={(e) => setCancelScope(e.target.value as SeriesEditScope)}
+                value={escopoCancelamento}
+                onChange={(e) => definirEscopoCancelamento(e.target.value as EscopoEdicaoSerie)}
               >
                 <option value="SINGLE">Apenas esta ocorrência</option>
                 <option value="THIS_AND_FUTURE">
@@ -182,7 +182,7 @@ export function SessionDetailModal({
                 </option>
                 <option value="ALL">Toda a série pendente (preserva realizadas/faltas)</option>
               </select>
-            </FormField>
+            </CampoFormulario>
           )}
         </>
       ) : (
@@ -192,24 +192,24 @@ export function SessionDetailModal({
         </div>
       )}
 
-      {history.length > 0 && (
+      {historico.length > 0 && (
         <div className="status-history-box">
           <b>Registro de alterações de status</b>
           <div className="status-history-list">
-            {history.map((item) => {
-              const changeDate = formatHumanDate(
-                extractLocalCivilDate(item.changedAt, session.timeZone),
+            {historico.map((item) => {
+              const alterarData = formatarDataLegivel(
+                extrairDataCivilLocal(item.changedAt, sessao.timeZone),
               );
-              const changeTime = extractLocalTimeHHMM(item.changedAt, session.timeZone);
+              const alterarHorario = extrairHorarioLocal(item.changedAt, sessao.timeZone);
               return (
                 <div key={item.id} className="status-history-row">
                   <span>
                     {item.previousStatus
-                      ? `${STATUS_LABELS[item.previousStatus]} → ${STATUS_LABELS[item.newStatus]}`
-                      : `Criado como ${STATUS_LABELS[item.newStatus]}`}
+                      ? `${ROTULOS_STATUS[item.previousStatus]} → ${ROTULOS_STATUS[item.newStatus]}`
+                      : `Criado como ${ROTULOS_STATUS[item.newStatus]}`}
                   </span>
                   <small>
-                    {item.changedBy.name} · {changeDate} {changeTime}
+                    {item.changedBy.name} · {alterarData} {alterarHorario}
                   </small>
                 </div>
               );
@@ -220,12 +220,12 @@ export function SessionDetailModal({
 
       <div className="form-note">
         Cancelar altera o status para <b>Desmarcado</b> (<code>CANCELLED</code>), liberando o
-        intervalo <code>{intervalLabel}</code> para outro atendimento sem apagar o histórico.
+        intervalo <code>{rotuloIntervalo}</code> para outro atendimento sem apagar o histórico.
       </div>
 
       <div className="error" role="alert">
-        {errorMessage}
+        {mensagemErro}
       </div>
-    </ModalDialog>
+    </JanelaModal>
   );
 }

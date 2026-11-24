@@ -1,61 +1,61 @@
-const DAY_NAMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const NOMES_DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
-export const DEFAULT_TIME_ZONE = 'America/Fortaleza';
+export const FUSO_HORARIO_PADRAO = 'America/Fortaleza';
 
-export function pad2(n: number): string {
+export function completarDoisDigitos(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-export function toIsoDate(d: Date): string {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+export function paraDataIso(d: Date): string {
+  return `${d.getFullYear()}-${completarDoisDigitos(d.getMonth() + 1)}-${completarDoisDigitos(d.getDate())}`;
 }
 
-export function parseCivilDate(isoDate: string): Date {
-  return new Date(`${isoDate}T12:00:00`);
+export function interpretarDataCivil(dataIso: string): Date {
+  return new Date(`${dataIso}T12:00:00`);
 }
 
-export function addDays(d: Date, days: number): Date {
-  const next = new Date(d);
-  next.setDate(next.getDate() + days);
-  return next;
+export function adicionarDias(d: Date, dias: number): Date {
+  const proximo = new Date(d);
+  proximo.setDate(proximo.getDate() + dias);
+  return proximo;
 }
 
-export function getMonday(d: Date): Date {
-  return addDays(d, -((d.getDay() + 6) % 7));
+export function obterSegundaFeira(d: Date): Date {
+  return adicionarDias(d, -((d.getDay() + 6) % 7));
 }
 
-export function getWeekDates(referenceDate: Date): Date[] {
-  const monday = getMonday(referenceDate);
-  return Array.from({ length: 5 }, (_, index) => addDays(monday, index));
+export function obterDatasSemana(dataReferencia: Date): Date[] {
+  const segundaFeira = obterSegundaFeira(dataReferencia);
+  return Array.from({ length: 5 }, (_, indice) => adicionarDias(segundaFeira, indice));
 }
 
-export function formatShortDate(d: Date): string {
+export function formatarDataCurta(d: Date): string {
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
 }
 
-export function formatHumanDate(isoDate: string): string {
-  if (!isoDate) return 'Não informado';
-  return parseCivilDate(isoDate).toLocaleDateString('pt-BR', {
+export function formatarDataLegivel(dataIso: string): string {
+  if (!dataIso) return 'Não informado';
+  return interpretarDataCivil(dataIso).toLocaleDateString('pt-BR', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
   });
 }
 
-export function getDayShortLabel(d: Date): string {
-  return DAY_NAMES[d.getDay()].slice(0, 3);
+export function obterNomeCurtoDia(d: Date): string {
+  return NOMES_DIAS[d.getDay()].slice(0, 3);
 }
 
-export function buildFortalezaRfc3339(civilDate: string, timeHHMM: string): string {
-  const cleanTime = timeHHMM.length === 5 ? `${timeHHMM}:00` : timeHHMM;
-  return `${civilDate}T${cleanTime}-03:00`;
+export function montarDataFortalezaRfc3339(dataCivil: string, horario: string): string {
+  const horarioLimpo = horario.length === 5 ? `${horario}:00` : horario;
+  return `${dataCivil}T${horarioLimpo}-03:00`;
 }
 
-export function extractLocalCivilDate(utcIso: string, timeZone = DEFAULT_TIME_ZONE): string {
+export function extrairDataCivilLocal(utcIso: string, fusoHorario = FUSO_HORARIO_PADRAO): string {
   const d = new Date(utcIso);
-  const parts = Object.fromEntries(
+  const partes = Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', {
-      timeZone,
+      timeZone: fusoHorario,
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -63,14 +63,14 @@ export function extractLocalCivilDate(utcIso: string, timeZone = DEFAULT_TIME_ZO
       .formatToParts(d)
       .map((p) => [p.type, p.value]),
   );
-  return `${parts.year}-${parts.month}-${parts.day}`;
+  return `${partes.year}-${partes.month}-${partes.day}`;
 }
 
-export function extractLocalTimeHHMM(utcIso: string, timeZone = DEFAULT_TIME_ZONE): string {
+export function extrairHorarioLocal(utcIso: string, fusoHorario = FUSO_HORARIO_PADRAO): string {
   const d = new Date(utcIso);
-  const parts = Object.fromEntries(
+  const partes = Object.fromEntries(
     new Intl.DateTimeFormat('pt-BR', {
-      timeZone,
+      timeZone: fusoHorario,
       hour: '2-digit',
       minute: '2-digit',
       hourCycle: 'h23',
@@ -78,74 +78,74 @@ export function extractLocalTimeHHMM(utcIso: string, timeZone = DEFAULT_TIME_ZON
       .formatToParts(d)
       .map((p) => [p.type, p.value]),
   );
-  return `${parts.hour}:${parts.minute}`;
+  return `${partes.hour}:${partes.minute}`;
 }
 
-export function formatTimeInterval(startsAtIso: string, endsAtIso: string, timeZone = DEFAULT_TIME_ZONE): string {
-  return `${extractLocalTimeHHMM(startsAtIso, timeZone)}–${extractLocalTimeHHMM(endsAtIso, timeZone)}`;
+export function formatarIntervaloHorario(inicioIso: string, fimIso: string, fusoHorario = FUSO_HORARIO_PADRAO): string {
+  return `${extrairHorarioLocal(inicioIso, fusoHorario)}–${extrairHorarioLocal(fimIso, fusoHorario)}`;
 }
 
-export function getDurationMinutes(startsAtIso: string, endsAtIso: string): number {
-  return Math.max(0, Math.round((new Date(endsAtIso).getTime() - new Date(startsAtIso).getTime()) / 60000));
+export function obterDuracaoMinutos(inicioIso: string, fimIso: string): number {
+  return Math.max(0, Math.round((new Date(fimIso).getTime() - new Date(inicioIso).getTime()) / 60000));
 }
 
-export function addMinutesToTimeHHMM(timeHHMM: string, minutesToAdd: number): string {
-  const [hStr, mStr] = timeHHMM.split(':');
-  const total = Number(hStr) * 60 + Number(mStr) + minutesToAdd;
-  const clamped = Math.max(0, Math.min(23 * 60 + 59, total));
-  return `${pad2(Math.floor(clamped / 60))}:${pad2(clamped % 60)}`;
+export function adicionarMinutosAoHorario(horario: string, minutosAdicionar: number): string {
+  const [textoHora, textoMinuto] = horario.split(':');
+  const total = Number(textoHora) * 60 + Number(textoMinuto) + minutosAdicionar;
+  const limitado = Math.max(0, Math.min(23 * 60 + 59, total));
+  return `${completarDoisDigitos(Math.floor(limitado / 60))}:${completarDoisDigitos(limitado % 60)}`;
 }
 
-export function hasHalfOpenOverlap(
-  aStartIso: string,
-  aEndIso: string,
-  bStartIso: string,
-  bEndIso: string,
+export function temSobreposicaoIntervalos(
+  inicioAIso: string,
+  fimAIso: string,
+  inicioBIso: string,
+  fimBIso: string,
 ): boolean {
-  const aStart = new Date(aStartIso).getTime();
-  const aEnd = new Date(aEndIso).getTime();
-  const bStart = new Date(bStartIso).getTime();
-  const bEnd = new Date(bEndIso).getTime();
-  return aStart < bEnd && aEnd > bStart;
+  const inicioA = new Date(inicioAIso).getTime();
+  const fimA = new Date(fimAIso).getTime();
+  const inicioB = new Date(inicioBIso).getTime();
+  const fimB = new Date(fimBIso).getTime();
+  return inicioA < fimB && fimA > inicioB;
 }
 
-export function getInitials(name: string): string {
-  return (name || 'P')
+export function obterIniciais(nome: string): string {
+  return (nome || 'P')
     .trim()
     .split(/\s+/)
-    .map((part) => part[0]?.toUpperCase() || '')
+    .map((parte) => parte[0]?.toUpperCase() || '')
     .slice(0, 2)
     .join('');
 }
 
-export function buildLocalWeeklyOccurrences(
-  civilDate: string,
-  startHHMM: string,
-  endHHMM: string,
-  repeatMonths: 1 | 2 | 3,
+export function montarOcorrenciasSemanaisLocais(
+  dataCivil: string,
+  horarioInicio: string,
+  horarioFim: string,
+  mesesRepeticao: 1 | 2 | 3,
 ): { startsAt: string; endsAt: string }[] {
-  const firstStart = new Date(buildFortalezaRfc3339(civilDate, startHHMM));
-  const firstEnd = new Date(buildFortalezaRfc3339(civilDate, endHHMM));
-  const durationMs = firstEnd.getTime() - firstStart.getTime();
+  const primeiroInicio = new Date(montarDataFortalezaRfc3339(dataCivil, horarioInicio));
+  const primeiroFim = new Date(montarDataFortalezaRfc3339(dataCivil, horarioFim));
+  const duracaoMs = primeiroFim.getTime() - primeiroInicio.getTime();
 
-  const [year, month, day] = civilDate.split('-').map(Number);
-  const startCivilUtc = new Date(Date.UTC(year, month - 1, day));
-  const limitCivilUtc = new Date(Date.UTC(year, month - 1 + repeatMonths, day));
+  const [ano, mes, dia] = dataCivil.split('-').map(Number);
+  const inicioCivilUtc = new Date(Date.UTC(ano, mes - 1, dia));
+  const limiteCivilUtc = new Date(Date.UTC(ano, mes - 1 + mesesRepeticao, dia));
 
-  const list: { startsAt: string; endsAt: string }[] = [];
-  let cursor = new Date(startCivilUtc.getTime());
+  const lista: { startsAt: string; endsAt: string }[] = [];
+  let cursor = new Date(inicioCivilUtc.getTime());
 
-  while (cursor < limitCivilUtc) {
-    const occDateStr = `${cursor.getUTCFullYear()}-${pad2(cursor.getUTCMonth() + 1)}-${pad2(cursor.getUTCDate())}`;
-    const occStart = new Date(buildFortalezaRfc3339(occDateStr, startHHMM));
-    const occEnd = new Date(occStart.getTime() + durationMs);
-    list.push({
-      startsAt: occStart.toISOString(),
-      endsAt: occEnd.toISOString(),
+  while (cursor < limiteCivilUtc) {
+    const textoDataOcorrencia = `${cursor.getUTCFullYear()}-${completarDoisDigitos(cursor.getUTCMonth() + 1)}-${completarDoisDigitos(cursor.getUTCDate())}`;
+    const inicioOcorrencia = new Date(montarDataFortalezaRfc3339(textoDataOcorrencia, horarioInicio));
+    const fimOcorrencia = new Date(inicioOcorrencia.getTime() + duracaoMs);
+    lista.push({
+      startsAt: inicioOcorrencia.toISOString(),
+      endsAt: fimOcorrencia.toISOString(),
     });
     cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), cursor.getUTCDate() + 7));
   }
 
-  return list;
+  return lista;
 }
 

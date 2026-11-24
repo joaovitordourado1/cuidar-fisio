@@ -1,218 +1,218 @@
 import React, { useMemo, useState } from 'react';
 import type {
-  ApiSession,
-  ApiSessionStatusChange,
-  PatientCatalogItem,
-  ProfessionalCatalogItem,
-  RepeatMonths,
-  Role,
-  SeriesEditScope,
-  SessionStatus,
+  SessaoApi,
+  AlteracaoStatusSessaoApi,
+  ItemCatalogoPaciente,
+  ItemCatalogoProfissional,
+  MesesRepeticao,
+  Perfil,
+  EscopoEdicaoSerie,
+  StatusSessao,
 } from '../../types/agenda';
 import {
-  addDays,
-  extractLocalCivilDate,
-  formatHumanDate,
-  formatShortDate,
-  formatTimeInterval,
-  getInitials,
-  getMonday,
-  getWeekDates,
-  parseCivilDate,
-  toIsoDate,
+  adicionarDias,
+  extrairDataCivilLocal,
+  formatarDataLegivel,
+  formatarDataCurta,
+  formatarIntervaloHorario,
+  obterIniciais,
+  obterSegundaFeira,
+  obterDatasSemana,
+  interpretarDataCivil,
+  paraDataIso,
 } from '../../lib/date-time';
-import { STATUS_CLASSES, STATUS_LABELS } from '../../lib/status';
-import { Button } from '../ui/Button';
-import { PageHeader } from '../ui/PageHeader';
-import { Panel } from '../ui/Panel';
-import { StatCard } from '../ui/StatCard';
-import { MobileDayAgenda } from './MobileDayAgenda';
-import { SessionDetailModal } from './SessionDetailModal';
-import { SessionFormModal } from './SessionFormModal';
-import { WeekGrid } from './WeekGrid';
+import { CLASSES_STATUS, ROTULOS_STATUS } from '../../lib/status';
+import { Botao } from '../ui/Button';
+import { CabecalhoPagina } from '../ui/PageHeader';
+import { Painel } from '../ui/Panel';
+import { CartaoIndicador } from '../ui/StatCard';
+import { AgendaDiariaMovel } from './MobileDayAgenda';
+import { ModalDetalhesSessao } from './SessionDetailModal';
+import { ModalFormularioSessao } from './SessionFormModal';
+import { GradeSemanal } from './WeekGrid';
 
-export interface AgendaViewProps {
-  sessions: ApiSession[];
-  patients: PatientCatalogItem[];
-  professionals: ProfessionalCatalogItem[];
-  currentUserId: string;
-  currentUserRole: Role;
-  selectedDate: string;
-  professionalFilter: string;
-  loading?: boolean;
-  onChangeDate: (nextDate: string) => void;
-  onChangeProfessionalFilter: (professionalId: string) => void;
-  onCreateOrReschedule: (payload: {
+export interface PropriedadesVisaoAgenda {
+  sessoes: SessaoApi[];
+  pacientes: ItemCatalogoPaciente[];
+  profissionais: ItemCatalogoProfissional[];
+  idUsuarioAtual: string;
+  perfilUsuarioAtual: Perfil;
+  dataSelecionada: string;
+  filtroProfissional: string;
+  carregando?: boolean;
+  aoAlterarData: (proximaData: string) => void;
+  aoAlterarFiltroProfissional: (idProfissional: string) => void;
+  aoCriarOuReagendar: (dadosEnvio: {
     sessionId?: string;
     patientId: string;
     professionalId: string;
     startsAt: string;
     endsAt: string;
     timeZone: string;
-    repeatMonths?: RepeatMonths;
-    scope?: SeriesEditScope;
+    repeatMonths?: MesesRepeticao;
+    scope?: EscopoEdicaoSerie;
   }) => Promise<void>;
-  onUpdateStatus: (
-    sessionId: string,
-    nextStatus: SessionStatus,
-    scope?: SeriesEditScope,
+  aoAtualizarStatus: (
+    idSessao: string,
+    proximoStatus: StatusSessao,
+    escopo?: EscopoEdicaoSerie,
   ) => Promise<void>;
-  onCancelSession: (sessionId: string, scope?: SeriesEditScope) => Promise<void>;
-  onLoadStatusHistory?: (sessionId: string) => Promise<ApiSessionStatusChange[]>;
+  aoCancelarSessao: (idSessao: string, escopo?: EscopoEdicaoSerie) => Promise<void>;
+  aoCarregarHistoricoStatus?: (idSessao: string) => Promise<AlteracaoStatusSessaoApi[]>;
 }
 
-export function AgendaView({
-  sessions,
-  patients,
-  professionals,
-  currentUserId,
-  currentUserRole,
-  selectedDate,
-  professionalFilter,
-  loading = false,
-  onChangeDate,
-  onChangeProfessionalFilter,
-  onCreateOrReschedule,
-  onUpdateStatus,
-  onCancelSession,
-  onLoadStatusHistory,
-}: AgendaViewProps) {
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingSession, setEditingSession] = useState<ApiSession | null>(null);
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<string>('');
+export function VisaoAgenda({
+  sessoes: sessoes,
+  pacientes: pacientes,
+  profissionais: profissionais,
+  idUsuarioAtual: idUsuarioAtual,
+  perfilUsuarioAtual: perfilUsuarioAtual,
+  dataSelecionada: dataSelecionada,
+  filtroProfissional: filtroProfissional,
+  carregando: carregando = false,
+  aoAlterarData: aoAlterarData,
+  aoAlterarFiltroProfissional: aoAlterarFiltroProfissional,
+  aoCriarOuReagendar: aoCriarOuReagendar,
+  aoAtualizarStatus: aoAtualizarStatus,
+  aoCancelarSessao: aoCancelarSessao,
+  aoCarregarHistoricoStatus: aoCarregarHistoricoStatus,
+}: PropriedadesVisaoAgenda) {
+  const [formularioAberto, definirFormularioAberto] = useState(false);
+  const [sessaoEmEdicao, definirSessaoEmEdicao] = useState<SessaoApi | null>(null);
+  const [idSessaoAtiva, definirIdSessaoAtiva] = useState<string | null>(null);
+  const [filtroStatus, definirFiltroStatus] = useState<string>('');
 
-  const todayIso = useMemo(() => {
-    const now = new Date();
-    return toIsoDate(now);
+  const hojeIso = useMemo(() => {
+    const agora = new Date();
+    return paraDataIso(agora);
   }, []);
 
-  const referenceDate = useMemo(() => parseCivilDate(selectedDate), [selectedDate]);
-  const weekDates = useMemo(() => getWeekDates(referenceDate), [referenceDate]);
-  const firstDayIso = toIsoDate(weekDates[0]);
-  const lastDayIso = toIsoDate(weekDates[4]);
+  const dataReferencia = useMemo(() => interpretarDataCivil(dataSelecionada), [dataSelecionada]);
+  const datasSemana = useMemo(() => obterDatasSemana(dataReferencia), [dataReferencia]);
+  const primeiroDiaIso = paraDataIso(datasSemana[0]);
+  const ultimoDiaIso = paraDataIso(datasSemana[4]);
 
-  const patientMap = useMemo(
-    () => new Map(patients.map((p) => [p.id, p.name])),
-    [patients],
+  const mapaPacientes = useMemo(
+    () => new Map(pacientes.map((p) => [p.id, p.name])),
+    [pacientes],
   );
-  const professionalMap = useMemo(
-    () => new Map(professionals.map((pro) => [pro.id, pro.name])),
-    [professionals],
+  const mapaProfissionais = useMemo(
+    () => new Map(profissionais.map((profissional) => [profissional.id, profissional.name])),
+    [profissionais],
   );
 
-  const getPatientName = (id: string) => patientMap.get(id) || 'Paciente';
-  const getProfessionalName = (id: string) => professionalMap.get(id) || 'Profissional';
+  const obterNomePaciente = (id: string) => mapaPacientes.get(id) || 'Paciente';
+  const obterNomeProfissional = (id: string) => mapaProfissionais.get(id) || 'Profissional';
 
-  const authorizedSessions = useMemo(
+  const sessoesAutorizadas = useMemo(
     () =>
-      sessions.filter((session) => {
-        if (currentUserRole === 'PARTNER' && session.professionalId !== currentUserId) {
+      sessoes.filter((sessao) => {
+        if (perfilUsuarioAtual === 'PARTNER' && sessao.professionalId !== idUsuarioAtual) {
           return false;
         }
-        if (professionalFilter && session.professionalId !== professionalFilter) {
+        if (filtroProfissional && sessao.professionalId !== filtroProfissional) {
           return false;
         }
-        if (statusFilter && session.status !== statusFilter) {
+        if (filtroStatus && sessao.status !== filtroStatus) {
           return false;
         }
         return true;
       }),
-    [sessions, currentUserRole, currentUserId, professionalFilter, statusFilter],
+    [sessoes, perfilUsuarioAtual, idUsuarioAtual, filtroProfissional, filtroStatus],
   );
 
-  const weekSessions = useMemo(
+  const sessoesSemana = useMemo(
     () =>
-      authorizedSessions.filter((session) => {
-        const localDate = extractLocalCivilDate(session.startsAt, session.timeZone);
-        return localDate >= firstDayIso && localDate <= lastDayIso;
+      sessoesAutorizadas.filter((sessao) => {
+        const dataLocal = extrairDataCivilLocal(sessao.startsAt, sessao.timeZone);
+        return dataLocal >= primeiroDiaIso && dataLocal <= ultimoDiaIso;
       }),
-    [authorizedSessions, firstDayIso, lastDayIso],
+    [sessoesAutorizadas, primeiroDiaIso, ultimoDiaIso],
   );
 
-  const daySessions = useMemo(
+  const sessoesDoDia = useMemo(
     () =>
-      authorizedSessions
+      sessoesAutorizadas
         .filter(
-          (session) => extractLocalCivilDate(session.startsAt, session.timeZone) === selectedDate,
+          (sessao) => extrairDataCivilLocal(sessao.startsAt, sessao.timeZone) === dataSelecionada,
         )
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
-    [authorizedSessions, selectedDate],
+    [sessoesAutorizadas, dataSelecionada],
   );
 
-  const activeSession = useMemo(
-    () => authorizedSessions.find((s) => s.id === activeSessionId) || null,
-    [authorizedSessions, activeSessionId],
+  const sessaoAtiva = useMemo(
+    () => sessoesAutorizadas.find((s) => s.id === idSessaoAtiva) || null,
+    [sessoesAutorizadas, idSessaoAtiva],
   );
 
-  const moveWeek = (daysDelta: number) => {
-    const next = addDays(parseCivilDate(selectedDate), daysDelta);
-    onChangeDate(toIsoDate(next));
+  const mudarSemana = (diferencaDias: number) => {
+    const proximo = adicionarDias(interpretarDataCivil(dataSelecionada), diferencaDias);
+    aoAlterarData(paraDataIso(proximo));
   };
 
-  const goToday = () => {
-    const now = new Date();
-    const target = now.getDay() === 0 || now.getDay() === 6 ? getMonday(now) : now;
-    onChangeDate(toIsoDate(target));
+  const irParaHoje = () => {
+    const agora = new Date();
+    const destino = agora.getDay() === 0 || agora.getDay() === 6 ? obterSegundaFeira(agora) : agora;
+    aoAlterarData(paraDataIso(destino));
   };
 
   return (
     <>
-      <PageHeader
-        eyebrow="Sua rotina, mais leve"
-        title="Agenda"
-        subtitle="Consulte a semana ou uma data e ajuste horários com duração flexível."
-        action={
-          <Button
-            variant="primary"
+      <CabecalhoPagina
+        sobretitulo="Sua rotina, mais leve"
+        titulo="Agenda"
+        subtitulo="Consulte a semana ou uma data e ajuste horários com duração flexível."
+        acao={
+          <Botao
+            variante="primary"
             onClick={() => {
-              setEditingSession(null);
-              setFormOpen(true);
+              definirSessaoEmEdicao(null);
+              definirFormularioAberto(true);
             }}
           >
             ＋ Novo agendamento
-          </Button>
+          </Botao>
         }
       />
 
       <div className="stats">
-        <StatCard
-          label="Agendamentos"
-          value={weekSessions.filter((s) => s.status !== 'CANCELLED').length}
-          caption="ativos nesta semana"
+        <CartaoIndicador
+          rotulo="Agendamentos"
+          valor={sessoesSemana.filter((s) => s.status !== 'CANCELLED').length}
+          legenda="ativos nesta semana"
           icon="▦"
         />
-        <StatCard
-          label="Realizados"
-          value={weekSessions.filter((s) => s.status === 'COMPLETED').length}
-          caption="sessões concluídas"
+        <CartaoIndicador
+          rotulo="Realizados"
+          valor={sessoesSemana.filter((s) => s.status === 'COMPLETED').length}
+          legenda="sessões concluídas"
           icon="✓"
         />
-        <StatCard
-          label="Faltas"
-          value={weekSessions.filter((s) => s.status === 'MISSED').length}
-          caption="nesta semana"
+        <CartaoIndicador
+          rotulo="Faltas"
+          valor={sessoesSemana.filter((s) => s.status === 'MISSED').length}
+          legenda="nesta semana"
           icon="◷"
         />
-        <StatCard
-          label="Cancelados"
-          value={weekSessions.filter((s) => s.status === 'CANCELLED').length}
-          caption="histórico preservado"
+        <CartaoIndicador
+          rotulo="Cancelados"
+          valor={sessoesSemana.filter((s) => s.status === 'CANCELLED').length}
+          legenda="histórico preservado"
           icon="↺"
         />
       </div>
 
       <div className="agenda-layout">
-        <Panel
-          title="Agenda semanal"
-          subtitle={`Segunda a sexta-feira${loading ? ' · Sincronizando...' : ''}`}
-          actions={
+        <Painel
+          titulo="Agenda semanal"
+          subtitulo={`Segunda a sexta-feira${carregando ? ' · Sincronizando...' : ''}`}
+          acoes={
             <div className="calendar-tools">
               <select
                 aria-label="Filtrar por status"
                 className="pro-filter-select"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                value={filtroStatus}
+                onChange={(e) => definirFiltroStatus(e.target.value)}
               >
                 <option value="">Todos os status</option>
                 <option value="CONFIRMED">Confirmado</option>
@@ -220,61 +220,61 @@ export function AgendaView({
                 <option value="MISSED">Faltou</option>
                 <option value="CANCELLED">Desmarcado</option>
               </select>
-              {currentUserRole === 'ADMIN' && (
+              {perfilUsuarioAtual === 'ADMIN' && (
                 <select
                   aria-label="Filtrar por profissional"
                   className="pro-filter-select"
-                  value={professionalFilter}
-                  onChange={(e) => onChangeProfessionalFilter(e.target.value)}
+                  value={filtroProfissional}
+                  onChange={(e) => aoAlterarFiltroProfissional(e.target.value)}
                 >
                   <option value="">Todas as profissionais</option>
-                  {professionals.map((pro) => (
-                    <option key={pro.id} value={pro.id}>
-                      {pro.name}
+                  {profissionais.map((profissional) => (
+                    <option key={profissional.id} value={profissional.id}>
+                      {profissional.name}
                     </option>
                   ))}
                 </select>
               )}
               <button
                 type="button"
-                onClick={() => moveWeek(-7)}
+                onClick={() => mudarSemana(-7)}
                 aria-label="Semana anterior"
               >
                 ‹
               </button>
               <span className="date-label">
-                {formatShortDate(weekDates[0])} — {formatShortDate(weekDates[4])}
+                {formatarDataCurta(datasSemana[0])} — {formatarDataCurta(datasSemana[4])}
               </span>
               <button
                 type="button"
-                onClick={() => moveWeek(7)}
+                onClick={() => mudarSemana(7)}
                 aria-label="Próxima semana"
               >
                 ›
               </button>
-              <button type="button" onClick={goToday} title="Hoje">
+              <button type="button" onClick={irParaHoje} title="Hoje">
                 •
               </button>
             </div>
           }
         >
-          <WeekGrid
-            weekDates={weekDates}
-            todayIso={todayIso}
-            sessions={weekSessions}
-            getPatientName={getPatientName}
-            getProfessionalName={getProfessionalName}
-            onSelectSession={(s) => setActiveSessionId(s.id)}
+          <GradeSemanal
+            datasSemana={datasSemana}
+            hojeIso={hojeIso}
+            sessoes={sessoesSemana}
+            obterNomePaciente={obterNomePaciente}
+            obterNomeProfissional={obterNomeProfissional}
+            aoSelecionarSessao={(s) => definirIdSessaoAtiva(s.id)}
           />
 
-          <MobileDayAgenda
-            weekDates={weekDates}
-            selectedDate={selectedDate}
-            onSelectDate={onChangeDate}
-            daySessions={daySessions}
-            getPatientName={getPatientName}
-            getProfessionalName={getProfessionalName}
-            onSelectSession={(s) => setActiveSessionId(s.id)}
+          <AgendaDiariaMovel
+            datasSemana={datasSemana}
+            dataSelecionada={dataSelecionada}
+            aoSelecionarData={aoAlterarData}
+            sessoesDoDia={sessoesDoDia}
+            obterNomePaciente={obterNomePaciente}
+            obterNomeProfissional={obterNomeProfissional}
+            aoSelecionarSessao={(s) => definirIdSessaoAtiva(s.id)}
           />
 
           <div className="legend">
@@ -291,7 +291,7 @@ export function AgendaView({
               <i className="dot red" /> Desmarcado
             </span>
           </div>
-        </Panel>
+        </Painel>
 
         <div className="right-col">
           <div className="panel mini-panel">
@@ -301,9 +301,9 @@ export function AgendaView({
               className="date-input"
               aria-label="Escolher data"
               type="date"
-              value={selectedDate}
+              value={dataSelecionada}
               onChange={(e) => {
-                if (e.target.value) onChangeDate(e.target.value);
+                if (e.target.value) aoAlterarData(e.target.value);
               }}
             />
           </div>
@@ -311,40 +311,40 @@ export function AgendaView({
           <div className="panel mini-panel">
             <h3>Atendimentos do dia</h3>
             <p>
-              {formatHumanDate(selectedDate)} · {daySessions.length} registro(s)
+              {formatarDataLegivel(dataSelecionada)} · {sessoesDoDia.length} registro(s)
             </p>
-            {daySessions.length > 0 ? (
-              daySessions.map((session) => {
-                const patientName = getPatientName(session.patientId);
-                const statusClass = STATUS_CLASSES[session.status];
-                const dotClass =
-                  session.status === 'COMPLETED'
+            {sessoesDoDia.length > 0 ? (
+              sessoesDoDia.map((sessao) => {
+                const nomePaciente = obterNomePaciente(sessao.patientId);
+                const classeStatus = CLASSES_STATUS[sessao.status];
+                const classePonto =
+                  sessao.status === 'COMPLETED'
                     ? 'dot green'
-                    : session.status === 'MISSED'
+                    : sessao.status === 'MISSED'
                       ? 'dot orange'
-                      : session.status === 'CANCELLED'
+                      : sessao.status === 'CANCELLED'
                         ? 'dot red'
                         : 'dot';
                 return (
                   <div
-                    key={session.id}
-                    className={`schedule-item schedule-item-clickable ${statusClass}`.trim()}
-                    onClick={() => setActiveSessionId(session.id)}
+                    key={sessao.id}
+                    className={`schedule-item schedule-item-clickable ${classeStatus}`.trim()}
+                    onClick={() => definirIdSessaoAtiva(sessao.id)}
                   >
-                    <div className="mini-avatar">{getInitials(patientName)}</div>
+                    <div className="mini-avatar">{obterIniciais(nomePaciente)}</div>
                     <div>
                       <b>
-                        {patientName}
-                        {session.seriesId ? ' ↻' : ''}
+                        {nomePaciente}
+                        {sessao.seriesId ? ' ↻' : ''}
                       </b>
                       <small>
-                        <i className={dotClass} />
-                        {STATUS_LABELS[session.status]} ·{' '}
-                        {getProfessionalName(session.professionalId)}
+                        <i className={classePonto} />
+                        {ROTULOS_STATUS[sessao.status]} ·{' '}
+                        {obterNomeProfissional(sessao.professionalId)}
                       </small>
                     </div>
                     <time>
-                      {formatTimeInterval(session.startsAt, session.endsAt, session.timeZone)}
+                      {formatarIntervaloHorario(sessao.startsAt, sessao.endsAt, sessao.timeZone)}
                     </time>
                   </div>
                 );
@@ -356,55 +356,55 @@ export function AgendaView({
         </div>
       </div>
 
-      {formOpen && (
-        <SessionFormModal
-          initialSession={editingSession}
-          defaultDate={selectedDate}
-          patients={patients}
-          professionals={professionals}
-          currentUserId={currentUserId}
-          currentUserRole={currentUserRole}
-          onClose={() => {
-            setFormOpen(false);
-            setEditingSession(null);
+      {formularioAberto && (
+        <ModalFormularioSessao
+          sessaoInicial={sessaoEmEdicao}
+          dataPadrao={dataSelecionada}
+          pacientes={pacientes}
+          profissionais={profissionais}
+          idUsuarioAtual={idUsuarioAtual}
+          perfilUsuarioAtual={perfilUsuarioAtual}
+          aoFechar={() => {
+            definirFormularioAberto(false);
+            definirSessaoEmEdicao(null);
           }}
-          onSubmit={async (payload) => {
-            await onCreateOrReschedule(payload);
-            setFormOpen(false);
-            setEditingSession(null);
+          aoEnviar={async (dadosEnvio) => {
+            await aoCriarOuReagendar(dadosEnvio);
+            definirFormularioAberto(false);
+            definirSessaoEmEdicao(null);
           }}
         />
       )}
 
-      {activeSession && (
-        <SessionDetailModal
-          session={activeSession}
-          patientName={getPatientName(activeSession.patientId)}
-          professionalName={getProfessionalName(activeSession.professionalId)}
-          statusUpdatedByName={
-            activeSession.statusUpdatedById
-              ? getProfessionalName(activeSession.statusUpdatedById)
+      {sessaoAtiva && (
+        <ModalDetalhesSessao
+          sessao={sessaoAtiva}
+          nomePaciente={obterNomePaciente(sessaoAtiva.patientId)}
+          nomeProfissional={obterNomeProfissional(sessaoAtiva.professionalId)}
+          nomeResponsavelStatus={
+            sessaoAtiva.statusUpdatedById
+              ? obterNomeProfissional(sessaoAtiva.statusUpdatedById)
               : null
           }
-          currentUserId={currentUserId}
-          currentUserRole={currentUserRole}
-          canModify={
-            currentUserRole === 'ADMIN' || activeSession.professionalId === currentUserId
+          idUsuarioAtual={idUsuarioAtual}
+          perfilUsuarioAtual={perfilUsuarioAtual}
+          podeModificar={
+            perfilUsuarioAtual === 'ADMIN' || sessaoAtiva.professionalId === idUsuarioAtual
           }
-          onLoadStatusHistory={onLoadStatusHistory}
-          onClose={() => setActiveSessionId(null)}
-          onEditSchedule={(session) => {
-            setActiveSessionId(null);
-            setEditingSession(session);
-            setFormOpen(true);
+          aoCarregarHistoricoStatus={aoCarregarHistoricoStatus}
+          aoFechar={() => definirIdSessaoAtiva(null)}
+          aoEditarHorario={(sessao) => {
+            definirIdSessaoAtiva(null);
+            definirSessaoEmEdicao(sessao);
+            definirFormularioAberto(true);
           }}
-          onUpdateStatus={async (sessionId, nextStatus, scope) => {
-            await onUpdateStatus(sessionId, nextStatus, scope);
-            setActiveSessionId(null);
+          aoAtualizarStatus={async (idSessao, proximoStatus, escopo) => {
+            await aoAtualizarStatus(idSessao, proximoStatus, escopo);
+            definirIdSessaoAtiva(null);
           }}
-          onCancelSession={async (sessionId, scope) => {
-            await onCancelSession(sessionId, scope);
-            setActiveSessionId(null);
+          aoCancelarSessao={async (idSessao, escopo) => {
+            await aoCancelarSessao(idSessao, escopo);
+            definirIdSessaoAtiva(null);
           }}
         />
       )}

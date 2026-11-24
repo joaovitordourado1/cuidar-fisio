@@ -1,50 +1,50 @@
 import React, { useState } from 'react';
 import type {
-  ApiErrorDetail,
-  ApiSession,
-  PatientCatalogItem,
-  ProfessionalCatalogItem,
-  RepeatMonths,
-  Role,
-  SeriesEditScope,
+  DetalheErroApi,
+  SessaoApi,
+  ItemCatalogoPaciente,
+  ItemCatalogoProfissional,
+  MesesRepeticao,
+  Perfil,
+  EscopoEdicaoSerie,
 } from '../../types/agenda';
-import { ApiClientError } from '../../lib/api';
+import { ErroClienteApi } from '../../lib/api';
 import {
-  addMinutesToTimeHHMM,
-  buildFortalezaRfc3339,
-  DEFAULT_TIME_ZONE,
-  extractLocalCivilDate,
-  extractLocalTimeHHMM,
-  formatHumanDate,
-  formatTimeInterval,
+  adicionarMinutosAoHorario,
+  montarDataFortalezaRfc3339,
+  FUSO_HORARIO_PADRAO,
+  extrairDataCivilLocal,
+  extrairHorarioLocal,
+  formatarDataLegivel,
+  formatarIntervaloHorario,
 } from '../../lib/date-time';
-import { Button } from '../ui/Button';
-import { FormField } from '../ui/FormField';
-import { ModalDialog } from '../ui/ModalDialog';
+import { Botao } from '../ui/Button';
+import { CampoFormulario } from '../ui/FormField';
+import { JanelaModal } from '../ui/ModalDialog';
 
-export interface SessionFormSubmitPayload {
+export interface DadosFormularioSessao {
   sessionId?: string;
   patientId: string;
   professionalId: string;
   startsAt: string;
   endsAt: string;
   timeZone: string;
-  repeatMonths?: RepeatMonths;
-  scope?: SeriesEditScope;
+  repeatMonths?: MesesRepeticao;
+  scope?: EscopoEdicaoSerie;
 }
 
-export interface SessionFormModalProps {
-  initialSession?: ApiSession | null;
-  defaultDate: string;
-  patients: PatientCatalogItem[];
-  professionals: ProfessionalCatalogItem[];
-  currentUserId: string;
-  currentUserRole: Role;
-  onClose: () => void;
-  onSubmit: (payload: SessionFormSubmitPayload) => Promise<void>;
+export interface PropriedadesModalFormularioSessao {
+  sessaoInicial?: SessaoApi | null;
+  dataPadrao: string;
+  pacientes: ItemCatalogoPaciente[];
+  profissionais: ItemCatalogoProfissional[];
+  idUsuarioAtual: string;
+  perfilUsuarioAtual: Perfil;
+  aoFechar: () => void;
+  aoEnviar: (dadosEnvio: DadosFormularioSessao) => Promise<void>;
 }
 
-const DURATION_PRESETS = [
+const DURACOES_PREDEFINIDAS = [
   { label: '30 min (ex.: 17:20–17:50)', minutes: 30 },
   { label: '40 min', minutes: 40 },
   { label: '45 min', minutes: 45 },
@@ -52,226 +52,226 @@ const DURATION_PRESETS = [
   { label: '60 min', minutes: 60 },
 ];
 
-export function SessionFormModal({
-  initialSession,
-  defaultDate,
-  patients,
-  professionals,
-  currentUserId,
-  currentUserRole,
-  onClose,
-  onSubmit,
-}: SessionFormModalProps) {
-  const isEditing = Boolean(initialSession);
-  const belongsToSeries = Boolean(initialSession?.seriesId);
-  const todayCivilDate = extractLocalCivilDate(new Date().toISOString(), DEFAULT_TIME_ZONE);
-  const initialDate = initialSession
-    ? extractLocalCivilDate(initialSession.startsAt, initialSession.timeZone)
-    : defaultDate < todayCivilDate
-      ? todayCivilDate
-      : defaultDate;
-  const initialStart = initialSession
-    ? extractLocalTimeHHMM(initialSession.startsAt, initialSession.timeZone)
+export function ModalFormularioSessao({
+  sessaoInicial: sessaoInicial,
+  dataPadrao: dataPadrao,
+  pacientes: pacientes,
+  profissionais: profissionais,
+  idUsuarioAtual: idUsuarioAtual,
+  perfilUsuarioAtual: perfilUsuarioAtual,
+  aoFechar: aoFechar,
+  aoEnviar: aoEnviar,
+}: PropriedadesModalFormularioSessao) {
+  const estaEditando = Boolean(sessaoInicial);
+  const pertenceASerie = Boolean(sessaoInicial?.seriesId);
+  const dataCivilHoje = extrairDataCivilLocal(new Date().toISOString(), FUSO_HORARIO_PADRAO);
+  const dataInicial = sessaoInicial
+    ? extrairDataCivilLocal(sessaoInicial.startsAt, sessaoInicial.timeZone)
+    : dataPadrao < dataCivilHoje
+      ? dataCivilHoje
+      : dataPadrao;
+  const inicioInicial = sessaoInicial
+    ? extrairHorarioLocal(sessaoInicial.startsAt, sessaoInicial.timeZone)
     : '';
-  const initialEnd = initialSession
-    ? extractLocalTimeHHMM(initialSession.endsAt, initialSession.timeZone)
+  const fimInicial = sessaoInicial
+    ? extrairHorarioLocal(sessaoInicial.endsAt, sessaoInicial.timeZone)
     : '';
 
-  const [patientId, setPatientId] = useState<string>(
-    initialSession?.patientId || patients[0]?.id || '',
+  const [idPaciente, definirIdPaciente] = useState<string>(
+    sessaoInicial?.patientId || pacientes[0]?.id || '',
   );
-  const [professionalId, setProfessionalId] = useState<string>(
-    initialSession?.professionalId ||
-      (currentUserRole === 'PARTNER' ? currentUserId : professionals[0]?.id || currentUserId),
+  const [idProfissional, definirIdProfissional] = useState<string>(
+    sessaoInicial?.professionalId ||
+      (perfilUsuarioAtual === 'PARTNER' ? idUsuarioAtual : profissionais[0]?.id || idUsuarioAtual),
   );
-  const [date, setDate] = useState<string>(initialDate);
-  const [startTime, setStartTime] = useState<string>(initialStart);
-  const [endTime, setEndTime] = useState<string>(initialEnd);
-  const [repeatMonths, setRepeatMonths] = useState<RepeatMonths>(0);
-  const [scope, setScope] = useState<SeriesEditScope>('SINGLE');
-  const [submitting, setSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string>('');
-  const [conflictDetails, setConflictDetails] = useState<ApiErrorDetail[]>([]);
+  const [dados, definirData] = useState<string>(dataInicial);
+  const [horarioInicial, definirHorarioInicial] = useState<string>(inicioInicial);
+  const [horarioFinal, definirHorarioFinal] = useState<string>(fimInicial);
+  const [mesesRepeticao, definirMesesRepeticao] = useState<MesesRepeticao>(0);
+  const [escopo, definirEscopo] = useState<EscopoEdicaoSerie>('SINGLE');
+  const [enviando, definirEnviando] = useState(false);
+  const [mensagemErro, definirMensagemErro] = useState<string>('');
+  const [detalhesConflito, definirDetalhesConflito] = useState<DetalheErroApi[]>([]);
 
-  const availableProfessionals =
-    currentUserRole === 'PARTNER'
-      ? professionals.filter((pro) => pro.id === currentUserId)
-      : professionals;
+  const profissionaisDisponiveis =
+    perfilUsuarioAtual === 'PARTNER'
+      ? profissionais.filter((profissional) => profissional.id === idUsuarioAtual)
+      : profissionais;
 
-  const applyDurationPreset = (minutes: number) => {
-    if (!startTime) {
-      setErrorMessage('Informe o horário de início antes de aplicar uma duração rápida.');
+  const aplicarDuracaoPredefinida = (minutos: number) => {
+    if (!horarioInicial) {
+      definirMensagemErro('Informe o horário de início antes de aplicar uma duração rápida.');
       return;
     }
-    setErrorMessage('');
-    setEndTime(addMinutesToTimeHHMM(startTime, minutes));
+    definirMensagemErro('');
+    definirHorarioFinal(adicionarMinutosAoHorario(horarioInicial, minutos));
   };
 
-  const handleSave = async () => {
-    setErrorMessage('');
-    setConflictDetails([]);
-    if (!patientId || !date || !startTime || !endTime || !professionalId) {
-      setErrorMessage('Preencha paciente, profissional, data, horário de início e fim.');
+  const salvar = async () => {
+    definirMensagemErro('');
+    definirDetalhesConflito([]);
+    if (!idPaciente || !dados || !horarioInicial || !horarioFinal || !idProfissional) {
+      definirMensagemErro('Preencha paciente, profissional, data, horário de início e fim.');
       return;
     }
 
-    const startsAt = buildFortalezaRfc3339(date, startTime);
-    const endsAt = buildFortalezaRfc3339(date, endTime);
+    const inicio = montarDataFortalezaRfc3339(dados, horarioInicial);
+    const fim = montarDataFortalezaRfc3339(dados, horarioFinal);
 
-    if (new Date(endsAt) <= new Date(startsAt)) {
-      setErrorMessage('O horário de término deve ser posterior ao horário de início.');
+    if (new Date(fim) <= new Date(inicio)) {
+      definirMensagemErro('O horário de término deve ser posterior ao horário de início.');
       return;
     }
 
-    if (new Date(startsAt).getTime() < Date.now()) {
-      setErrorMessage('Não é permitido agendar ou remarcar em uma data ou horário que já passou.');
+    if (new Date(inicio).getTime() < Date.now()) {
+      definirMensagemErro('Não é permitido agendar ou remarcar em uma data ou horário que já passou.');
       return;
     }
 
-    setSubmitting(true);
+    definirEnviando(true);
     try {
-      await onSubmit({
-        sessionId: initialSession?.id,
-        patientId,
-        professionalId,
-        startsAt,
-        endsAt,
-        timeZone: DEFAULT_TIME_ZONE,
-        ...(!isEditing && currentUserRole === 'ADMIN' && repeatMonths > 0
-          ? { repeatMonths }
+      await aoEnviar({
+        sessionId: sessaoInicial?.id,
+        patientId: idPaciente,
+        professionalId: idProfissional,
+        startsAt: inicio,
+        endsAt: fim,
+        timeZone: FUSO_HORARIO_PADRAO,
+        ...(!estaEditando && perfilUsuarioAtual === 'ADMIN' && mesesRepeticao > 0
+          ? { repeatMonths: mesesRepeticao }
           : {}),
-        ...(isEditing && belongsToSeries ? { scope } : {}),
+        ...(estaEditando && pertenceASerie ? { scope: escopo } : {}),
       });
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.message);
-        setConflictDetails(err.details.filter((d) => Boolean(d.startsAt && d.endsAt)));
+    } catch (erro) {
+      if (erro instanceof ErroClienteApi) {
+        definirMensagemErro(erro.message);
+        definirDetalhesConflito(erro.details.filter((d) => Boolean(d.startsAt && d.endsAt)));
       } else {
-        const msg = err instanceof Error ? err.message : 'Não foi possível salvar o agendamento.';
-        setErrorMessage(msg);
+        const mensagem = erro instanceof Error ? erro.message : 'Não foi possível salvar o agendamento.';
+        definirMensagemErro(mensagem);
       }
     } finally {
-      setSubmitting(false);
+      definirEnviando(false);
     }
   };
 
   return (
-    <ModalDialog
-      title={isEditing ? 'Remarcar agendamento' : 'Novo agendamento'}
-      onClose={onClose}
-      actions={
+    <JanelaModal
+      titulo={estaEditando ? 'Remarcar agendamento' : 'Novo agendamento'}
+      aoFechar={aoFechar}
+      acoes={
         <>
-          <Button onClick={onClose} disabled={submitting}>
+          <Botao onClick={aoFechar} disabled={enviando}>
             Cancelar
-          </Button>
-          <Button variant="primary" onClick={handleSave} disabled={submitting}>
-            {submitting
+          </Botao>
+          <Botao variante="primary" onClick={salvar} disabled={enviando}>
+            {enviando
               ? 'Salvando...'
-              : isEditing
+              : estaEditando
                 ? 'Salvar remarcação'
-                : repeatMonths > 0
-                  ? `Criar série (${repeatMonths} ${repeatMonths === 1 ? 'mês' : 'meses'})`
+                : mesesRepeticao > 0
+                  ? `Criar série (${mesesRepeticao} ${mesesRepeticao === 1 ? 'mês' : 'meses'})`
                   : 'Criar agendamento'}
-          </Button>
+          </Botao>
         </>
       }
     >
       <div className="form-grid">
-        <FormField label="Paciente" htmlFor="session-patient" fullWidth>
+        <CampoFormulario rotulo="Paciente" htmlFor="session-patient" larguraTotal>
           <select
             id="session-patient"
-            value={patientId}
-            disabled={isEditing}
-            onChange={(e) => setPatientId(e.target.value)}
+            value={idPaciente}
+            disabled={estaEditando}
+            onChange={(e) => definirIdPaciente(e.target.value)}
           >
-            {patients.map((p) => (
+            {pacientes.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
           </select>
-        </FormField>
+        </CampoFormulario>
 
-        <FormField label="Data" htmlFor="session-date">
+        <CampoFormulario rotulo="Data" htmlFor="session-date">
           <input
             id="session-date"
             type="date"
-            min={todayCivilDate}
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
+            min={dataCivilHoje}
+            value={dados}
+            onChange={(e) => definirData(e.target.value)}
           />
-        </FormField>
+        </CampoFormulario>
 
-        <FormField label="Profissional" htmlFor="session-professional">
+        <CampoFormulario rotulo="Profissional" htmlFor="session-professional">
           <select
             id="session-professional"
-            value={professionalId}
-            disabled={currentUserRole === 'PARTNER'}
-            onChange={(e) => setProfessionalId(e.target.value)}
+            value={idProfissional}
+            disabled={perfilUsuarioAtual === 'PARTNER'}
+            onChange={(e) => definirIdProfissional(e.target.value)}
           >
-            {availableProfessionals.map((pro) => (
-              <option key={pro.id} value={pro.id}>
-                {pro.name}
+            {profissionaisDisponiveis.map((profissional) => (
+              <option key={profissional.id} value={profissional.id}>
+                {profissional.name}
               </option>
             ))}
           </select>
-        </FormField>
+        </CampoFormulario>
 
-        <FormField label="Início (horário livre)" htmlFor="session-start">
+        <CampoFormulario rotulo="Início (horário livre)" htmlFor="session-start">
           <input
             id="session-start"
             type="time"
             step={60}
-            value={startTime}
-            onChange={(e) => setStartTime(e.target.value)}
+            value={horarioInicial}
+            onChange={(e) => definirHorarioInicial(e.target.value)}
           />
-        </FormField>
+        </CampoFormulario>
 
-        <FormField label="Fim (horário livre)" htmlFor="session-end">
+        <CampoFormulario rotulo="Fim (horário livre)" htmlFor="session-end">
           <input
             id="session-end"
             type="time"
             step={60}
-            value={endTime}
-            onChange={(e) => setEndTime(e.target.value)}
+            value={horarioFinal}
+            onChange={(e) => definirHorarioFinal(e.target.value)}
           />
-        </FormField>
+        </CampoFormulario>
 
-        <FormField label="Ajuste rápido de duração" fullWidth>
+        <CampoFormulario rotulo="Ajuste rápido de duração" larguraTotal>
           <div className="segmented">
-            {DURATION_PRESETS.map((preset) => (
+            {DURACOES_PREDEFINIDAS.map((predefinicao) => (
               <button
-                key={preset.minutes}
+                key={predefinicao.minutes}
                 type="button"
-                onClick={() => applyDurationPreset(preset.minutes)}
+                onClick={() => aplicarDuracaoPredefinida(predefinicao.minutes)}
               >
-                {preset.label}
+                {predefinicao.label}
               </button>
             ))}
           </div>
-        </FormField>
+        </CampoFormulario>
 
-        {!isEditing && currentUserRole === 'ADMIN' && (
-          <FormField label="Repetição semanal (horário fixo)" htmlFor="session-repeat" fullWidth>
+        {!estaEditando && perfilUsuarioAtual === 'ADMIN' && (
+          <CampoFormulario rotulo="Repetição semanal (horário fixo)" htmlFor="session-repeat" larguraTotal>
             <select
               id="session-repeat"
-              value={repeatMonths}
-              onChange={(e) => setRepeatMonths(Number(e.target.value) as RepeatMonths)}
+              value={mesesRepeticao}
+              onChange={(e) => definirMesesRepeticao(Number(e.target.value) as MesesRepeticao)}
             >
               <option value={0}>Não repetir (apenas este dia)</option>
               <option value={1}>Repetir semanalmente por 1 mês</option>
               <option value={2}>Repetir semanalmente por 2 meses</option>
               <option value={3}>Repetir semanalmente por 3 meses</option>
             </select>
-          </FormField>
+          </CampoFormulario>
         )}
 
-        {isEditing && belongsToSeries && currentUserRole === 'ADMIN' && (
-          <FormField label="Alcance da remarcação na série" htmlFor="session-scope" fullWidth>
+        {estaEditando && pertenceASerie && perfilUsuarioAtual === 'ADMIN' && (
+          <CampoFormulario rotulo="Alcance da remarcação na série" htmlFor="session-scope" larguraTotal>
             <select
               id="session-scope"
-              value={scope}
-              onChange={(e) => setScope(e.target.value as SeriesEditScope)}
+              value={escopo}
+              onChange={(e) => definirEscopo(e.target.value as EscopoEdicaoSerie)}
             >
               <option value="SINGLE">Apenas esta ocorrência</option>
               <option value="THIS_AND_FUTURE">
@@ -281,43 +281,43 @@ export function SessionFormModal({
                 Toda a série pendente (preserva atendimentos já realizados)
               </option>
             </select>
-          </FormField>
+          </CampoFormulario>
         )}
       </div>
 
       <div className="form-note">
-        {repeatMonths > 0
-          ? `A série semanal manterá o minuto de início e a duração em todas as ocorrências por ${repeatMonths} ${repeatMonths === 1 ? 'mês' : 'meses'}. Caso alguma data já esteja ocupada, o sistema informará os conflitos sem criar duplicatas.`
-          : belongsToSeries
+        {mesesRepeticao > 0
+          ? `A série semanal manterá o minuto de início e a duração em todas as ocorrências por ${mesesRepeticao} ${mesesRepeticao === 1 ? 'mês' : 'meses'}. Caso alguma data já esteja ocupada, o sistema informará os conflitos sem criar duplicatas.`
+          : pertenceASerie
             ? 'Ao remarcar em série, apenas ocorrências confirmadas futuras são ajustadas; atendimentos históricos permanecem intactos.'
-            : `Intervalo semiaberto [início, fim) no fuso ${DEFAULT_TIME_ZONE}: um atendimento das 17:20 às 17:50 permite outro às 17:50–18:20, mas bloqueia sobreposições como 17:40–18:10.`}
+            : `Intervalo semiaberto [início, fim) no fuso ${FUSO_HORARIO_PADRAO}: um atendimento das 17:20 às 17:50 permite outro às 17:50–18:20, mas bloqueia sobreposições como 17:40–18:10.`}
       </div>
 
       <div className="error" role="alert">
-        {errorMessage}
+        {mensagemErro}
       </div>
 
-      {conflictDetails.length > 0 && (
+      {detalhesConflito.length > 0 && (
         <div className="conflict-list" role="region" aria-label="Ocorrências conflitantes">
-          <b>Ocorrências conflitantes identificadas ({conflictDetails.length}):</b>
+          <b>Ocorrências conflitantes identificadas ({detalhesConflito.length}):</b>
           <ul>
-            {conflictDetails.map((detail, idx) => {
-              const conflictDate = detail.startsAt
-                ? formatHumanDate(extractLocalCivilDate(detail.startsAt, DEFAULT_TIME_ZONE))
+            {detalhesConflito.map((detalhe, indice) => {
+              const dataConflito = detalhe.startsAt
+                ? formatarDataLegivel(extrairDataCivilLocal(detalhe.startsAt, FUSO_HORARIO_PADRAO))
                 : '';
-              const conflictInterval =
-                detail.startsAt && detail.endsAt
-                  ? formatTimeInterval(detail.startsAt, detail.endsAt, DEFAULT_TIME_ZONE)
+              const intervaloConflito =
+                detalhe.startsAt && detalhe.endsAt
+                  ? formatarIntervaloHorario(detalhe.startsAt, detalhe.endsAt, FUSO_HORARIO_PADRAO)
                   : '';
               return (
-                <li key={`${detail.field}-${idx}`}>
-                  {conflictDate} · {conflictInterval}
+                <li key={`${detalhe.field}-${indice}`}>
+                  {dataConflito} · {intervaloConflito}
                 </li>
               );
             })}
           </ul>
         </div>
       )}
-    </ModalDialog>
+    </JanelaModal>
   );
 }

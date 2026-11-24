@@ -1,91 +1,91 @@
 import React, { useState } from 'react';
-import type { AuthProfessional, Role } from '../../types/agenda';
-import { Button } from '../ui/Button';
-import { FormField } from '../ui/FormField';
-import { ModalDialog } from '../ui/ModalDialog';
+import type { ProfissionalAutenticado, Perfil } from '../../types/agenda';
+import { Botao } from '../ui/Button';
+import { CampoFormulario } from '../ui/FormField';
+import { JanelaModal } from '../ui/ModalDialog';
 
-export interface AuthModalProps {
-  currentUser: AuthProfessional;
-  apiOnline: boolean;
-  onClose: () => void;
-  onLogin: (email: string, password: string) => Promise<void>;
-  onLogout: () => Promise<void>;
-  onSwitchDemoRole: (role: Role) => void;
+export interface PropriedadesModalAutenticacao {
+  usuarioAtual: ProfissionalAutenticado;
+  apiDisponivel: boolean;
+  aoFechar: () => void;
+  aoEntrar: (email: string, senha: string) => Promise<void>;
+  aoSair: () => Promise<void>;
+  aoAlternarPerfilDemonstrativo: (perfil: Perfil) => void;
 }
 
-export function AuthModal({
-  currentUser,
-  apiOnline,
-  onClose,
-  onLogin,
-  onLogout,
-  onSwitchDemoRole,
-}: AuthModalProps) {
-  const [email, setEmail] = useState(
-    currentUser.role === 'PARTNER' ? 'parceira@example.test' : 'admin@example.test',
+export function ModalAutenticacao({
+  usuarioAtual: usuarioAtual,
+  apiDisponivel: apiOnline,
+  aoFechar: aoFechar,
+  aoEntrar: aoEntrar,
+  aoSair: aoSair,
+  aoAlternarPerfilDemonstrativo: aoAlternarPerfilDemonstrativo,
+}: PropriedadesModalAutenticacao) {
+  const [email, definirEmail] = useState(
+    usuarioAtual.role === 'PARTNER' ? 'parceira@example.test' : 'admin@example.test',
   );
-  const [password, setPassword] = useState('CuidarDemo123!');
-  const [submitting, setSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [senha, definirSenha] = useState('CuidarDemo123!');
+  const [enviando, definirEnviando] = useState(false);
+  const [mensagemErro, definirMensagemErro] = useState('');
 
-  const handleLogin = async (targetEmail = email, targetPassword = password) => {
-    setErrorMessage('');
-    setSubmitting(true);
+  const realizarLogin = async (emailDestino = email, senhaDestino = senha) => {
+    definirMensagemErro('');
+    definirEnviando(true);
     try {
-      await onLogin(targetEmail, targetPassword);
-      onClose();
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Não foi possível autenticar na API.');
+      await aoEntrar(emailDestino, senhaDestino);
+      aoFechar();
+    } catch (erro) {
+      definirMensagemErro(erro instanceof Error ? erro.message : 'Não foi possível autenticar na API.');
     } finally {
-      setSubmitting(false);
+      definirEnviando(false);
     }
   };
 
   return (
-    <ModalDialog
-      title="Acesso e perfil da sessão"
-      onClose={onClose}
-      actions={
+    <JanelaModal
+      titulo="Acesso e perfil da sessão"
+      aoFechar={aoFechar}
+      acoes={
         <>
           {apiOnline && (
-            <Button
-              variant="danger"
+            <Botao
+              variante="danger"
               onClick={async () => {
-                await onLogout();
-                onClose();
+                await aoSair();
+                aoFechar();
               }}
-              disabled={submitting}
+              disabled={enviando}
             >
               Encerrar sessão API
-            </Button>
+            </Botao>
           )}
-          <Button onClick={onClose}>Fechar</Button>
-          <Button variant="primary" onClick={() => handleLogin()} disabled={submitting}>
-            {submitting ? 'Autenticando...' : 'Entrar na API'}
-          </Button>
+          <Botao onClick={aoFechar}>Fechar</Botao>
+          <Botao variante="primary" onClick={() => realizarLogin()} disabled={enviando}>
+            {enviando ? 'Autenticando...' : 'Entrar na API'}
+          </Botao>
         </>
       }
     >
       <div className="notice">
-        Sessão atual: <b>{currentUser.name}</b> (
-        {currentUser.role === 'ADMIN' ? 'Administradora' : 'Fisioterapeuta parceira'}) ·{' '}
+        Sessão atual: <b>{usuarioAtual.name}</b> (
+        {usuarioAtual.role === 'ADMIN' ? 'Administradora' : 'Fisioterapeuta parceira'}) ·{' '}
         {apiOnline ? 'Conectada à API NestJS (PostgreSQL)' : 'Modo demonstração local'}
       </div>
 
       <div className="form-grid">
-        <FormField label="Acesso rápido (seed local)" fullWidth>
+        <CampoFormulario rotulo="Acesso rápido (seed local)" larguraTotal>
           <div className="segmented">
             <button
               type="button"
-              className={currentUser.role === 'ADMIN' ? 'active' : ''}
+              className={usuarioAtual.role === 'ADMIN' ? 'active' : ''}
               onClick={() => {
-                setEmail('admin@example.test');
-                setPassword('CuidarDemo123!');
+                definirEmail('admin@example.test');
+                definirSenha('CuidarDemo123!');
                 if (apiOnline) {
-                  void handleLogin('admin@example.test', 'CuidarDemo123!');
+                  void realizarLogin('admin@example.test', 'CuidarDemo123!');
                 } else {
-                  onSwitchDemoRole('ADMIN');
-                  onClose();
+                  aoAlternarPerfilDemonstrativo('ADMIN');
+                  aoFechar();
                 }
               }}
             >
@@ -93,40 +93,40 @@ export function AuthModal({
             </button>
             <button
               type="button"
-              className={currentUser.role === 'PARTNER' ? 'active' : ''}
+              className={usuarioAtual.role === 'PARTNER' ? 'active' : ''}
               onClick={() => {
-                setEmail('parceira@example.test');
-                setPassword('CuidarDemo123!');
+                definirEmail('parceira@example.test');
+                definirSenha('CuidarDemo123!');
                 if (apiOnline) {
-                  void handleLogin('parceira@example.test', 'CuidarDemo123!');
+                  void realizarLogin('parceira@example.test', 'CuidarDemo123!');
                 } else {
-                  onSwitchDemoRole('PARTNER');
-                  onClose();
+                  aoAlternarPerfilDemonstrativo('PARTNER');
+                  aoFechar();
                 }
               }}
             >
               Parceira (parceira@example.test)
             </button>
           </div>
-        </FormField>
+        </CampoFormulario>
 
-        <FormField label="E-mail" htmlFor="auth-email">
+        <CampoFormulario rotulo="E-mail" htmlFor="auth-email">
           <input
             id="auth-email"
             type="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => definirEmail(e.target.value)}
           />
-        </FormField>
+        </CampoFormulario>
 
-        <FormField label="Senha" htmlFor="auth-password">
+        <CampoFormulario rotulo="Senha" htmlFor="auth-password">
           <input
             id="auth-password"
             type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            value={senha}
+            onChange={(e) => definirSenha(e.target.value)}
           />
-        </FormField>
+        </CampoFormulario>
       </div>
 
       <div className="form-note">
@@ -135,8 +135,8 @@ export function AuthModal({
       </div>
 
       <div className="error" role="alert">
-        {errorMessage}
+        {mensagemErro}
       </div>
-    </ModalDialog>
+    </JanelaModal>
   );
 }

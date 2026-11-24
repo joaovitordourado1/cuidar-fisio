@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
-import { HealthController } from './health/health.controller';
-import { PrismaModule } from './prisma/prisma.module';
-import { AccessModule } from './access/access.module';
+import { ControladorSaude } from './health/health.controller';
+import { ModuloPrisma } from './prisma/prisma.module';
+import { ModuloAcesso } from './access/access.module';
 import { ModuloAgenda } from './agenda/agenda.module';
-import { FinanceController } from './finance/finance.controller';
-import { PatientsModule } from './patients/patients.module';
-import { AssessmentsModule } from './assessments/assessments.module';
+import { ControladorFinanceiro } from './finance/finance.controller';
+import { ModuloPacientes } from './patients/patients.module';
+import { ModuloAvaliacoes } from './assessments/assessments.module';
 
-@Module({ imports: [PrismaModule, AccessModule, PatientsModule, AssessmentsModule, ModuloAgenda], controllers: [HealthController, FinanceController] })
-export class AppModule {}
+@Module({ imports: [ModuloPrisma, ModuloAcesso, ModuloPacientes, ModuloAvaliacoes, ModuloAgenda], controllers: [ControladorSaude, ControladorFinanceiro] })
+export class ModuloAplicacao {}

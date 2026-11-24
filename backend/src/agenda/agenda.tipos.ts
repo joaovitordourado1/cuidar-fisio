@@ -1,5 +1,5 @@
 import { Role as Perfil, SessionStatus as EstadoAtendimento } from '@prisma/client';
-import { AuthenticatedRequest as RequisicaoAutenticada } from '../access/access.types';
+import { RequisicaoAutenticada } from '../access/access.types';
 
 export type UsuarioAtual = RequisicaoAutenticada['user'];
 

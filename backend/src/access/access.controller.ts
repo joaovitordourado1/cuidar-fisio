@@ -1,29 +1,29 @@
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { Public, Roles } from './access.decorators';
-import { AccessService } from './access.service';
-import { AuthenticatedRequest } from './access.types';
+import { Publico, Perfis } from './access.decorators';
+import { ServicoAcesso } from './access.service';
+import { RequisicaoAutenticada } from './access.types';
 
 @Controller('auth')
-export class AccessController {
-  constructor(private readonly access: AccessService) {}
+export class ControladorAcesso {
+  constructor(private readonly acesso: ServicoAcesso) {}
 
-  @Public()
+  @Publico()
   @UseGuards(ThrottlerGuard)
   @Post('login')
   @HttpCode(200)
-  login(@Body() body: unknown) { return this.access.login(body); }
+  entrar(@Body() corpo: unknown) { return this.acesso.entrar(corpo); }
 
-  @Roles(Role.ADMIN, Role.PARTNER)
+  @Perfis(Role.ADMIN, Role.PARTNER)
   @Get('me')
-  me(@Req() request: AuthenticatedRequest) {
-    const { professionalId, name, role } = request.user;
-    return { id: professionalId, name, role };
+  perfilAtual(@Req() requisicao: RequisicaoAutenticada) {
+    const { professionalId: idProfissional, name: nome, role: perfil } = requisicao.user;
+    return { id: idProfissional, name: nome, role: perfil };
   }
 
-  @Roles(Role.ADMIN, Role.PARTNER)
+  @Perfis(Role.ADMIN, Role.PARTNER)
   @Post('logout')
   @HttpCode(204)
-  async logout(@Req() request: AuthenticatedRequest) { await this.access.logout(request.user.sessionId); }
+  async sair(@Req() requisicao: RequisicaoAutenticada) { await this.acesso.sair(requisicao.user.sessionId); }
 }

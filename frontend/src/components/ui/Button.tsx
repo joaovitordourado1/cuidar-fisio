@@ -1,28 +1,28 @@
 import React from 'react';
 
-export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'default' | 'primary' | 'danger' | 'link' | 'icon';
+export interface PropriedadesBotao extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variante?: 'default' | 'primary' | 'danger' | 'link' | 'icon';
 }
 
-export function Button({
-  variant = 'default',
+export function Botao({
+  variante: variante = 'default',
   className = '',
   children,
-  type = 'button',
+  type: tipo = 'button',
   ...rest
-}: ButtonProps) {
-  const baseClass =
-    variant === 'primary'
+}: PropriedadesBotao) {
+  const classeBase =
+    variante === 'primary'
       ? 'btn primary'
-      : variant === 'danger'
+      : variante === 'danger'
         ? 'btn danger'
-        : variant === 'link'
+        : variante === 'link'
           ? 'link'
-          : variant === 'icon'
+          : variante === 'icon'
             ? 'icon-btn'
             : 'btn';
   return (
-    <button type={type} className={`${baseClass} ${className}`.trim()} {...rest}>
+    <button type={tipo} className={`${classeBase} ${className}`.trim()} {...rest}>
       {children}
     </button>
   );

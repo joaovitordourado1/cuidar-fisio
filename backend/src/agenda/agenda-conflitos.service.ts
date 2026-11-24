@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { SessionStatus as EstadoAtendimento } from '@prisma/client';
-import { PrismaService as ServicoPrisma } from '../prisma/prisma.service';
+import { ServicoPrisma } from '../prisma/prisma.service';
 import { DetalheConflitoOcorrencia } from './agenda.tipos';
 
 @Injectable()

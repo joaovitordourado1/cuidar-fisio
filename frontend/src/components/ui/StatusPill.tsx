@@ -1,17 +1,17 @@
 import React from 'react';
-import type { SessionStatus } from '../../types/agenda';
-import { STATUS_LABELS } from '../../lib/status';
+import type { StatusSessao } from '../../types/agenda';
+import { ROTULOS_STATUS } from '../../lib/status';
 
-export interface StatusPillProps {
-  status?: SessionStatus;
-  label?: string;
-  tone?: 'default' | 'blue' | 'amber' | 'red';
+export interface PropriedadesIndicadorStatus {
+  status?: StatusSessao;
+  rotulo?: string;
+  tom?: 'default' | 'blue' | 'amber' | 'red';
 }
 
-export function StatusPill({ status, label, tone }: StatusPillProps) {
-  const resolvedLabel = label ?? (status ? STATUS_LABELS[status] : '');
-  const resolvedTone =
-    tone ??
+export function IndicadorStatus({ status, rotulo: rotulo, tom: tom }: PropriedadesIndicadorStatus) {
+  const rotuloResolvido = rotulo ?? (status ? ROTULOS_STATUS[status] : '');
+  const tomResolvido =
+    tom ??
     (status === 'CANCELLED'
       ? 'red'
       : status === 'MISSED'
@@ -20,12 +20,12 @@ export function StatusPill({ status, label, tone }: StatusPillProps) {
           ? 'default'
           : 'blue');
   const className =
-    resolvedTone === 'red'
+    tomResolvido === 'red'
       ? 'pill red'
-      : resolvedTone === 'amber'
+      : tomResolvido === 'amber'
         ? 'pill amber'
-        : resolvedTone === 'blue'
+        : tomResolvido === 'blue'
           ? 'pill blue'
           : 'pill';
-  return <span className={className}>{resolvedLabel}</span>;
+  return <span className={className}>{rotuloResolvido}</span>;
 }

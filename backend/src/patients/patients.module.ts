@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { PatientsController } from './patients.controller';
-import { PatientsService } from './patients.service';
+import { ControladorPacientes } from './patients.controller';
+import { ServicoPacientes } from './patients.service';
 
-@Module({ controllers: [PatientsController], providers: [PatientsService] })
-export class PatientsModule {}
+@Module({ controllers: [ControladorPacientes], providers: [ServicoPacientes] })
+export class ModuloPacientes {}
