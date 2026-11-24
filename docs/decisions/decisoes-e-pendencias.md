@@ -2,7 +2,7 @@
 
 ## ADR 001 — Monólito modular
 
-**Estado:** proposto. **Contexto:** desenvolvimento individual para uma operação de fisioterapia. **Decisão:** manter interface, operações no servidor e módulos em um projeto Next.js, usando PostgreSQL. **Consequência:** implantação simples e limites de domínio claros; revisar se exigências reais justificarem separação posterior.
+**Estado:** adotado para a Demo Web II. **Contexto:** dupla de backend trabalhando em paralelo com um protótipo de interface já funcional. **Decisão:** manter o frontend separado, com uma única API REST em NestJS e TypeScript organizada em módulos, e PostgreSQL com Prisma. **Consequência:** a interface consome contratos HTTP e não acessa o banco. A [TECH-01](https://github.com/joaovitordourado1/cuidar-fisio/issues/1) define contratos e ambiente; a stack já está decidida.
 
 ## ADR 002 — Segurança no servidor
 
@@ -10,7 +10,7 @@
 
 ## ADR 003 — Documentação primeiro
 
-**Estado:** adotado nesta etapa. **Contexto:** o objetivo imediato é apresentar a proposta ao professor. **Decisão:** manter somente documentação no repositório inicial. **Consequência:** não há aplicação executável, CI de código, banco, migrações ou integrações; serão preparados quando a implementação for solicitada.
+**Estado:** histórico da fase inicial. O repositório começou com documentação e hoje inclui um protótipo executável de frontend com dados fictícios. API, banco, migrações e integrações ainda não foram implementados.
 
 ## Pendências para confirmar com a operação
 

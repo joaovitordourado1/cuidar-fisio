@@ -1,8 +1,8 @@
-# Arquitetura proposta
+# Arquitetura do Cuidar Fisio
 
-## Proposta para a API da Demo Web II
+## Decisão para a Demo Web II
 
-**Status: em revisão na [TECH-01](https://github.com/joaovitordourado1/cuidar-fisio/issues/1).** A proposta original, abaixo, mantém interface e servidor juntos em Next.js. Para a demo, a alternativa discutida é manter o frontend separado de uma **única API NestJS**, com **PostgreSQL + Prisma**. O backend continua sendo um monólito modular: um processo de aplicação e um banco, sem microsserviços. A escolha entre Next.js integrado e NestJS separado ainda precisa ser fechada pela dupla. Se a escolha for Next.js, os mesmos limites entre módulos e regras continuam válidos; mudam os pontos de entrada HTTP.
+**Arquitetura adotada para a demo:** frontend separado em `frontend/`, consumindo uma **API REST NestJS em TypeScript**. A API é um **monólito modular** e acessa um único banco **PostgreSQL via Prisma**. O frontend não acessa o banco diretamente. Essa decisão orienta a implementação; por enquanto, o protótipo funciona sozinho com dados fictícios no navegador. A [TECH-01](https://github.com/joaovitordourado1/cuidar-fisio/issues/1) detalha o ambiente e o contrato da API, não reabre a escolha da stack.
 
 ### Módulos e divisão da dupla
 
@@ -23,10 +23,11 @@ Divisão combinada: **João** em acesso, pacientes e prontuário; **Marcelo** em
 - **Substituição e interfaces pequenas (LSP/ISP):** se houver implementações alternativas, todas respeitam o mesmo contrato; módulos exportam só o necessário. Por exemplo, prontuário consulta se o atendimento existe e é acessível, sem depender de toda a agenda.
 - **Inversão de dependência (DIP):** injete dependências pelo módulo. Um contrato próprio vale quando isola uma integração ou permite testar uma regra relevante. Não crie uma interface para cada classe nem um `BaseRepository` genérico.
 
-Estrutura inicial se NestJS for escolhido:
+Estrutura inicial planejada:
 
 ```text
-backend/
+frontend/           # interface atual, HTML/CSS/JS
+backend/            # API REST em NestJS e TypeScript
   src/
     modules/
       acesso/
@@ -54,51 +55,10 @@ Fechar na #1: contratos e exemplos da API, IDs compartilhados, status, datas com
 
 Na #12, seguir: login → cadastrar paciente → agendar série às 17h20 → remarcar uma ocorrência → marcar atendimento como realizado → conferir saldo e histórico → gravar evolução. Testar também duas tentativas concorrentes de ocupar o mesmo horário, requisição de presença repetida, correção de status e bloqueio de acesso indevido da parceira.
 
----
 
-## Decisão geral
+### Ambiente e segurança
 
-Um **monólito modular**: interface e lógica no mesmo projeto Next.js, com módulos separados por responsabilidade e um banco PostgreSQL. Isso reduz a complexidade operacional para uma pessoa desenvolvedora. NestJS separado, microsserviços, filas e Redis não têm justificativa confirmada neste estágio.
-
-## Tecnologias para implementação futura
-
-| Área | Proposta | Motivo |
-| --- | --- | --- |
-| Interface e servidor | Next.js, React e TypeScript | Uma base para interface e operações no servidor, com tipagem. |
-| Aparência | Tailwind CSS | Estilos responsivos e consistentes. |
-| Dados | PostgreSQL e Prisma | Dados relacionais e acesso tipado; restrições críticas também devem ser garantidas no banco. |
-| Desenvolvimento | Node.js LTS compatível, pnpm e Docker Compose | Ambiente reproduzível, com banco isolado; versões serão fixadas ao iniciar o código. |
-| Qualidade | ESLint, testes e validação de configuração | Adoção junto à implementação, com comandos documentados. |
-
-O Node local identificado no diagnóstico é v25.8.0, linha fora de suporte. Selecionar uma versão LTS suportada e compatível com as versões das dependências, sem alterar instalações globais automaticamente. Ver [ciclo oficial do Node.js](https://nodejs.org/en/about/previous-releases) e [documentação do Next.js](https://nextjs.org/docs/app).
-
-## Responsabilidades
-
-1. **Interface:** apresenta dados, recebe entradas e oculta ações não permitidas; não é fronteira de segurança.
-2. **Operações no servidor:** autenticam, autorizam e validam cada solicitação antes de chamar os casos de uso.
-3. **Módulos de domínio:** agenda, pacientes, prontuários, financeiro e relatórios aplicam suas próprias regras; podem compartilhar apenas contratos e serviços necessários.
-4. **Persistência:** acesso ao PostgreSQL por repositórios ou funções de acesso, sem espalhar consultas pela interface.
-
-A aplicação deve testar permissões tanto em operações acessíveis pelo navegador quanto em qualquer rota ou exportação. A parceira nunca recebe campos financeiros na resposta; limitar a interface isoladamente é insuficiente. Permissões sobre prontuários dependem de critérios de acesso a serem definidos.
-
-## Estrutura sugerida para depois
-
-```text
-src/
-  app/          # páginas e pontos de entrada no servidor
-  components/   # componentes compartilhados
-  modules/      # agenda, pacientes, prontuários, financeiro, relatórios
-  lib/          # recursos realmente compartilhados
-prisma/         # esquema e migrações, após validação
-public/
-tests/
-docs/
-```
-
-Essa estrutura é uma proposta; as pastas de aplicação serão criadas conforme a necessidade, quando houver código.
-
-## Segurança e operação
-
-Projetar autenticação segura com sessões protegidas, credenciais fora do repositório e autorização explícita no servidor. Registrar alterações clínicas relevantes sem duplicar dados sensíveis em logs. Usar criptografia em trânsito e controles adequados ao armazenamento, acesso mínimo necessário e backups com restauração testada. A retenção e exclusão exigem validação das normas aplicáveis antes da implantação; não presumir um prazo neste documento.
-
-Docker, CI, autenticação e banco são decisões para a próxima fase: nenhum serviço está configurado neste repositório de documentação. Para produção, escolher implantação e recuperação com base nas necessidades reais.
+- Desenvolvimento: Node.js LTS, pnpm e PostgreSQL local com Docker Compose. Fixar versões, registrar comandos de migração e dar a cada pessoa um banco local com a mesma estrutura e seed. Essas ferramentas ainda precisam ser configuradas.
+- Segurança: autenticar e autorizar cada operação na API. Ocultar ações na interface melhora a experiência, mas não substitui a autorização no servidor. Não incluir dados financeiros nas respostas à parceira nem dados clínicos fora do escopo autorizado.
+- Dados: não versionar credenciais ou dados reais. Registrar alterações clínicas relevantes sem copiar informações sensíveis para logs. Antes de produção, definir retenção, criptografia em trânsito e backups com restauração testada.
+- Fora do escopo da demo: microsserviços, filas e Redis. Não são necessários para montar a base ou integrar a interface.

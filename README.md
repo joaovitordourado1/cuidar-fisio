@@ -27,7 +27,7 @@ O sistema é pensado inicialmente para a operação da Paula e de sua parceira, 
 
 ## Proposta tecnológica
 
-Para uma futura implementação, recomenda-se um monólito modular com **Next.js, React, TypeScript, Tailwind CSS, PostgreSQL e Prisma**. A proposta usa Node.js LTS e pnpm, com Docker Compose para o banco local. Autenticação e serviços externos ainda serão escolhidos. Essas tecnologias são planejamento e não são necessárias para executar o protótipo atual.
+A arquitetura da Demo Web II é **frontend separado em `frontend/` + API REST NestJS em TypeScript**. O backend será um monólito modular, com **PostgreSQL + Prisma** e Docker Compose para o banco local. A interface atual usa HTML, CSS e JavaScript e será conectada à API sem precisar ser reescrita. A API e o banco ainda não estão implementados; o protótipo pode ser executado sozinho.
 
 ## Executar o protótipo
 
