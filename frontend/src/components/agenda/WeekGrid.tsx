@@ -1,0 +1,206 @@
+import React from 'react';
+import type { ApiSession } from '../../types/agenda';
+import {
+  extractLocalCivilDate,
+  extractLocalTimeHHMM,
+  formatTimeInterval,
+  getDayShortLabel,
+  getDurationMinutes,
+  hasHalfOpenOverlap,
+  pad2,
+  toIsoDate,
+} from '../../lib/date-time';
+import { STATUS_CLASSES } from '../../lib/status';
+
+export interface WeekGridProps {
+  weekDates: Date[];
+  todayIso: string;
+  sessions: ApiSession[];
+  getPatientName: (patientId: string) => string;
+  getProfessionalName: (professionalId: string) => string;
+  onSelectSession: (session: ApiSession) => void;
+}
+
+const START_HOUR = 8;
+const END_HOUR = 20;
+const HOUR_HEIGHT_PX = 84;
+const PX_PER_MINUTE = HOUR_HEIGHT_PX / 60;
+const HOUR_SLOTS = Array.from({ length: END_HOUR - START_HOUR }, (_, index) => START_HOUR + index);
+const TOTAL_GRID_HEIGHT_PX = HOUR_SLOTS.length * HOUR_HEIGHT_PX;
+
+interface PositionedSession {
+  session: ApiSession;
+  topPx: number;
+  heightPx: number;
+  columnIndex: number;
+  totalColumns: number;
+}
+
+function parseMinutesFromStartOfGrid(hhmm: string): number {
+  const [hStr, mStr] = hhmm.split(':');
+  return (Number(hStr) - START_HOUR) * 60 + Number(mStr);
+}
+
+export function computeDayLayout(daySessions: ApiSession[]): PositionedSession[] {
+  const sorted = [...daySessions].sort((a, b) => {
+    const cmp = a.startsAt.localeCompare(b.startsAt);
+    return cmp !== 0 ? cmp : a.endsAt.localeCompare(b.endsAt);
+  });
+
+  // Agrupa sessões que se sobrepõem (ex.: profissionais diferentes ou sessão cancelada + nova)
+  const clusters: ApiSession[][] = [];
+  for (const session of sorted) {
+    const lastCluster = clusters[clusters.length - 1];
+    if (
+      !lastCluster ||
+      !lastCluster.some((item) =>
+        hasHalfOpenOverlap(item.startsAt, item.endsAt, session.startsAt, session.endsAt),
+      )
+    ) {
+      clusters.push([session]);
+    } else {
+      lastCluster.push(session);
+    }
+  }
+
+  const positioned: PositionedSession[] = [];
+  for (const cluster of clusters) {
+    const columnsEnd: string[] = [];
+    const assignments: { session: ApiSession; columnIndex: number }[] = [];
+
+    for (const session of cluster) {
+      let col = columnsEnd.findIndex(
+        (colEndIso) => new Date(colEndIso).getTime() <= new Date(session.startsAt).getTime(),
+      );
+      if (col === -1) {
+        col = columnsEnd.length;
+        columnsEnd.push(session.endsAt);
+      } else {
+        columnsEnd[col] = session.endsAt;
+      }
+      assignments.push({ session, columnIndex: col });
+    }
+
+    const totalColumns = Math.max(1, columnsEnd.length);
+    for (const { session, columnIndex } of assignments) {
+      const startHHMM = extractLocalTimeHHMM(session.startsAt, session.timeZone);
+      const durationMin = getDurationMinutes(session.startsAt, session.endsAt);
+      const offsetMinutes = parseMinutesFromStartOfGrid(startHHMM);
+      const clampedStartMin = Math.max(0, Math.min(HOUR_SLOTS.length * 60 - 10, offsetMinutes));
+      const topPx = Math.round(clampedStartMin * PX_PER_MINUTE) + 2;
+      const rawHeightPx = Math.round(durationMin * PX_PER_MINUTE) - 4;
+      const heightPx = Math.max(26, rawHeightPx);
+
+      positioned.push({
+        session,
+        topPx,
+        heightPx,
+        columnIndex,
+        totalColumns,
+      });
+    }
+  }
+
+  return positioned;
+}
+
+export function WeekGrid({
+  weekDates,
+  todayIso,
+  sessions,
+  getPatientName,
+  getProfessionalName,
+  onSelectSession,
+}: WeekGridProps) {
+  const sessionsForDay = (dayIso: string) =>
+    sessions.filter(
+      (session) => extractLocalCivilDate(session.startsAt, session.timeZone) === dayIso,
+    );
+
+  return (
+    <div className="grid-scroll">
+      <div className="week-grid">
+        <div className="day-head" />
+        {weekDates.map((d) => {
+          const dayIso = toIsoDate(d);
+          return (
+            <div key={dayIso} className={`day-head ${dayIso === todayIso ? 'today' : ''}`.trim()}>
+              <strong>{d.getDate()}</strong> {getDayShortLabel(d)}
+            </div>
+          );
+        })}
+
+        {/* Coluna de rótulos de hora */}
+        <div className="time-column" style={{ height: TOTAL_GRID_HEIGHT_PX }}>
+          {HOUR_SLOTS.map((hour) => {
+            const hourLabel = `${pad2(hour)}:00`;
+            return (
+              <div
+                key={hourLabel}
+                className="time-label"
+                style={{ height: HOUR_HEIGHT_PX }}
+              >
+                {hourLabel}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Colunas de cada dia com linha do tempo contínua */}
+        {weekDates.map((d) => {
+          const dayIso = toIsoDate(d);
+          const layoutItems = computeDayLayout(sessionsForDay(dayIso));
+
+          return (
+            <div
+              key={dayIso}
+              className="day-timeline-col"
+              style={{ height: TOTAL_GRID_HEIGHT_PX }}
+            >
+              {HOUR_SLOTS.map((hour) => (
+                <div
+                  key={`${dayIso}-${hour}`}
+                  className="hour-line-cell"
+                  style={{ height: HOUR_HEIGHT_PX }}
+                />
+              ))}
+
+              {layoutItems.map(({ session, topPx, heightPx, columnIndex, totalColumns }) => {
+                const durationMin = getDurationMinutes(session.startsAt, session.endsAt);
+                const intervalText = formatTimeInterval(
+                  session.startsAt,
+                  session.endsAt,
+                  session.timeZone,
+                );
+                const widthPct = 100 / totalColumns;
+                const leftPct = columnIndex * widthPct;
+                const isCompact = heightPx < 44;
+
+                return (
+                  <button
+                    key={session.id}
+                    type="button"
+                    className={`event event-timed ${STATUS_CLASSES[session.status]} ${isCompact ? 'compact' : ''}`.trim()}
+                    style={{
+                      top: `${topPx}px`,
+                      height: `${heightPx}px`,
+                      left: `calc(${leftPct}% + 4px)`,
+                      width: `calc(${widthPct}% - 8px)`,
+                    }}
+                    onClick={() => onSelectSession(session)}
+                    title={`${getPatientName(session.patientId)} · ${intervalText} (${durationMin} min) · ${getProfessionalName(session.professionalId)}`}
+                  >
+                    <b>{getPatientName(session.patientId)}</b>
+                    <span>
+                      {intervalText} · {durationMin}m
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

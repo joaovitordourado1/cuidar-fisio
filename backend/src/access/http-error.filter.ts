@@ -5,7 +5,7 @@ const DEFAULT_ERRORS: Record<number, [string, string]> = {
   401: ['UNAUTHENTICATED', 'Autenticação necessária.'],
   403: ['FORBIDDEN', 'Acesso negado.'],
   404: ['NOT_FOUND', 'Recurso não encontrado.'],
-  409: ['CONFLICT', 'Conflito na solicitação.'],
+  409: ['SCHEDULE_CONFLICT', 'Horário indisponível para a profissional.'],
   429: ['TOO_MANY_REQUESTS', 'Muitas tentativas. Tente novamente mais tarde.'],
   501: ['NOT_IMPLEMENTED', 'Funcionalidade ainda não implementada.'],
   503: ['SERVICE_UNAVAILABLE', 'Serviço indisponível.'],
