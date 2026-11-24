@@ -18,7 +18,7 @@ import {
   parseCivilDate,
   toIsoDate,
 } from '../../lib/date-time';
-import { STATUS_LABELS } from '../../lib/status';
+import { STATUS_CLASSES, STATUS_LABELS } from '../../lib/status';
 import { Button } from '../ui/Button';
 import { PageHeader } from '../ui/PageHeader';
 import { Panel } from '../ui/Panel';
@@ -289,16 +289,26 @@ export function AgendaView({
             {daySessions.length > 0 ? (
               daySessions.map((session) => {
                 const patientName = getPatientName(session.patientId);
+                const statusClass = STATUS_CLASSES[session.status];
+                const dotClass =
+                  session.status === 'COMPLETED'
+                    ? 'dot green'
+                    : session.status === 'MISSED'
+                      ? 'dot orange'
+                      : session.status === 'CANCELLED'
+                        ? 'dot red'
+                        : 'dot';
                 return (
                   <div
                     key={session.id}
-                    className={`schedule-item schedule-item-clickable ${session.status === 'CANCELLED' ? 'desmarcado' : ''}`.trim()}
+                    className={`schedule-item schedule-item-clickable ${statusClass}`.trim()}
                     onClick={() => setActiveSessionId(session.id)}
                   >
                     <div className="mini-avatar">{getInitials(patientName)}</div>
                     <div>
                       <b>{patientName}</b>
                       <small>
+                        <i className={dotClass} />
                         {STATUS_LABELS[session.status]} ·{' '}
                         {getProfessionalName(session.professionalId)}
                       </small>
@@ -312,6 +322,21 @@ export function AgendaView({
             ) : (
               <div className="empty">Agenda livre neste dia.</div>
             )}
+
+            <div className="legend legend-compact">
+              <span>
+                <i className="dot" /> Confirmado
+              </span>
+              <span>
+                <i className="dot green" /> Realizado
+              </span>
+              <span>
+                <i className="dot orange" /> Faltou
+              </span>
+              <span>
+                <i className="dot red" /> Desmarcado
+              </span>
+            </div>
           </div>
         </div>
       </div>
