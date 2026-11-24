@@ -8,15 +8,6 @@ import { PrismaService } from '../prisma/prisma.service';
 export class AgendaCatalogController {
   constructor(private readonly prisma: PrismaService) {}
 
-  @Get('patients')
-  async listPatients() {
-    const items = await this.prisma.patient.findMany({
-      select: { id: true, name: true },
-      orderBy: { name: 'asc' },
-    });
-    return { items };
-  }
-
   @Get('professionals')
   async listProfessionals() {
     const items = await this.prisma.professional.findMany({

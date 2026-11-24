@@ -24,8 +24,9 @@
 - Se haverá integração Pix ou apenas registro manual do meio de pagamento.
 - Se haverá integração com o Ágil, dados disponíveis e autorização necessária.
 - Cancelamento, reembolso, estorno e ajustes financeiros.
-- Critérios de autorização clínica da parceira; período e evidência de acesso permitido.
-- Idade e condições para exigir responsável no cadastro; validação de dados cadastrais.
+- Critérios de autorização da parceira para evoluções e outros registros clínicos; para avaliações nesta fase, é exigido ao menos um atendimento próprio não cancelado com o paciente.
+- Validação profissional dos campos demonstrativos dos modelos de avaliação respiratória e motora.
+- Forma de comprovação e demais condições do responsável no cadastro infantil; nesta entrega, o nome é obrigatório para menores de 18 anos.
 - Política de retenção, correção, exclusão e auditoria clínica, com validação profissional e jurídica.
 - Provedor, consentimento e tratamento de áudio para transcrição; prazos de retenção.
 - Canais de uso e requisitos acadêmicos específicos do professor, incluindo entregáveis e prazo.

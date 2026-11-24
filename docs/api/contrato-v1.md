@@ -1,6 +1,6 @@
 # Contrato inicial da API — Demo Web II
 
-Este documento é o acordo para implementação paralela, versão `v1`. Estão implementados a verificação de saúde, login, identificação, logout, controle de acesso e o módulo de agenda (consulta por período/data/semana, criação, remarcação, cancelamento e proteção contra conflitos concorrentes); os endpoints de pacientes, pacotes e prontuário ainda são contratos de trabalho. O frontend atual continua no armazenamento local. Não enviar dados reais para o ambiente de desenvolvimento.
+Este documento é o acordo para implementação paralela, versão `v1`. Estão implementados a verificação de saúde, login, identificação, logout, controle de acesso, cadastro de pacientes, registro e consulta de avaliações e o módulo de agenda (consulta por período/data/semana, criação, remarcação, cancelamento e proteção contra conflitos concorrentes); os endpoints de pacotes e evoluções ainda são contratos de trabalho. Não enviar dados reais para o ambiente de desenvolvimento.
 
 ## Convenções compartilhadas
 
@@ -8,7 +8,7 @@ Este documento é o acordo para implementação paralela, versão `v1`. Estão i
 - IDs são strings UUID v4 opacas geradas no servidor; `patientId`, `professionalId`, `sessionId` e `packageId` referenciam as respectivas entidades. Não usar nomes nem IDs do protótipo como chave. O pacote, quando informado, deve pertencer ao paciente da sessão; o banco já garante esse vínculo.
 - Os instantes `startsAt` e `endsAt` usam RFC 3339 com offset explícito na entrada e UTC com `Z` na saída. `endsAt` deve ser posterior a `startsAt`; os intervalos são semiabertos `[startsAt, endsAt)`. `timeZone` é um identificador IANA, por exemplo `America/Fortaleza`, usado para exibir e gerar recorrências no horário local. Datas civis sem hora, quando introduzidas, usam `YYYY-MM-DD` e não representam um instante.
 - Status de sessão: `CONFIRMED` (agendado), `COMPLETED` (presença), `MISSED` (falta), `CANCELLED` (desmarcado, libera horário). Falta não é presença; não presumir que toda falta consome pacote. Os módulos de agenda e pacotes implementarão a regra de consumo e a auditoria em transação; a restrição de conflitos concorrentes também será implementada junto da agenda.
-- Os perfis são `ADMIN` e `PARTNER`. Autorização é feita no servidor em cada operação, inclusive acesso ao registro específico; ocultar botões não é proteção. `PARTNER` atua apenas na própria agenda, não recebe dados financeiros e o acesso clínico ainda depende de regra explícita. Até essa regra existir, negar acesso clínico da parceira por padrão.
+- Os perfis são `ADMIN` e `PARTNER`. Autorização é feita no servidor em cada operação, inclusive acesso ao registro específico; ocultar botões não é proteção. `PARTNER` atua apenas na própria agenda e não recebe dados financeiros. Para avaliações nesta fase, ela precisa de ao menos um atendimento próprio não cancelado com o paciente. Outros registros clínicos exigem regra de acesso própria.
 - Quando uma rota/atributo opcional não estiver definido, a implementação deve documentar antes de liberar seu uso. Mudanças incompatíveis requerem acordo da dupla e nova versão do contrato.
 
 ## Autenticação
@@ -27,7 +27,7 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 {"error":{"code":"VALIDATION_ERROR","message":"Dados inválidos.","details":[{"field":"endsAt","message":"Deve ser posterior ao início."}]}}
 ```
 
-`details` é uma lista, vazia quando não houver detalhes por campo. Códigos: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 SCHEDULE_CONFLICT` (previsto), `429 TOO_MANY_REQUESTS`, `500 INTERNAL_ERROR`, `501 NOT_IMPLEMENTED`, `503 SERVICE_UNAVAILABLE`. O servidor pode usar `404` para não revelar existência de recurso fora do escopo. Não expor rastreamentos, SQL, credenciais ou dados clínicos nos erros.
+`details` é uma lista, vazia quando não houver detalhes por campo. Códigos: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 PATIENT_CONFLICT` ou `CONFLICT`, `409 SCHEDULE_CONFLICT` (previsto), `429 TOO_MANY_REQUESTS`, `500 INTERNAL_ERROR`, `501 NOT_IMPLEMENTED`, `503 SERVICE_UNAVAILABLE`. O servidor pode usar `404` para não revelar existência de recurso fora do escopo. Não expor rastreamentos, SQL, credenciais ou dados clínicos nos erros.
 
 ## Rotas previstas
 
@@ -38,8 +38,13 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 | `GET /auth/me` | Identificar profissional autenticada | `200 {"id":"<uuid>","name":"Profissional Demo","role":"ADMIN"}` |
 | `POST /auth/logout` | Encerrar a sessão atual | `204`, sem corpo |
 | `GET /finance` | Ponto protegido; funcionalidade financeira ainda não implementada | `403` para parceira; `501` para administradora |
-| `GET /patients` | Listar pacientes autorizados | `200 {"items":[{"id":"33333333-3333-4333-8333-333333333333","name":"Paciente Exemplo"}]}` |
-| `POST /patients` | Cadastrar paciente | `201 {"id":"<uuid>","name":"Paciente Exemplo"}`; corpo `{"name":"Paciente Exemplo"}` |
+| `GET /patients?page=1&limit=20` | Listar pacientes | `200 {"items":[{"id":"33333333-3333-4333-8333-333333333333","name":"Paciente Exemplo"}],"page":1,"limit":20,"hasMore":false}` |
+| `POST /patients/search` | Buscar por nome sem distinguir maiúsculas e minúsculas; corpo `{"q":"Exemplo","page":1,"limit":20}` | `200` com o mesmo formato da listagem |
+| `GET /patients/{patientId}` | Consultar dados cadastrais | `200 <paciente>`; `404` se não existir |
+| `POST /patients` | Cadastrar paciente; apenas administradora | `201 <paciente>`; `409 PATIENT_CONFLICT` se CPF já cadastrado |
+| `PATCH /patients/{patientId}` | Editar campos cadastrais | `200 <paciente>`; `400` para dados inválidos ou registro incompleto |
+| `GET /patients/{patientId}/assessments?page=1&limit=20` | Consultar avaliações autorizadas, em ordem decrescente de data | `200 {"items":[<avaliação>],"page":1,"limit":20,"hasMore":false}` |
+| `POST /patients/{patientId}/assessments` | Registrar avaliação de paciente autorizado | `201 <avaliação>`; autoria vem da sessão autenticada |
 | `GET /professionals` | Listar profissionais acessíveis | `200 {"items":[{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo"}]}` |
 | `GET /packages?patientId=<uuid>` | Listar pacotes do paciente autorizado | `200 {"items":[{"id":"44444444-4444-4444-8444-444444444444","patientId":"33333333-3333-4333-8333-333333333333","totalSessions":10}]}` |
 | `GET /sessions?from=<instante>&to=<instante>` | Listar agenda autorizada por interseção com período semiaberto `[from, to)` (ou por `date=YYYY-MM-DD` / `week=YYYY-MM-DD` com `timeZone` opcional); **já implementada** | `200 {"items":[<sessão>]}` |
@@ -48,7 +53,82 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 | `PATCH /sessions/{sessionId}/status` | Alterar status (ex.: `CANCELLED` para desmarcar e liberar o intervalo sem apagar histórico); **já implementada** | corpo `{"status":"CANCELLED"}`; `200 <sessão>` |
 | `POST /sessions/{sessionId}/cancel` | Atalho semântico para cancelar sessão e liberar o intervalo preservando o registro; **já implementada** | `200 <sessão>` com `status: "CANCELLED"` |
 
-As listas retornam `items: []` quando vazias. Paginação, recorrências, alterações de sessão, criação de pacotes e prontuário ainda exigem contrato próprio antes da implementação. Todas as rotas previstas, exceto health e login, exigem token.
+As listas retornam `items: []` quando vazias. Em pacientes, `page` começa em 1 e `limit` varia entre 1 e 50, com padrão 20; a listagem contém somente identificador e nome. A busca recebe `q` no corpo, evitando nomes na URL; não registrar corpos de requisição ou resposta em logs. Administradora e parceira podem listar, consultar e editar todos os pacientes nesta entrega; apenas a administradora pode criar. As respostas de pacientes e avaliações usam `Cache-Control: no-store`. Recorrências, alterações de sessão, criação de pacotes e evoluções ainda exigem contrato próprio antes da implementação. Todas as rotas previstas, exceto health e login, exigem token.
+
+### Avaliações e histórico clínico
+
+O histórico desta entrega contém avaliações; evoluções ainda não foram implementadas. A administradora acessa avaliações de todos os pacientes. A parceira pode ler e escrever avaliações somente se houver ao menos um atendimento dela com o paciente em status `CONFIRMED`, `COMPLETED` ou `MISSED`, independentemente da data. Um atendimento `CANCELLED` não concede acesso; se todos forem cancelados, a parceira perde acesso imediatamente. A permissão dá acesso ao histórico de avaliações do paciente, inclusive às escritas por outra profissional. Para não revelar a existência do prontuário, paciente inexistente e paciente fora do escopo retornam o mesmo `404`. A verificação ocorre no servidor em toda leitura ou gravação.
+
+Há dois modelos **demonstrativos, ainda sujeitos à validação clínica**. Ambos aceitam `assessmentDate` (`YYYY-MM-DD`), `complaint` (obrigatório), `history` e `goals` (opcionais). `type` é `RESPIRATORY` ou `MOTOR`; `specific` deve ter pelo menos um campo preenchido. O modelo respiratório aceita `pattern` e `effort`; o motor aceita `movement` e `balance`. Cada texto admite até 2000 caracteres. Campos de outro modelo, identificador de autoria enviado pelo cliente e campos desconhecidos são rejeitados. A autoria é sempre a profissional autenticada. Não há edição, exclusão ou envio para IA nesta entrega.
+
+Exemplo fictício de requisição:
+
+```http
+POST /api/v1/patients/33333333-3333-4333-8333-333333333333/assessments HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "type": "RESPIRATORY",
+  "assessmentDate": "2026-11-01",
+  "complaint": "Queixa fictícia",
+  "history": "Histórico fictício",
+  "goals": "Objetivo fictício",
+  "specific": { "pattern": "Padrão fictício", "effort": "Esforço fictício" }
+}
+```
+
+Resposta `201` (identificadores e informações fictícios):
+
+```json
+{
+  "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "patientId": "33333333-3333-4333-8333-333333333333",
+  "type": "RESPIRATORY",
+  "assessmentDate": "2026-11-01",
+  "complaint": "Queixa fictícia",
+  "history": "Histórico fictício",
+  "goals": "Objetivo fictício",
+  "specific": { "pattern": "Padrão fictício", "effort": "Esforço fictício" },
+  "author": { "id": "11111111-1111-4111-8111-111111111111", "name": "Profissional Demo" },
+  "createdAt": "2026-11-24T12:00:00.000Z"
+}
+```
+
+Para o modelo motor, substitua `type` por `MOTOR` e use `specific: {"movement":"Movimento fictício","balance":"Equilíbrio fictício"}`. Campos opcionais não preenchidos retornam `null`. A listagem aceita `page` (começa em 1) e `limit` (1 a 50, padrão 20); ordena por data de avaliação, criação e ID, todos decrescentes. Respostas, corpos e conteúdo clínico não devem ser registrados em logs.
+
+### Exemplo de cadastro de paciente
+
+```http
+POST /api/v1/patients HTTP/1.1
+Authorization: Bearer <token-da-administradora>
+Content-Type: application/json
+
+{
+  "name": "Paciente Exemplo",
+  "birthDate": "2015-05-10",
+  "cpf": "000.000.002-72",
+  "phone": "(85) 99999-9999",
+  "address": "Rua Fictícia, 100",
+  "guardian": "Responsável Exemplo"
+}
+```
+
+Resposta `201` (todos os dados são fictícios; ID ilustrativo):
+
+```json
+{
+  "id": "66666666-6666-4666-8666-666666666666",
+  "name": "Paciente Exemplo",
+  "birthDate": "2015-05-10",
+  "cpf": "00000000272",
+  "phone": "85999999999",
+  "address": "Rua Fictícia, 100",
+  "guardian": "Responsável Exemplo"
+}
+```
+
+`name`, `birthDate`, `cpf`, `phone` e `address` são obrigatórios. `birthDate` é uma data civil válida (`YYYY-MM-DD`), não futura, avaliada em `America/Fortaleza`. CPF é validado pelos dígitos verificadores, deve ser único e é salvo com 11 dígitos. Telefone brasileiro exige DDD e é salvo somente com 10 ou 11 dígitos; código de país 55 opcional é removido. `guardian` é obrigatório para menores de 18 anos e pode ser `null` para adultos. `PATCH` aceita apenas os campos cadastráveis e valida o registro completo após aplicar as mudanças. Cadastros anteriores à migração podem retornar `null` nos novos campos; devem ser completados na edição. As buscas por nome e os dados de pacientes não devem ser registrados em logs.
 
 ### Exemplo de criação de sessão (planejado)
 
