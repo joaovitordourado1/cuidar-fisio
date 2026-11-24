@@ -2,7 +2,7 @@
 
 ## Decisão para a Demo Web II
 
-**Arquitetura adotada para a demo:** frontend separado em `frontend/`, consumindo uma **API REST NestJS em TypeScript**. A API é um **monólito modular** e acessa um único banco **PostgreSQL via Prisma**. O frontend não acessa o banco diretamente. Essa decisão orienta a implementação; por enquanto, o protótipo funciona sozinho com dados fictícios no navegador. A [TECH-01](https://github.com/joaovitordourado1/cuidar-fisio/issues/1) detalha o ambiente e o contrato da API, não reabre a escolha da stack.
+**Arquitetura adotada para a demo:** duas aplicações independentes no mesmo repositório. O **frontend React com Next.js** cuida das telas e consome a **API REST em NestJS e TypeScript** por HTTP. Somente o NestJS mantém regras de negócio, autenticação/autorização da API e acesso ao **PostgreSQL via Prisma**. O backend é um **monólito modular**; o Next.js não hospeda a API de negócio nem acessa o banco. Cada aplicação terá seus próprios comandos de desenvolvimento e build. O protótipo atual em HTML, CSS e JavaScript segue disponível e serve de referência para a implementação em Next.js. A [TECH-01](https://github.com/joaovitordourado1/cuidar-fisio/issues/1) detalha o ambiente e o contrato da API, não reabre a escolha da stack.
 
 ### Módulos e divisão da dupla
 
@@ -26,7 +26,7 @@ Divisão combinada: **João** em acesso, pacientes e prontuário; **Marcelo** em
 Estrutura inicial planejada:
 
 ```text
-frontend/           # interface atual, HTML/CSS/JS
+frontend/           # aplicação React com Next.js; hoje contém o protótipo estático
 backend/            # API REST em NestJS e TypeScript
   src/
     modules/
@@ -41,7 +41,9 @@ backend/            # API REST em NestJS e TypeScript
   test/             # integração e ponta a ponta
 ```
 
-Começar com `module`, `controller`, `service` e DTOs por funcionalidade. Um módulo não deve depender dos detalhes internos de outro; use operações públicas do módulo ou um caso de uso que coordene os dois.
+No frontend, migrar o visual e os fluxos do protótipo para componentes React, configurar a URL da API por ambiente e usar o contrato HTTP acordado pela dupla. Dados da demo que hoje ficam no navegador devem vir da API nos fluxos integrados. Não mover regras de negócio, credenciais do banco ou Prisma para o frontend.
+
+No backend, começar com `module`, `controller`, `service` e DTOs por funcionalidade. Um módulo não deve depender dos detalhes internos de outro; use operações públicas do módulo ou um caso de uso que coordene os dois.
 
 ### Regras que precisam sobreviver a requisições concorrentes
 
@@ -58,7 +60,7 @@ Na #12, seguir: login → cadastrar paciente → agendar série às 17h20 → re
 
 ### Ambiente e segurança
 
-- Desenvolvimento: Node.js LTS, pnpm e PostgreSQL local com Docker Compose. Fixar versões, registrar comandos de migração e dar a cada pessoa um banco local com a mesma estrutura e seed. Essas ferramentas ainda precisam ser configuradas.
+- Desenvolvimento: Node.js LTS e **npm** para instalar dependências e executar scripts nas duas aplicações; PostgreSQL local com Docker Compose. Usar `package-lock.json` e `npm ci` quando os projetos estiverem configurados. Fixar versões, registrar comandos de migração e dar a cada pessoa um banco local com a mesma estrutura e seed. Essas ferramentas ainda precisam ser configuradas.
 - Segurança: autenticar e autorizar cada operação na API. Ocultar ações na interface melhora a experiência, mas não substitui a autorização no servidor. Não incluir dados financeiros nas respostas à parceira nem dados clínicos fora do escopo autorizado.
 - Dados: não versionar credenciais ou dados reais. Registrar alterações clínicas relevantes sem copiar informações sensíveis para logs. Antes de produção, definir retenção, criptografia em trânsito e backups com restauração testada.
 - Fora do escopo da demo: microsserviços, filas e Redis. Não são necessários para montar a base ou integrar a interface.

@@ -2,7 +2,7 @@
 
 ## ADR 001 — Monólito modular
 
-**Estado:** adotado para a Demo Web II. **Contexto:** dupla de backend trabalhando em paralelo com um protótipo de interface já funcional. **Decisão:** manter o frontend separado, com uma única API REST em NestJS e TypeScript organizada em módulos, e PostgreSQL com Prisma. **Consequência:** a interface consome contratos HTTP e não acessa o banco. A [TECH-01](https://github.com/joaovitordourado1/cuidar-fisio/issues/1) define contratos e ambiente; a stack já está decidida.
+**Estado:** adotado para a Demo Web II. **Contexto:** dupla de backend trabalhando em paralelo com um protótipo de interface já funcional. **Decisão:** manter duas aplicações separadas no mesmo repositório: frontend React com Next.js e backend NestJS em TypeScript, organizado como monólito modular e exposto via API REST. Usar npm nos dois projetos. **Consequência:** o frontend consome contratos HTTP e não acessa o banco; só o NestJS aplica as regras de negócio e acessa PostgreSQL via Prisma. O protótipo em HTML, CSS e JavaScript é referência para a futura implementação do frontend. A [TECH-01](https://github.com/joaovitordourado1/cuidar-fisio/issues/1) define contratos e ambiente; a stack já está decidida.
 
 ## ADR 002 — Segurança no servidor
 

@@ -27,7 +27,9 @@ O sistema é pensado inicialmente para a operação da Paula e de sua parceira, 
 
 ## Proposta tecnológica
 
-A arquitetura da Demo Web II é **frontend separado em `frontend/` + API REST NestJS em TypeScript**. O backend será um monólito modular, com **PostgreSQL + Prisma** e Docker Compose para o banco local. A interface atual usa HTML, CSS e JavaScript e será conectada à API sem precisar ser reescrita. A API e o banco ainda não estão implementados; o protótipo pode ser executado sozinho.
+A arquitetura da Demo Web II tem **duas aplicações separadas no mesmo repositório**: um frontend **React com Next.js** e um backend **NestJS em TypeScript**. O frontend consome a API REST por HTTP e não acessa o banco. O NestJS concentra as regras de negócio e acessa o **PostgreSQL via Prisma**; o banco local será executado com Docker Compose. **As duas aplicações usam npm** como gerenciador de pacotes.
+
+O protótipo atual em HTML, CSS e JavaScript é referência de visual e fluxos para o frontend em Next.js. O protótipo continua executável, mas o frontend em Next.js, a API e o banco ainda não estão implementados.
 
 ## Executar o protótipo
 
