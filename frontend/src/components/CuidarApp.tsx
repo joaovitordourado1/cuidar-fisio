@@ -511,6 +511,10 @@ export function CuidarApp() {
     const target = sessions.find((s) => s.id === sessionId);
     if (!target) return;
 
+    if (target.status === 'COMPLETED') {
+      throw new Error('Atendimento já realizado não pode ter o status alterado ou ser cancelado.');
+    }
+
     if (currentUser.role === 'PARTNER' && target.professionalId !== currentUser.id) {
       throw new Error('Acesso negado: você só pode alterar a própria agenda.');
     }

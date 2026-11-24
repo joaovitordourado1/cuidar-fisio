@@ -329,6 +329,11 @@ export class AgendaService {
     }
 
     const existing = await this.findAuthorizedSession(user, sessionId);
+    if (existing.status === SessionStatus.COMPLETED) {
+      throw validationError('Atendimento já realizado não pode ser remarcado.', [
+        { field: 'status', message: 'Sessões com status Realizado não podem ser alteradas.' },
+      ]);
+    }
     const targetProfessionalId = nextProfessionalId ?? existing.professionalId;
     const effectiveTimeZone = nextTimeZone ?? existing.timeZone;
 
@@ -407,6 +412,11 @@ export class AgendaService {
     }
 
     const existing = await this.findAuthorizedSession(user, sessionId);
+    if (existing.status === SessionStatus.COMPLETED) {
+      throw validationError('Atendimento já realizado não pode ter o status alterado ou ser cancelado.', [
+        { field: 'status', message: 'Sessões com status Realizado não podem mais ser alteradas.' },
+      ]);
+    }
     const nextStatus = status as SessionStatus;
 
     if (scope !== 'SINGLE' && existing.seriesId) {

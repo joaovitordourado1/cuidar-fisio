@@ -118,36 +118,27 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
       assert.equal(invalidStatus.status, 400);
       assert.equal(invalidStatus.data.error.code, 'VALIDATION_ERROR');
 
-      // 1) Parceira A marca sua sessão como COMPLETED (realizado)
-      const completed = await call(`/sessions/${partnerASessionId}/status`, {
+      // 1) Parceira A marca sua sessão como MISSED (faltou)
+      const missedByPartner = await call(`/sessions/${partnerASessionId}/status`, {
         method: 'PATCH',
         token: partnerAToken,
-        body: { status: 'COMPLETED' },
-      });
-      assert.equal(completed.status, 200);
-      assert.equal(completed.data.status, 'COMPLETED');
-      assert.equal(completed.data.statusUpdatedById, partnerAId);
-
-      // 2) Administradora corrige a sessão da Parceira A para MISSED (faltou) -> registra que foi a Administradora quem alterou
-      const missedByAdmin = await call(`/sessions/${partnerASessionId}/status`, {
-        method: 'PATCH',
-        token: adminToken,
         body: { status: 'MISSED' },
       });
-      assert.equal(missedByAdmin.status, 200);
-      assert.equal(missedByAdmin.data.status, 'MISSED');
-      assert.equal(missedByAdmin.data.statusUpdatedById, adminId);
+      assert.equal(missedByPartner.status, 200);
+      assert.equal(missedByPartner.data.status, 'MISSED');
+      assert.equal(missedByPartner.data.statusUpdatedById, partnerAId);
 
-      // 3) Parceira A marca como CANCELLED (desmarcado) e depois volta para CONFIRMED (confirmado)
-      const cancelled = await call(`/sessions/${partnerASessionId}/status`, {
+      // 2) Administradora ajusta a sessão da Parceira A para CANCELLED (desmarcado) -> registra que foi a Administradora quem alterou
+      const cancelledByAdmin = await call(`/sessions/${partnerASessionId}/status`, {
         method: 'PATCH',
-        token: partnerAToken,
+        token: adminToken,
         body: { status: 'CANCELLED' },
       });
-      assert.equal(cancelled.status, 200);
-      assert.equal(cancelled.data.status, 'CANCELLED');
-      assert.equal(cancelled.data.statusUpdatedById, partnerAId);
+      assert.equal(cancelledByAdmin.status, 200);
+      assert.equal(cancelledByAdmin.data.status, 'CANCELLED');
+      assert.equal(cancelledByAdmin.data.statusUpdatedById, adminId);
 
+      // 3) Parceira A volta para CONFIRMED (confirmado)
       const reconfirmed = await call(`/sessions/${partnerASessionId}/status`, {
         method: 'PATCH',
         token: partnerAToken,
@@ -157,12 +148,32 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
       assert.equal(reconfirmed.data.status, 'CONFIRMED');
       assert.equal(reconfirmed.data.statusUpdatedById, partnerAId);
 
-      // 4) Marca finalmente como COMPLETED e verifica que persiste e volta na consulta da agenda (GET /sessions)
-      await call(`/sessions/${partnerASessionId}/status`, {
+      // 4) Marca como COMPLETED (realizado) e verifica que persiste e volta na consulta da agenda (GET /sessions)
+      const completed = await call(`/sessions/${partnerASessionId}/status`, {
         method: 'PATCH',
         token: partnerAToken,
         body: { status: 'COMPLETED' },
       });
+      assert.equal(completed.status, 200);
+      assert.equal(completed.data.status, 'COMPLETED');
+      assert.equal(completed.data.statusUpdatedById, partnerAId);
+
+      // 5) Após marcado como COMPLETED (Realizado), não permite mais alterar status nem cancelar a sessão
+      for (const nextStatus of ['CONFIRMED', 'MISSED', 'CANCELLED', 'COMPLETED']) {
+        const lockedAttempt = await call(`/sessions/${partnerASessionId}/status`, {
+          method: 'PATCH',
+          token: adminToken,
+          body: { status: nextStatus },
+        });
+        assert.equal(lockedAttempt.status, 400);
+        assert.equal(lockedAttempt.data.error.code, 'VALIDATION_ERROR');
+      }
+      const lockedCancel = await call(`/sessions/${partnerASessionId}/cancel`, {
+        method: 'POST',
+        token: adminToken,
+      });
+      assert.equal(lockedCancel.status, 400);
+      assert.equal(lockedCancel.data.error.code, 'VALIDATION_ERROR');
 
       const agendaList = await call('/sessions?date=2026-12-10&timeZone=America/Fortaleza', {
         token: partnerAToken,
@@ -174,19 +185,18 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
       assert.equal(agendaList.data.items[0].statusUpdatedById, partnerAId);
       assert.ok(agendaList.data.items[0].statusUpdatedAt);
 
-      // 5) Verifica a trilha completa de auditoria (GET /sessions/:id/status-history)
+      // 6) Verifica a trilha completa de auditoria (GET /sessions/:id/status-history)
       const history = await call(`/sessions/${partnerASessionId}/status-history`, {
         token: partnerAToken,
       });
       assert.equal(history.status, 200);
-      assert.equal(history.data.items.length, 6);
+      assert.equal(history.data.items.length, 5);
       assert.deepEqual(
         history.data.items.map((h) => [h.previousStatus, h.newStatus, h.changedById]),
         [
           [null, 'CONFIRMED', partnerAId],
-          ['CONFIRMED', 'COMPLETED', partnerAId],
-          ['COMPLETED', 'MISSED', adminId],
-          ['MISSED', 'CANCELLED', partnerAId],
+          ['CONFIRMED', 'MISSED', partnerAId],
+          ['MISSED', 'CANCELLED', adminId],
           ['CANCELLED', 'CONFIRMED', partnerAId],
           ['CONFIRMED', 'COMPLETED', partnerAId],
         ],
