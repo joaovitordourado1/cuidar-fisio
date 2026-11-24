@@ -47,6 +47,14 @@ npm run db:seed
 npm run dev
 ```
 
+Com a API e o seed local em execução, abra o [Swagger UI](http://127.0.0.1:3333/api/docs) para testar o backend no navegador.
+
+1. Em **Acesso**, abra `POST /api/v1/auth/login`, clique em **Try it out** e em **Execute** para usar a conta fictícia do exemplo.
+2. Copie o valor de `accessToken` da resposta. Clique em **Authorize**, cole somente o token e confirme.
+3. Em **Agenda**, execute `GET /api/v1/sessions` com `week=2026-12-01` para consultar os atendimentos do seed. Para criar um atendimento, use `POST /api/v1/sessions` com um horário futuro livre.
+
+A especificação [OpenAPI em JSON](http://127.0.0.1:3333/api/docs-json) também está disponível no ambiente local. As operações executadas pelo Swagger usam o mesmo banco e as mesmas permissões da API.
+
 Em outro terminal, execute `curl http://127.0.0.1:3333/api/v1/health`. A resposta esperada é `{"status":"ok","database":"ok"}`. A API usa a porta 3333; a porta 3000 fica disponível para o futuro frontend Next.js. O PostgreSQL fica em `127.0.0.1:55432`, em um volume local. O CORS de desenvolvimento permite somente a origem configurada em `FRONTEND_ORIGIN` (padrão: `http://localhost:3000`). Se já tiver um `backend/.env` de uma versão anterior, atualize `PORT` e `FRONTEND_ORIGIN` conforme o exemplo.
 
 As credenciais do Compose e `.env.example` são fictícias e exclusivamente locais. Cada integrante usa seu próprio banco. Se uma porta estiver ocupada, altere a configuração correspondente no Compose ou em `backend/.env`.
