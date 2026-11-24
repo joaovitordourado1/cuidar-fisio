@@ -33,6 +33,18 @@ export interface SerializedSession {
   endsAt: string;
   timeZone: string;
   status: SessionStatus;
+  statusUpdatedAt: string | null;
+  statusUpdatedById: string | null;
+}
+
+export interface SerializedStatusChange {
+  id: string;
+  sessionId: string;
+  previousStatus: SessionStatus | null;
+  newStatus: SessionStatus;
+  changedById: string;
+  changedBy: { id: string; name: string; role: Role };
+  changedAt: string;
 }
 
 export interface SerializedSeriesResult {
@@ -57,7 +69,7 @@ export class AgendaService {
     const query = rawQuery && typeof rawQuery === 'object' && !Array.isArray(rawQuery)
       ? (rawQuery as Record<string, unknown>)
       : {};
-    const { from, to, professionalId, patientId, seriesId } = parseSessionsQuery(query);
+    const { from, to, professionalId, patientId, seriesId, status } = parseSessionsQuery(query);
 
     if (user.role === Role.PARTNER && professionalId && professionalId !== user.professionalId) {
       throw this.forbidden();
@@ -70,6 +82,7 @@ export class AgendaService {
         ...(effectiveProfessionalId ? { professionalId: effectiveProfessionalId } : {}),
         ...(patientId ? { patientId } : {}),
         ...(seriesId ? { seriesId } : {}),
+        ...(status ? { status: status as SessionStatus } : {}),
         startsAt: { lt: to },
         endsAt: { gt: from },
       },
@@ -77,6 +90,30 @@ export class AgendaService {
     });
 
     return { items: sessions.map((s) => this.serialize(s)) };
+  }
+
+  async listStatusChanges(user: CurrentUser, sessionId: string): Promise<{ items: SerializedStatusChange[] }> {
+    if (!isValidUuid(sessionId)) {
+      throw validationError('Dados inválidos.', [{ field: 'sessionId', message: 'Identificador de sessão inválido.' }]);
+    }
+    const existing = await this.findAuthorizedSession(user, sessionId);
+    const changes = await this.prisma.sessionStatusChange.findMany({
+      where: { sessionId: existing.id },
+      include: { changedBy: { select: { id: true, name: true, role: true } } },
+      orderBy: [{ changedAt: 'asc' }, { id: 'asc' }],
+    });
+
+    return {
+      items: changes.map((c) => ({
+        id: c.id,
+        sessionId: c.sessionId,
+        previousStatus: c.previousStatus,
+        newStatus: c.newStatus,
+        changedById: c.changedById,
+        changedBy: c.changedBy,
+        changedAt: c.changedAt.toISOString(),
+      })),
+    };
   }
 
   async createSession(
@@ -109,6 +146,7 @@ export class AgendaService {
       { startsAt: validated.startsAt, endsAt: validated.endsAt },
     ]);
 
+    const now = new Date();
     try {
       const created = await this.prisma.session.create({
         data: {
@@ -119,6 +157,16 @@ export class AgendaService {
           endsAt: validated.endsAt,
           timeZone: validated.timeZone,
           status: SessionStatus.CONFIRMED,
+          statusUpdatedAt: now,
+          statusUpdatedById: user.professionalId,
+          statusChanges: {
+            create: {
+              previousStatus: null,
+              newStatus: SessionStatus.CONFIRMED,
+              changedById: user.professionalId,
+              changedAt: now,
+            },
+          },
         },
       });
       return this.serialize(created);
@@ -162,6 +210,7 @@ export class AgendaService {
 
     await this.assertNoConflictsForIntervals(validated.professionalId, intervals);
 
+    const now = new Date();
     try {
       const created = await this.prisma.$transaction(async (tx) => {
         const series = await tx.sessionSeries.create({
@@ -187,6 +236,17 @@ export class AgendaService {
               endsAt: interval.endsAt,
               timeZone: validated.timeZone,
               status: SessionStatus.CONFIRMED,
+              statusUpdatedAt: now,
+              statusUpdatedById: user.professionalId,
+            },
+          });
+          await tx.sessionStatusChange.create({
+            data: {
+              sessionId: item.id,
+              previousStatus: null,
+              newStatus: SessionStatus.CONFIRMED,
+              changedById: user.professionalId,
+              changedAt: now,
             },
           });
           sessions.push(item);
@@ -202,7 +262,6 @@ export class AgendaService {
       };
     } catch (error) {
       if (this.isExclusionConstraintError(error)) {
-        // Recalcula exatamente quais ocorrências conflitaram para informar na resposta 409
         await this.assertNoConflictsForIntervals(validated.professionalId, intervals);
       }
       throw this.mapPersistenceError(error);
@@ -313,7 +372,6 @@ export class AgendaService {
       }
     }
 
-    // Alteração em série (THIS_AND_FUTURE ou ALL): preserva atendimentos históricos!
     return this.rescheduleSeriesOccurrences(
       existing,
       scope,
@@ -360,7 +418,7 @@ export class AgendaService {
           { field: 'status', message: 'Alteração de status em série é permitida apenas para cancelamento (CANCELLED).' },
         ]);
       }
-      return this.cancelSeriesOccurrences(existing, scope);
+      return this.cancelSeriesOccurrences(user, existing, scope);
     }
 
     if (existing.status === SessionStatus.CANCELLED && nextStatus !== SessionStatus.CANCELLED) {
@@ -371,10 +429,23 @@ export class AgendaService {
       );
     }
 
+    const now = new Date();
     try {
       const updated = await this.prisma.session.update({
         where: { id: existing.id },
-        data: { status: nextStatus },
+        data: {
+          status: nextStatus,
+          statusUpdatedAt: now,
+          statusUpdatedById: user.professionalId,
+          statusChanges: {
+            create: {
+              previousStatus: existing.status,
+              newStatus: nextStatus,
+              changedById: user.professionalId,
+              changedAt: now,
+            },
+          },
+        },
       });
       return this.serialize(updated);
     } catch (error) {
@@ -404,8 +475,6 @@ export class AgendaService {
       orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     });
 
-    // Filtra apenas ocorrências elegíveis:
-    // - Não reescreve atendimentos históricos (COMPLETED, MISSED, CANCELLED ou ocorrências anteriores à âncora / já passadas quando ALL)
     const mutableSessions = seriesSessions.filter((session) => {
       if (session.status !== SessionStatus.CONFIRMED) {
         return false;
@@ -416,7 +485,6 @@ export class AgendaService {
       if (scope === 'THIS_AND_FUTURE') {
         return session.startsAt >= anchor.startsAt;
       }
-      // scope === 'ALL': afeta todas as ocorrências futuras/pendentes sem reescrever ocorrências já decorridas no passado antes de 'now' e antes da âncora
       const minCutoff = anchor.startsAt < now ? anchor.startsAt : now;
       return session.startsAt >= minCutoff;
     });
@@ -465,8 +533,6 @@ export class AgendaService {
           },
         });
 
-        // Para evitar colisão transitória na constraint EXCLUDE dentro da mesma série ao deslocar horários
-        // (ex.: jogar todas as sessões 1 semana para frente), fazemos a atualização ordenada conforme a direção do shift.
         const deltaMs = newAnchorStartsAt.getTime() - anchor.startsAt.getTime();
         const orderedUpdates =
           deltaMs >= 0 ? [...plannedUpdates].reverse() : [...plannedUpdates];
@@ -510,6 +576,7 @@ export class AgendaService {
   }
 
   private async cancelSeriesOccurrences(
+    user: CurrentUser,
     anchor: Session,
     scope: Exclude<SeriesEditScope, 'SINGLE'>,
   ): Promise<SerializedSession & { updatedItems: SerializedSession[] }> {
@@ -519,7 +586,6 @@ export class AgendaService {
       orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     });
 
-    // Preserva histórico: não altera sessões já realizadas (COMPLETED) ou faltas registradas (MISSED) nem sessões passadas fora do escopo
     const cancellable = seriesSessions.filter((session) => {
       if (session.status !== SessionStatus.CONFIRMED) return false;
       if (session.id === anchor.id) return true;
@@ -532,9 +598,24 @@ export class AgendaService {
 
     const targetIds = cancellable.map((s) => s.id);
     if (targetIds.length > 0) {
-      await this.prisma.session.updateMany({
-        where: { id: { in: targetIds } },
-        data: { status: SessionStatus.CANCELLED },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.session.updateMany({
+          where: { id: { in: targetIds } },
+          data: {
+            status: SessionStatus.CANCELLED,
+            statusUpdatedAt: now,
+            statusUpdatedById: user.professionalId,
+          },
+        });
+        await tx.sessionStatusChange.createMany({
+          data: cancellable.map((s) => ({
+            sessionId: s.id,
+            previousStatus: s.status,
+            newStatus: SessionStatus.CANCELLED,
+            changedById: user.professionalId,
+            changedAt: now,
+          })),
+        });
       });
     }
 
@@ -744,6 +825,8 @@ export class AgendaService {
       endsAt: session.endsAt.toISOString(),
       timeZone: session.timeZone,
       status: session.status,
+      statusUpdatedAt: session.statusUpdatedAt ? session.statusUpdatedAt.toISOString() : null,
+      statusUpdatedById: session.statusUpdatedById ?? null,
     };
   }
 }

@@ -236,6 +236,7 @@ export function parseSessionsQuery(query: Record<string, unknown>): {
   professionalId?: string;
   patientId?: string;
   seriesId?: string;
+  status?: string;
 } {
   const details: FieldDetail[] = [];
   const hasFrom = query.from !== undefined && query.from !== '';
@@ -276,6 +277,18 @@ export function parseSessionsQuery(query: Record<string, unknown>): {
       details.push({ field: 'seriesId', message: 'Identificador de série inválido.' });
     } else {
       seriesId = query.seriesId;
+    }
+  }
+
+  let status: string | undefined;
+  if (query.status !== undefined && query.status !== '') {
+    if (
+      typeof query.status !== 'string' ||
+      !['CONFIRMED', 'COMPLETED', 'MISSED', 'CANCELLED'].includes(query.status)
+    ) {
+      details.push({ field: 'status', message: 'Status de sessão inválido.' });
+    } else {
+      status = query.status;
     }
   }
 
@@ -327,5 +340,5 @@ export function parseSessionsQuery(query: Record<string, unknown>): {
     throw validationError('Dados inválidos.', details);
   }
 
-  return { from, to, professionalId, patientId, seriesId };
+  return { from, to, professionalId, patientId, seriesId, status };
 }
