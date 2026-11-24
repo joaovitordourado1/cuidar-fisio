@@ -2,6 +2,8 @@
 
 Este documento detalha a proposta conceitual. O esquema inicial executável está em `backend/prisma/schema.prisma` e inclui profissionais, pacientes, pacotes e sessões; os demais conceitos e regras abaixo permanecem sujeitos a validação e implementação.
 
+O cadastro de pacientes valida os campos obrigatórios na API e armazena CPF único normalizado. A migração mantém campos novos anuláveis para preservar registros anteriores incompletos; ao editar um registro legado, é necessário completar os campos obrigatórios. Novos cadastros não podem ser criados incompletos pela API.
+
 ## Entidades e relacionamentos
 
 | Entidade | Informações conceituais | Relações propostas |

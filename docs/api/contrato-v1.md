@@ -1,6 +1,6 @@
 # Contrato inicial da API — Demo Web II
 
-Este documento é o acordo para implementação paralela, versão `v1`. Estão implementados a verificação de saúde, login, identificação, logout e controle de acesso; os endpoints de pacientes, pacotes e sessões abaixo ainda são contratos de trabalho. O frontend atual continua no armazenamento local. Não enviar dados reais para o ambiente de desenvolvimento.
+Este documento é o acordo para implementação paralela, versão `v1`. Estão implementados a verificação de saúde, login, identificação, logout, controle de acesso e cadastro de pacientes; os endpoints de pacotes e sessões abaixo ainda são contratos de trabalho. O frontend atual continua no armazenamento local. Não enviar dados reais para o ambiente de desenvolvimento.
 
 ## Convenções compartilhadas
 
@@ -27,7 +27,7 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 {"error":{"code":"VALIDATION_ERROR","message":"Dados inválidos.","details":[{"field":"endsAt","message":"Deve ser posterior ao início."}]}}
 ```
 
-`details` é uma lista, vazia quando não houver detalhes por campo. Códigos: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 SCHEDULE_CONFLICT` (previsto), `429 TOO_MANY_REQUESTS`, `500 INTERNAL_ERROR`, `501 NOT_IMPLEMENTED`, `503 SERVICE_UNAVAILABLE`. O servidor pode usar `404` para não revelar existência de recurso fora do escopo. Não expor rastreamentos, SQL, credenciais ou dados clínicos nos erros.
+`details` é uma lista, vazia quando não houver detalhes por campo. Códigos: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 PATIENT_CONFLICT` ou `CONFLICT`, `409 SCHEDULE_CONFLICT` (previsto), `429 TOO_MANY_REQUESTS`, `500 INTERNAL_ERROR`, `501 NOT_IMPLEMENTED`, `503 SERVICE_UNAVAILABLE`. O servidor pode usar `404` para não revelar existência de recurso fora do escopo. Não expor rastreamentos, SQL, credenciais ou dados clínicos nos erros.
 
 ## Rotas previstas
 
@@ -38,15 +38,51 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 | `GET /auth/me` | Identificar profissional autenticada | `200 {"id":"<uuid>","name":"Profissional Demo","role":"ADMIN"}` |
 | `POST /auth/logout` | Encerrar a sessão atual | `204`, sem corpo |
 | `GET /finance` | Ponto protegido; funcionalidade financeira ainda não implementada | `403` para parceira; `501` para administradora |
-| `GET /patients` | Listar pacientes autorizados | `200 {"items":[{"id":"33333333-3333-4333-8333-333333333333","name":"Paciente Exemplo"}]}` |
-| `POST /patients` | Cadastrar paciente | `201 {"id":"<uuid>","name":"Paciente Exemplo"}`; corpo `{"name":"Paciente Exemplo"}` |
+| `GET /patients?page=1&limit=20` | Listar pacientes | `200 {"items":[{"id":"33333333-3333-4333-8333-333333333333","name":"Paciente Exemplo"}],"page":1,"limit":20,"hasMore":false}` |
+| `POST /patients/search` | Buscar por nome sem distinguir maiúsculas e minúsculas; corpo `{"q":"Exemplo","page":1,"limit":20}` | `200` com o mesmo formato da listagem |
+| `GET /patients/{patientId}` | Consultar dados cadastrais | `200 <paciente>`; `404` se não existir |
+| `POST /patients` | Cadastrar paciente; apenas administradora | `201 <paciente>`; `409 PATIENT_CONFLICT` se CPF já cadastrado |
+| `PATCH /patients/{patientId}` | Editar campos cadastrais | `200 <paciente>`; `400` para dados inválidos ou registro incompleto |
 | `GET /professionals` | Listar profissionais acessíveis | `200 {"items":[{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo"}]}` |
 | `GET /packages?patientId=<uuid>` | Listar pacotes do paciente autorizado | `200 {"items":[{"id":"44444444-4444-4444-8444-444444444444","patientId":"33333333-3333-4333-8333-333333333333","totalSessions":10}]}` |
 | `GET /sessions?from=<instante>&to=<instante>` | Listar agenda autorizada por interseção com período semiaberto; ambos obrigatórios | `200 {"items":[<sessão>]}` |
 | `POST /sessions` | Criar uma sessão, começando como `CONFIRMED` | `201 <sessão>`; conflito `409 SCHEDULE_CONFLICT` |
 | `PATCH /sessions/{sessionId}/status` | Alterar status, com autorização e regras de consumo | corpo `{"status":"COMPLETED"}`; `200 <sessão>` |
 
-As listas retornam `items: []` quando vazias. Paginação, recorrências, alterações de sessão, criação de pacotes e prontuário ainda exigem contrato próprio antes da implementação. Todas as rotas previstas, exceto health e login, exigem token.
+As listas retornam `items: []` quando vazias. Em pacientes, `page` começa em 1 e `limit` varia entre 1 e 50, com padrão 20; a listagem contém somente identificador e nome. A busca recebe `q` no corpo, evitando nomes na URL; não registrar corpos de requisição ou resposta em logs. Administradora e parceira podem listar, consultar e editar todos os pacientes nesta entrega; apenas a administradora pode criar. As respostas de pacientes usam `Cache-Control: no-store`. A autorização do prontuário continua uma decisão separada. Recorrências, alterações de sessão, criação de pacotes e prontuário ainda exigem contrato próprio antes da implementação. Todas as rotas previstas, exceto health e login, exigem token.
+
+### Exemplo de cadastro de paciente
+
+```http
+POST /api/v1/patients HTTP/1.1
+Authorization: Bearer <token-da-administradora>
+Content-Type: application/json
+
+{
+  "name": "Paciente Exemplo",
+  "birthDate": "2015-05-10",
+  "cpf": "000.000.002-72",
+  "phone": "(85) 99999-9999",
+  "address": "Rua Fictícia, 100",
+  "guardian": "Responsável Exemplo"
+}
+```
+
+Resposta `201` (todos os dados são fictícios; ID ilustrativo):
+
+```json
+{
+  "id": "66666666-6666-4666-8666-666666666666",
+  "name": "Paciente Exemplo",
+  "birthDate": "2015-05-10",
+  "cpf": "00000000272",
+  "phone": "85999999999",
+  "address": "Rua Fictícia, 100",
+  "guardian": "Responsável Exemplo"
+}
+```
+
+`name`, `birthDate`, `cpf`, `phone` e `address` são obrigatórios. `birthDate` é uma data civil válida (`YYYY-MM-DD`), não futura, avaliada em `America/Fortaleza`. CPF é validado pelos dígitos verificadores, deve ser único e é salvo com 11 dígitos. Telefone brasileiro exige DDD e é salvo somente com 10 ou 11 dígitos; código de país 55 opcional é removido. `guardian` é obrigatório para menores de 18 anos e pode ser `null` para adultos. `PATCH` aceita apenas os campos cadastráveis e valida o registro completo após aplicar as mudanças. Cadastros anteriores à migração podem retornar `null` nos novos campos; devem ser completados na edição. As buscas por nome e os dados de pacientes não devem ser registrados em logs.
 
 ### Exemplo de criação de sessão (planejado)
 

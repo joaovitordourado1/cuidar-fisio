@@ -27,11 +27,11 @@ Origem: contexto fornecido pelo solicitante. Os identificadores **RN01–RN06** 
 - **RN05:** Profissionais parceiras não acessam informações financeiras.
 - **RN06:** Nome, nascimento, CPF, telefone e endereço são dados cadastrais padrão; o nome do responsável é exigido condicionalmente para crianças.
 
-RN02 determina a contabilização da sessão, mas detalhes como aviso e ajustes seguem pendentes. RN03 registra a condição de pagamento; ainda é necessário definir como o sistema verifica e trata exceções. A idade e a forma de comprovação para RN06 também precisam de definição.
+RN02 determina a contabilização da sessão, mas detalhes como aviso e ajustes seguem pendentes. RN03 registra a condição de pagamento; ainda é necessário definir como o sistema verifica e trata exceções. Para o cadastro nesta entrega, pacientes menores de 18 anos exigem nome de responsável; a forma de comprovação continua pendente.
 
 ## Acesso
 
-A administradora acessa agenda geral, pacientes, prontuários, pacotes, financeiro, relatórios e configurações. A parceira acessa sua própria agenda, presença de seus atendimentos, avaliações e evoluções autorizadas e seu total mensal de atendimentos. O bloqueio financeiro deve ser aplicado no servidor, inclusive em consultas, exportações e respostas de erros, além da interface. O critério de autorização clínica específica ainda precisa ser definido.
+A administradora acessa agenda geral, pacientes, prontuários, pacotes, financeiro, relatórios e configurações. Para o cadastro nesta entrega, administradora e parceira podem listar, consultar e editar pacientes; a criação é reservada à administradora. A parceira acessa sua própria agenda, presença de seus atendimentos, avaliações e evoluções autorizadas e seu total mensal de atendimentos. O bloqueio financeiro deve ser aplicado no servidor, inclusive em consultas, exportações e respostas de erros, além da interface. O critério de autorização clínica específica ainda precisa ser definido.
 
 ## Requisitos não funcionais
 
