@@ -4,6 +4,8 @@ Este documento detalha a proposta conceitual. O esquema inicial executável est�
 
 O cadastro de pacientes valida os campos obrigatórios na API e armazena CPF único normalizado. A migração mantém campos novos anuláveis para preservar registros anteriores incompletos; ao editar um registro legado, é necessário completar os campos obrigatórios. Novos cadastros não podem ser criados incompletos pela API.
 
+As avaliações são registros independentes associados diretamente ao paciente e à profissional autora. A versão atual oferece modelos demonstrativos `RESPIRATORY` e `MOTOR` com campos comuns e específicos; não existe ainda uma tabela própria de prontuário nem um vínculo obrigatório da avaliação a um atendimento. O atendimento não cancelado é usado para verificar o acesso da parceira ao paciente, não para determinar consumo de pacote.
+
 ## Entidades e relacionamentos
 
 | Entidade | Informações conceituais | Relações propostas |
