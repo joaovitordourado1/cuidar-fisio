@@ -25,10 +25,11 @@ enum AssessmentType {
 }
 
 model Professional {
-  id          String       @id @default(uuid()) @db.Uuid
+  id          String          @id @default(uuid()) @db.Uuid
   name        String
   role        Role
   sessions    Session[]
+  series      SessionSeries[]
   account     Account?
   assessments Assessment[]
 }
@@ -55,15 +56,16 @@ model AuthSession {
 }
 
 model Patient {
-  id          String       @id @default(uuid()) @db.Uuid
+  id          String          @id @default(uuid()) @db.Uuid
   name        String
-  birthDate   DateTime?    @db.Date
-  cpf         String?      @unique @db.VarChar(11)
-  phone       String?      @db.VarChar(11)
+  birthDate   DateTime?       @db.Date
+  cpf         String?         @unique @db.VarChar(11)
+  phone       String?         @db.VarChar(11)
   address     String?
   guardian    String?
   packages    Package[]
   sessions    Session[]
+  series      SessionSeries[]
   assessments Assessment[]
 }
 
@@ -88,27 +90,46 @@ model Assessment {
 }
 
 model Package {
-  id            String    @id @default(uuid()) @db.Uuid
-  patientId     String    @db.Uuid
+  id            String          @id @default(uuid()) @db.Uuid
+  patientId     String          @db.Uuid
   totalSessions Int
-  patient       Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  patient       Patient         @relation(fields: [patientId], references: [id], onDelete: Restrict)
   sessions      Session[]
+  series        SessionSeries[]
 
   @@unique([id, patientId])
 }
 
+model SessionSeries {
+  id              String       @id @default(uuid()) @db.Uuid
+  patientId       String       @db.Uuid
+  professionalId  String       @db.Uuid
+  packageId       String?      @db.Uuid
+  repeatMonths    Int
+  durationMinutes Int
+  timeZone        String
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  patient         Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  professional    Professional @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  package         Package?     @relation(fields: [packageId, patientId], references: [id, patientId], onDelete: Restrict)
+  sessions        Session[]
+}
+
 model Session {
-  id             String        @id @default(uuid()) @db.Uuid
-  patientId      String        @db.Uuid
-  professionalId String        @db.Uuid
-  packageId      String?       @db.Uuid
-  startsAt       DateTime      @db.Timestamptz(3)
-  endsAt         DateTime      @db.Timestamptz(3)
+  id             String         @id @default(uuid()) @db.Uuid
+  patientId      String         @db.Uuid
+  professionalId String         @db.Uuid
+  packageId      String?        @db.Uuid
+  seriesId       String?        @db.Uuid
+  startsAt       DateTime       @db.Timestamptz(3)
+  endsAt         DateTime       @db.Timestamptz(3)
   timeZone       String
-  status         SessionStatus @default(CONFIRMED)
-  patient        Patient       @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  professional   Professional  @relation(fields: [professionalId], references: [id], onDelete: Restrict)
-  package        Package?      @relation(fields: [packageId, patientId], references: [id, patientId], onDelete: Restrict)
+  status         SessionStatus  @default(CONFIRMED)
+  patient        Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  professional   Professional   @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  package        Package?       @relation(fields: [packageId, patientId], references: [id, patientId], onDelete: Restrict)
+  series         SessionSeries? @relation(fields: [seriesId], references: [id], onDelete: Restrict)
 
   @@index([professionalId, startsAt])
+  @@index([seriesId, startsAt])
 }
