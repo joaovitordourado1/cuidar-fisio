@@ -64,9 +64,12 @@ export function SessionFormModal({
 }: SessionFormModalProps) {
   const isEditing = Boolean(initialSession);
   const belongsToSeries = Boolean(initialSession?.seriesId);
+  const todayCivilDate = extractLocalCivilDate(new Date().toISOString(), DEFAULT_TIME_ZONE);
   const initialDate = initialSession
     ? extractLocalCivilDate(initialSession.startsAt, initialSession.timeZone)
-    : defaultDate;
+    : defaultDate < todayCivilDate
+      ? todayCivilDate
+      : defaultDate;
   const initialStart = initialSession
     ? extractLocalTimeHHMM(initialSession.startsAt, initialSession.timeZone)
     : '';
@@ -117,6 +120,11 @@ export function SessionFormModal({
 
     if (new Date(endsAt) <= new Date(startsAt)) {
       setErrorMessage('O horário de término deve ser posterior ao horário de início.');
+      return;
+    }
+
+    if (new Date(startsAt).getTime() < Date.now()) {
+      setErrorMessage('Não é permitido agendar ou remarcar em uma data ou horário que já passou.');
       return;
     }
 
@@ -188,6 +196,7 @@ export function SessionFormModal({
           <input
             id="session-date"
             type="date"
+            min={todayCivilDate}
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />

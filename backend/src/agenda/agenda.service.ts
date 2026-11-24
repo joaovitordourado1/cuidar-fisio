@@ -235,6 +235,9 @@ export class AgendaService {
     if (startsAt && endsAt && endsAt <= startsAt) {
       details.push({ field: 'endsAt', message: 'Deve ser posterior ao início.' });
     }
+    if (startsAt && startsAt.getTime() < Date.now()) {
+      details.push({ field: 'startsAt', message: 'Não é permitido remarcar para uma data ou horário que já passou.' });
+    }
 
     let nextTimeZone: string | undefined;
     if (body.timeZone !== undefined) {
@@ -579,6 +582,9 @@ export class AgendaService {
     }
     if (startsAt && endsAt && endsAt <= startsAt) {
       details.push({ field: 'endsAt', message: 'Deve ser posterior ao início.' });
+    }
+    if (startsAt && startsAt.getTime() < Date.now()) {
+      details.push({ field: 'startsAt', message: 'Não é permitido agendar em uma data ou horário que já passou.' });
     }
     if (!isValidTimeZone(timeZone)) {
       details.push({ field: 'timeZone', message: 'Fuso horário IANA inválido.' });
