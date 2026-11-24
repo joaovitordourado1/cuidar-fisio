@@ -2,7 +2,7 @@
 
 ## ADR 001 — Monólito modular
 
-**Estado:** proposto. **Contexto:** desenvolvimento individual para uma operação de fisioterapia. **Decisão:** manter interface, operações no servidor e módulos em um projeto Next.js, usando PostgreSQL. **Consequência:** implantação simples e limites de domínio claros; revisar se exigências reais justificarem separação posterior.
+**Estado:** adotado para a Demo Web II. **Contexto:** a dupla desenvolverá módulos em paralelo. **Decisão:** manter o frontend separado de uma API NestJS modular, usando PostgreSQL e Prisma. **Consequência:** um backend e um banco, com contrato compartilhado; reavaliar conforme as necessidades reais.
 
 ## ADR 002 — Segurança no servidor
 
@@ -10,7 +10,7 @@
 
 ## ADR 003 — Documentação primeiro
 
-**Estado:** adotado nesta etapa. **Contexto:** o objetivo imediato é apresentar a proposta ao professor. **Decisão:** manter somente documentação no repositório inicial. **Consequência:** não há aplicação executável, CI de código, banco, migrações ou integrações; serão preparados quando a implementação for solicitada.
+**Estado:** encerrado. O repositório começou pela documentação; agora inclui protótipo e base executável da API com banco e migração. CI, autenticação e integrações ainda precisam ser implementados.
 
 ## Pendências para confirmar com a operação
 

@@ -2,7 +2,7 @@
 
 ## Proposta para a API da Demo Web II
 
-**Status: em revisão na [TECH-01](https://github.com/joaovitordourado1/cuidar-fisio/issues/1).** A proposta original, abaixo, mantém interface e servidor juntos em Next.js. Para a demo, a alternativa discutida é manter o frontend separado de uma **única API NestJS**, com **PostgreSQL + Prisma**. O backend continua sendo um monólito modular: um processo de aplicação e um banco, sem microsserviços. A escolha entre Next.js integrado e NestJS separado ainda precisa ser fechada pela dupla. Se a escolha for Next.js, os mesmos limites entre módulos e regras continuam válidos; mudam os pontos de entrada HTTP.
+**Decisão para a demo:** manter o frontend separado de uma **única API NestJS**, com **PostgreSQL + Prisma**. O backend é um monólito modular: um processo de aplicação e um banco, sem microsserviços. A base inicial, seus limites e o contrato estão descritos no [README](../../README.md) e no [contrato da API](../api/contrato-v1.md). A proposta anterior de Next.js integrado abaixo fica como histórico, não como a base adotada para esta demo.
 
 ### Módulos e divisão da dupla
 
@@ -56,7 +56,7 @@ Na #12, seguir: login → cadastrar paciente → agendar série às 17h20 → re
 
 ---
 
-## Decisão geral
+## Proposta anterior (histórico)
 
 Um **monólito modular**: interface e lógica no mesmo projeto Next.js, com módulos separados por responsabilidade e um banco PostgreSQL. Isso reduz a complexidade operacional para uma pessoa desenvolvedora. NestJS separado, microsserviços, filas e Redis não têm justificativa confirmada neste estágio.
 
@@ -101,4 +101,4 @@ Essa estrutura é uma proposta; as pastas de aplicação serão criadas conforme
 
 Projetar autenticação segura com sessões protegidas, credenciais fora do repositório e autorização explícita no servidor. Registrar alterações clínicas relevantes sem duplicar dados sensíveis em logs. Usar criptografia em trânsito e controles adequados ao armazenamento, acesso mínimo necessário e backups com restauração testada. A retenção e exclusão exigem validação das normas aplicáveis antes da implantação; não presumir um prazo neste documento.
 
-Docker, CI, autenticação e banco são decisões para a próxima fase: nenhum serviço está configurado neste repositório de documentação. Para produção, escolher implantação e recuperação com base nas necessidades reais.
+O banco de desenvolvimento e a base da API estão configurados; CI e autenticação ainda não estão implementados. Para produção, escolher implantação e recuperação com base nas necessidades reais.

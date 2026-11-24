@@ -1,6 +1,6 @@
 # Modelo de dados preliminar
 
-Esta é uma proposta conceitual e lógica para discussão, não um esquema aprovado ou migration. Identificadores, tipos e cardinalidades marcados como pendentes precisam de validação.
+Este documento detalha a proposta conceitual. O esquema inicial executável está em `backend/prisma/schema.prisma` e inclui profissionais, pacientes, pacotes e sessões; os demais conceitos e regras abaixo permanecem sujeitos a validação e implementação.
 
 ## Entidades e relacionamentos
 

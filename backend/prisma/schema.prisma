@@ -1,0 +1,60 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  PARTNER
+}
+
+enum SessionStatus {
+  CONFIRMED
+  COMPLETED
+  MISSED
+  CANCELLED
+}
+
+model Professional {
+  id       String    @id @default(uuid()) @db.Uuid
+  name     String
+  role     Role
+  sessions Session[]
+}
+
+model Patient {
+  id       String    @id @default(uuid()) @db.Uuid
+  name     String
+  packages Package[]
+  sessions Session[]
+}
+
+model Package {
+  id            String    @id @default(uuid()) @db.Uuid
+  patientId     String    @db.Uuid
+  totalSessions Int
+  patient       Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  sessions      Session[]
+
+  @@unique([id, patientId])
+}
+
+model Session {
+  id             String        @id @default(uuid()) @db.Uuid
+  patientId      String        @db.Uuid
+  professionalId String        @db.Uuid
+  packageId      String?       @db.Uuid
+  startsAt       DateTime      @db.Timestamptz(3)
+  endsAt         DateTime      @db.Timestamptz(3)
+  timeZone       String
+  status         SessionStatus @default(CONFIRMED)
+  patient        Patient       @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  professional   Professional  @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  package        Package?      @relation(fields: [packageId, patientId], references: [id, patientId], onDelete: Restrict)
+
+  @@index([professionalId, startsAt])
+}

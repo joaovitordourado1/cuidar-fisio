@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: cuidar_demo
+      POSTGRES_USER: cuidar_demo
+      POSTGRES_PASSWORD: cuidar_demo_local
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - cuidar_demo_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cuidar_demo -d cuidar_demo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  cuidar_demo_db:
