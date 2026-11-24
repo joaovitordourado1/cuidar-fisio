@@ -2,7 +2,7 @@
 
 ## ADR 001 — Monólito modular
 
-**Estado:** adotado para a Demo Web II. **Contexto:** a dupla desenvolverá módulos em paralelo. **Decisão:** manter o frontend separado de uma API NestJS modular, usando PostgreSQL e Prisma. **Consequência:** um backend e um banco, com contrato compartilhado; reavaliar conforme as necessidades reais.
+**Estado:** adotado para a Demo Web II. **Contexto:** dupla de backend trabalhando em paralelo com um protótipo de interface já funcional. **Decisão:** manter duas aplicações separadas no mesmo repositório: frontend React com Next.js e backend NestJS em TypeScript, organizado como monólito modular e exposto via API REST. Usar npm nos dois projetos. **Consequência:** o frontend consome contratos HTTP e não acessa o banco; só o NestJS aplica as regras de negócio e acessa PostgreSQL via Prisma. O protótipo em HTML, CSS e JavaScript é referência para a futura implementação do frontend. A [TECH-01](https://github.com/joaovitordourado1/cuidar-fisio/issues/1) define contratos e ambiente; a stack já está decidida.
 
 ## ADR 002 — Segurança no servidor
 
@@ -10,7 +10,7 @@
 
 ## ADR 003 — Documentação primeiro
 
-**Estado:** encerrado. O repositório começou pela documentação; agora inclui protótipo e base executável da API com banco e migração. CI, autenticação e integrações ainda precisam ser implementados.
+**Estado:** histórico da fase inicial. O repositório agora inclui um protótipo executável, além de uma base NestJS e PostgreSQL com migração e seed fictício. Os módulos de negócio e as integrações ainda serão implementados.
 
 ## Pendências para confirmar com a operação
 

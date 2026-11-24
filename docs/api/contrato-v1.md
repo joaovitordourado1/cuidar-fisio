@@ -4,7 +4,7 @@ Este documento é o acordo para implementação paralela, versão `v1`. **Implem
 
 ## Convenções compartilhadas
 
-- Base local: `http://127.0.0.1:3000/api/v1`; JSON em UTF-8 e `Content-Type: application/json` para corpos JSON.
+- Base local: `http://127.0.0.1:3333/api/v1`; JSON em UTF-8 e `Content-Type: application/json` para corpos JSON. O frontend Next.js poderá usar `http://localhost:3000`; a origem permitida no desenvolvimento é definida por `FRONTEND_ORIGIN`.
 - IDs são strings UUID v4 opacas geradas no servidor; `patientId`, `professionalId`, `sessionId` e `packageId` referenciam as respectivas entidades. Não usar nomes nem IDs do protótipo como chave. O pacote, quando informado, deve pertencer ao paciente da sessão; o banco já garante esse vínculo.
 - Os instantes `startsAt` e `endsAt` usam RFC 3339 com offset explícito na entrada e UTC com `Z` na saída. `endsAt` deve ser posterior a `startsAt`; os intervalos são semiabertos `[startsAt, endsAt)`. `timeZone` é um identificador IANA, por exemplo `America/Fortaleza`, usado para exibir e gerar recorrências no horário local. Datas civis sem hora, quando introduzidas, usam `YYYY-MM-DD` e não representam um instante.
 - Status de sessão: `CONFIRMED` (agendado), `COMPLETED` (presença), `MISSED` (falta), `CANCELLED` (desmarcado, libera horário). Falta não é presença; não presumir que toda falta consome pacote. Os módulos de agenda e pacotes implementarão a regra de consumo e a auditoria em transação; a restrição de conflitos concorrentes também será implementada junto da agenda.
@@ -13,7 +13,7 @@ Este documento é o acordo para implementação paralela, versão `v1`. **Implem
 
 ## Autenticação planejada
 
-`POST /auth/login` será público e receberá `{"email":"admin@example.test","password":"senha-ficticia"}`. Resposta `200`: `{"accessToken":"<token>","tokenType":"Bearer","expiresIn":900,"professional":{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo","role":"ADMIN"}}`. O token é opaco para o frontend, expira em 900 segundos e deve ser enviado como `Authorization: Bearer <token>` nas demais rotas, exceto health e login. Após expirar, o frontend solicita novo login; não persistir token em `localStorage`. Credenciais inválidas retornam `401` sem indicar se a conta existe. A implementação de acesso deverá tratar hash de senha, expiração, proteção contra tentativas repetidas e autorização; não existe conta ou senha no seed atual. HTTPS é necessário fora do ambiente local. `example.test` e a senha acima são exemplos fictícios, não credenciais funcionais.
+O contrato inicial proposto para a dupla é usar token Bearer; a escolha ainda requer concordância da dupla, pois a ADR de segurança não determina o mecanismo. `POST /auth/login` será público e receberá `{"email":"admin@example.test","password":"senha-ficticia"}`. Resposta `200`: `{"accessToken":"<token>","tokenType":"Bearer","expiresIn":900,"professional":{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo","role":"ADMIN"}}`. O token é opaco para o frontend, expira em 900 segundos e deve ser enviado como `Authorization: Bearer <token>` nas demais rotas, exceto health e login. Após expirar, o frontend solicita novo login; não persistir token em `localStorage`. Credenciais inválidas retornam `401` sem indicar se a conta existe. A implementação de acesso deverá tratar hash de senha, expiração, proteção contra tentativas repetidas e autorização; não existe conta ou senha no seed atual. HTTPS é necessário fora do ambiente local. `example.test` e a senha acima são exemplos fictícios, não credenciais funcionais.
 
 ## Erros
 
@@ -39,7 +39,7 @@ Todas as rotas implementadas no futuro devem devolver `Content-Type: application
 | `POST /sessions` | Criar uma sessão, começando como `CONFIRMED` | `201 <sessão>`; conflito `409 SCHEDULE_CONFLICT` |
 | `PATCH /sessions/{sessionId}/status` | Alterar status, com autorização e regras de consumo | corpo `{"status":"COMPLETED"}`; `200 <sessão>` |
 
-As listas retornam `items: []` quando vazias. Paginação, recorrências, alterações de sessão, criação de pacotes e prontuário ainda exigem contrato próprio antes da implementação. Todas as rotas previstas, exceto login, exigem token.
+As listas retornam `items: []` quando vazias. Paginação, recorrências, alterações de sessão, criação de pacotes e prontuário ainda exigem contrato próprio antes da implementação. Todas as rotas previstas, exceto health e login, exigem token.
 
 ### Exemplo de criação de sessão (planejado)
 

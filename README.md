@@ -1,6 +1,6 @@
 # Cuidar — Sistema de Gestão Fisioterapêutica
 
-**Situação: protótipo interativo e base inicial da API.** Este repositório apresenta o planejamento de um sistema web para apoiar a rotina de uma fisioterapeuta que atende em clínica e em domicílio, com participação de uma profissional parceira. O frontend ainda usa dados locais do navegador; a API e o banco são uma base independente para desenvolvimento.
+**Situação: protótipo interativo e base inicial da API.** Este repositório apresenta o planejamento de um sistema web para apoiar a rotina de uma fisioterapeuta que atende em clínica e em domicílio, com participação de uma profissional parceira. O protótipo atual usa dados locais do navegador; a base da API e do banco está disponível para desenvolvimento.
 
 ## Problema e objetivo
 
@@ -28,11 +28,13 @@ O sistema é pensado inicialmente para a operação da Paula e de sua parceira, 
 
 ## Proposta tecnológica
 
-Para a Demo Web II, a base adotada é um frontend separado de uma **API NestJS em TypeScript**, organizada como monólito modular, com **PostgreSQL e Prisma**. O frontend atual continua em HTML, CSS e JavaScript; a possível migração para React permanece futura. A base da API usa Node.js 22, npm e Docker Compose.
+A arquitetura da Demo Web II tem **duas aplicações separadas no mesmo repositório**: um frontend **React com Next.js** e um backend **NestJS em TypeScript**. O frontend consome a API REST por HTTP e não acessa o banco. O NestJS concentra as regras de negócio e acessa o **PostgreSQL via Prisma**; o banco local será executado com Docker Compose. **As duas aplicações usam npm** como gerenciador de pacotes.
+
+O protótipo atual em HTML, CSS e JavaScript é referência de visual e fluxos para o frontend em Next.js. O protótipo continua executável; o frontend em Next.js ainda precisa ser construído. A API e o banco têm uma base inicial, mas ainda não atendem aos fluxos do protótipo.
 
 ## Iniciar API e banco local
 
-Pré-requisitos: Node.js 22 (22.12 ou superior), npm e Docker com Compose. Na raiz do repositório:
+Pré-requisitos: Node.js 22 (22.12 ou superior), npm e Docker com Compose. Execute na raiz do repositório:
 
 ```bash
 docker compose up -d --wait
@@ -45,13 +47,15 @@ npm run db:seed
 npm run dev
 ```
 
-Em outro terminal, teste `curl http://127.0.0.1:3000/api/v1/health`; a resposta esperada é `{"status":"ok","database":"ok"}`. O Docker usa PostgreSQL em `127.0.0.1:55432` e um volume persistente local. As credenciais do Compose e `.env.example` são **somente para desenvolvimento local**, sem segredos reais. Se a porta estiver ocupada, altere o mapeamento no Compose e a porta da `DATABASE_URL` em `backend/.env`.
+Em outro terminal, execute `curl http://127.0.0.1:3333/api/v1/health`. A resposta esperada é `{"status":"ok","database":"ok"}`. A API usa a porta 3333; a porta 3000 fica disponível para o futuro frontend Next.js. O PostgreSQL fica em `127.0.0.1:55432`, em um volume local. O CORS de desenvolvimento permite somente a origem configurada em `FRONTEND_ORIGIN` (padrão: `http://localhost:3000`). Se já tiver um `backend/.env` de uma versão anterior, atualize `PORT` e `FRONTEND_ORIGIN` conforme o exemplo.
 
-O seed é repetível: cria dois profissionais, um paciente, um pacote e uma sessão, todos fictícios; não sobrescreve registros existentes. Ainda não cria contas de acesso. Migrações existentes são aplicadas com `npm run db:migrate`; após alterar `prisma/schema.prisma`, crie uma migração de desenvolvimento com `npm run db:migrate:dev -- --name nome_da_alteracao`, revise e versione o SQL e regenere o cliente com `npm run db:generate`. Não execute migrações de desenvolvimento em produção. Rode `npm run build` e `npm test` no diretório `backend` para verificar a base.
+As credenciais do Compose e `.env.example` são fictícias e exclusivamente locais. Cada integrante usa seu próprio banco. Se uma porta estiver ocupada, altere a configuração correspondente no Compose ou em `backend/.env`.
 
-Encerre a API com `Ctrl+C`; na raiz, `docker compose down` para o banco preservando os dados. Não há necessidade de compartilhar credenciais nem a instância do banco entre integrantes.
+O seed é repetível e cria dois profissionais, um paciente, um pacote e uma sessão fictícios; ele não sobrescreve registros existentes nem cria contas de acesso. Para aplicar migrações existentes, execute `npm run db:migrate` dentro de `backend`. Após alterar `prisma/schema.prisma`, crie uma migração de desenvolvimento com `npm run db:migrate:dev -- --name nome_da_alteracao`, revise e versione o SQL, e rode `npm run db:generate`. Não use migrações de desenvolvimento em produção. Para verificar a base, execute `npm run build` e `npm test` em `backend`.
 
-**Escopo atual:** somente a rota de saúde e a estrutura do banco estão prontas. Login, autorização, operações de pacientes, sessões, pacotes, integração com frontend e controles de concorrência ainda precisam ser implementados conforme o contrato. Esta base não é adequada para dados reais ou produção.
+Encerre a API com `Ctrl+C`; na raiz, `docker compose down` para o banco preservando seus dados. Use apenas informações fictícias no ambiente local e nos testes.
+
+**Escopo atual:** a rota de saúde e o esquema inicial do banco estão implementados. Login, autorização, operações de pacientes, agenda, pacotes e prontuário, restrições de concorrência e integração com o frontend ainda serão implementados. A base não está pronta para dados reais ou produção.
 
 ## Executar o protótipo
 
