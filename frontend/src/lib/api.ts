@@ -76,8 +76,17 @@ export const apiAgenda = {
     return requisitarJson<void>('/auth/logout', { method: 'POST', token });
   },
 
-  listarPacientes(token: string): Promise<{ items: ItemCatalogoPaciente[] }> {
-    return requisitarJson<{ items: ItemCatalogoPaciente[] }>('/patients', { token });
+  async listarPacientes(token: string): Promise<{ items: ItemCatalogoPaciente[] }> {
+    const pacientes: ItemCatalogoPaciente[] = [];
+    let pagina = 1;
+    while (true) {
+      const resposta = await requisitarJson<{ items: ItemCatalogoPaciente[]; hasMore: boolean }>(
+        `/patients?page=${pagina}&limit=50`, { token },
+      );
+      pacientes.push(...resposta.items);
+      if (!resposta.hasMore) return { items: pacientes };
+      pagina++;
+    }
   },
 
   listarProfissionais(token: string): Promise<{ items: ItemCatalogoProfissional[] }> {

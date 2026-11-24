@@ -1,3 +1,4 @@
+import { temFormatoUuid, inteiroPositivo } from '../validacao/campos';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AssessmentType, Prisma, Role, SessionStatus } from '@prisma/client';
 import { ServicoPrisma } from '../prisma/prisma.service';
@@ -5,7 +6,6 @@ import { RequisicaoAutenticada } from '../access/access.types';
 import { validarAvaliacao } from './assessment.validation';
 
 type User = RequisicaoAutenticada['user'];
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const select = { id: true, patientId: true, type: true, assessmentDate: true, complaint: true,
   history: true, goals: true, respiratoryPattern: true, respiratoryEffort: true, motorMovement: true,
   motorBalance: true, createdAt: true, author: { select: { id: true, name: true } } } satisfies Prisma.AssessmentSelect;
@@ -24,10 +24,11 @@ function notFound(): never {
 }
 function number(valor: unknown, fallback: number, max: number, campo: string): number {
   if (valor === undefined) return fallback;
-  if (typeof valor !== 'string' || !/^[1-9]\d*$/.test(valor) || !Number.isSafeInteger(Number(valor)) || Number(valor) > max) {
+  const numero = typeof valor === 'string' ? inteiroPositivo(valor, max) : null;
+  if (numero === null) {
     throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Parâmetro inválido.', details: [{ field: campo, message: `Informe um inteiro entre 1 e ${max}.` }] } });
   }
-  return Number(valor);
+  return numero;
 }
 
 @Injectable()
@@ -35,7 +36,7 @@ export class ServicoAvaliacoes {
   constructor(private readonly prisma: ServicoPrisma) {}
 
   private async pacienteAutorizado(transacao: Prisma.TransactionClient, idPaciente: string, usuario: User) {
-    if (!uuid.test(idPaciente) || (usuario.role !== Role.ADMIN && usuario.role !== Role.PARTNER)) return notFound();
+    if (!temFormatoUuid(idPaciente) || (usuario.role !== Role.ADMIN && usuario.role !== Role.PARTNER)) return notFound();
     const paciente = await transacao.patient.findFirst({
       where: { id: idPaciente, ...(usuario.role === Role.PARTNER ? {
         sessions: { some: { professionalId: usuario.professionalId, status: { not: SessionStatus.CANCELLED } } },

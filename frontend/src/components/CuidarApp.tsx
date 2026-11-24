@@ -2,101 +2,41 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import type {
-  DetalheErroApi,
+  DadosFormularioSessao,
   SessaoApi,
   ProfissionalAutenticado,
   ItemCatalogoPaciente,
   ItemCatalogoProfissional,
-  MesesRepeticao,
   Perfil,
   EscopoEdicaoSerie,
   StatusSessao,
 } from '../types/agenda';
-import { apiAgenda, ErroClienteApi } from '../lib/api';
+import { salvarAgendamentoNaApi } from '../lib/salvar-agendamento';
+import { salvarAgendamentoLocal, alterarStatusLocal } from '../demonstracao/agenda-local';
+import { apiAgenda } from '../lib/api';
 import {
-  montarOcorrenciasSemanaisLocais,
   FUSO_HORARIO_PADRAO,
   extrairDataCivilLocal,
-  extrairHorarioLocal,
   obterSegundaFeira,
-  temSobreposicaoIntervalos,
   paraDataIso,
 } from '../lib/date-time';
 import { EstruturaAplicacao, SecaoNavegacao } from './layout/AppShell';
 import { VisaoAgenda } from './agenda/AgendaView';
 import { ModalAutenticacao } from './access/AuthModal';
+import { AreaPacientes } from './workspaces/AreaPacientes';
+import { AreaProntuarios } from './workspaces/AreaProntuarios';
+import { AreaFinanceira } from './workspaces/AreaFinanceira';
+import { AreaRelatorios } from './workspaces/AreaRelatorios';
+import { AreaConfiguracoes } from './workspaces/AreaConfiguracoes';
+import type { PacienteDemonstrativo, AvaliacaoDemonstrativa, EvolucaoDemonstrativa } from '../types/demonstracao';
 import {
-  AreaProntuarios,
-  AvaliacaoDemonstrativa,
-  EvolucaoDemonstrativa,
-  LancamentoDemonstrativo,
-  PacienteDemonstrativo,
-  AreaFinanceira,
+  ADMIN_DEMONSTRATIVA,
+  PARCEIRA_DEMONSTRATIVA,
+  PROFISSIONAIS_INICIAIS,
+  SESSOES_INICIAIS,
+  LANCAMENTOS_INICIAIS,
   PACIENTES_DEMONSTRATIVOS_INICIAIS,
-  AreaPacientes,
-  AreaRelatorios,
-  SettingsWorkspace,
-} from './workspaces/SecondaryWorkspaces';
-
-const ADMIN_DEMONSTRATIVA: ProfissionalAutenticado = {
-  id: '11111111-1111-4111-8111-111111111111',
-  name: 'Profissional Demo',
-  role: 'ADMIN',
-};
-
-const PARCEIRA_DEMONSTRATIVA: ProfissionalAutenticado = {
-  id: '22222222-2222-4222-8222-222222222222',
-  name: 'Parceira Demo',
-  role: 'PARTNER',
-};
-
-const PROFISSIONAIS_INICIAIS: ItemCatalogoProfissional[] = [ADMIN_DEMONSTRATIVA, PARCEIRA_DEMONSTRATIVA];
-
-const SESSOES_INICIAIS: SessaoApi[] = [
-  {
-    id: '55555555-5555-4555-8555-555555555555',
-    patientId: '33333333-3333-4333-8333-333333333333',
-    professionalId: ADMIN_DEMONSTRATIVA.id,
-    packageId: '44444444-4444-4444-8444-444444444444',
-    startsAt: '2026-12-01T20:20:00.000Z',
-    endsAt: '2026-12-01T20:50:00.000Z',
-    timeZone: FUSO_HORARIO_PADRAO,
-    status: 'CONFIRMED',
-  },
-];
-
-const LANCAMENTOS_INICIAIS: LancamentoDemonstrativo[] = [
-  {
-    id: 'l1',
-    date: '2026-12-01',
-    description: 'Sessões de convênio — Paciente Exemplo',
-    kind: 'Clínica / convênio',
-    method: 'Repasse da clínica',
-    value: 1200,
-    status: 'Previsto',
-    professional: ADMIN_DEMONSTRATIVA.name,
-  },
-  {
-    id: 'l2',
-    date: '2026-12-02',
-    description: 'Repasse parcial da clínica',
-    kind: 'Repasse da clínica',
-    method: 'Repasse da clínica',
-    value: 1000,
-    status: 'Recebido',
-    professional: ADMIN_DEMONSTRATIVA.name,
-  },
-  {
-    id: 'l3',
-    date: '2026-12-03',
-    description: 'Pacote particular — Miguel Ferreira',
-    kind: 'Particular / clínica',
-    method: 'Pix',
-    value: 800,
-    status: 'Recebido',
-    professional: ADMIN_DEMONSTRATIVA.name,
-  },
-];
+} from '../demonstracao/dados';
 
 export function CuidarApp() {
   const [secaoAtiva, definirSecaoAtiva] = useState<SecaoNavegacao>('Agenda');
@@ -118,6 +58,7 @@ export function CuidarApp() {
 
   const [sessoes, definirSessoes] = useState<SessaoApi[]>(SESSOES_INICIAIS);
   const [pacientes, definirPacientes] = useState<PacienteDemonstrativo[]>(PACIENTES_DEMONSTRATIVOS_INICIAIS);
+  const [pacientesDaApi, definirPacientesDaApi] = useState<ItemCatalogoPaciente[]>([]);
   const [profissionais, definirProfissionais] =
     useState<ItemCatalogoProfissional[]>(PROFISSIONAIS_INICIAIS);
   const [avaliacoes, definirAvaliacoes] = useState<Record<string, AvaliacaoDemonstrativa>>({});
@@ -154,10 +95,6 @@ export function CuidarApp() {
   const autenticarNaApi = useCallback(
     async (email: string, senha: string, silencioso = false) => {
       const respostaLogin = await apiAgenda.entrar(email, senha);
-      definirToken(respostaLogin.accessToken);
-      definirUsuarioAtual(respostaLogin.professional);
-      definirApiOnline(true);
-
       if (
         respostaLogin.professional.role === 'PARTNER' &&
         ['Financeiro', 'Relatórios'].includes(secaoAtiva)
@@ -166,9 +103,13 @@ export function CuidarApp() {
       }
 
       const [respostaPacientes, respostaProfissionais] = await Promise.all([
-        apiAgenda.listarPacientes(respostaLogin.accessToken).catch(() => ({ items: [] })),
-        apiAgenda.listarProfissionais(respostaLogin.accessToken).catch(() => ({ items: [] })),
+        apiAgenda.listarPacientes(respostaLogin.accessToken),
+        apiAgenda.listarProfissionais(respostaLogin.accessToken),
       ]);
+      definirPacientesDaApi(respostaPacientes.items);
+      definirToken(respostaLogin.accessToken);
+      definirUsuarioAtual(respostaLogin.professional);
+      definirApiOnline(true);
 
       if (respostaPacientes.items.length > 0) {
         definirPacientes((anterior) => {
@@ -191,9 +132,7 @@ export function CuidarApp() {
           return [...anterior, ...extra];
         });
       }
-      if (respostaProfissionais.items.length > 0) {
-        definirProfissionais(respostaProfissionais.items);
-      }
+      definirProfissionais(respostaProfissionais.items);
 
       const filtroUtilizado = respostaLogin.professional.role === 'PARTNER' ? '' : filtroProfissional;
       await buscarSemanaNaApi(respostaLogin.accessToken, dataSelecionada, filtroUtilizado);
@@ -234,259 +173,16 @@ export function CuidarApp() {
     }
   };
 
-  const criarOuReagendar = async (dadosEnvio: {
-    sessionId?: string;
-    patientId: string;
-    professionalId: string;
-    startsAt: string;
-    endsAt: string;
-    timeZone: string;
-    repeatMonths?: MesesRepeticao;
-    scope?: EscopoEdicaoSerie;
-  }) => {
-    if (token && apiOnline) {
-      if (dadosEnvio.sessionId) {
-        const salvo = await apiAgenda.reagendarSessao(token, dadosEnvio.sessionId, {
-          startsAt: dadosEnvio.startsAt,
-          endsAt: dadosEnvio.endsAt,
-          timeZone: dadosEnvio.timeZone,
-          professionalId: dadosEnvio.professionalId,
-          scope: dadosEnvio.scope || 'SINGLE',
-        });
-        const proximaData = extrairDataCivilLocal(salvo.startsAt, salvo.timeZone);
-        definirDataSelecionada(proximaData);
-        await buscarSemanaNaApi(
-          token,
-          proximaData,
-          usuarioAtual.role === 'PARTNER' ? '' : filtroProfissional,
-        );
-        const quantidade = salvo.updatedItems?.length || 1;
-        mostrarAviso(
-          quantidade > 1 ? `${quantidade} ocorrências da série remarcadas.` : 'Horário remarcado.',
-        );
-        return;
-      }
+  const estadoAgendaLocal = { sessoes, usuarioAtual, definirSessoes, definirDataSelecionada, mostrarAviso };
 
-      if (dadosEnvio.repeatMonths && dadosEnvio.repeatMonths > 0) {
-        const respostaSerie = await apiAgenda.criarSerie(token, {
-          patientId: dadosEnvio.patientId,
-          professionalId: dadosEnvio.professionalId,
-          startsAt: dadosEnvio.startsAt,
-          endsAt: dadosEnvio.endsAt,
-          timeZone: dadosEnvio.timeZone,
-          repeatMonths: dadosEnvio.repeatMonths as 1 | 2 | 3,
-        });
-        const primeiro = respostaSerie.items[0];
-        const proximaData = extrairDataCivilLocal(primeiro.startsAt, primeiro.timeZone);
-        definirDataSelecionada(proximaData);
-        await buscarSemanaNaApi(
-          token,
-          proximaData,
-          usuarioAtual.role === 'PARTNER' ? '' : filtroProfissional,
-        );
-        mostrarAviso(`Série semanal criada com ${respostaSerie.items.length} ocorrências.`);
-        return;
-      }
+  const criarOuReagendar = async (dados: DadosFormularioSessao) => {
+    if (!token || !apiOnline) return salvarAgendamentoLocal(dados, estadoAgendaLocal);
 
-      const salvo = await apiAgenda.criarSessao(token, {
-        patientId: dadosEnvio.patientId,
-        professionalId: dadosEnvio.professionalId,
-        startsAt: dadosEnvio.startsAt,
-        endsAt: dadosEnvio.endsAt,
-        timeZone: dadosEnvio.timeZone,
-      });
-      const proximaData = extrairDataCivilLocal(salvo.startsAt, salvo.timeZone);
-      definirDataSelecionada(proximaData);
-      await buscarSemanaNaApi(
-        token,
-        proximaData,
-        usuarioAtual.role === 'PARTNER' ? '' : filtroProfissional,
-      );
-      mostrarAviso('Agendamento criado.');
-      return;
-    }
-
-    // Fallback local com a mesma regra de intervalo semiaberto [startsAt, endsAt) e suporte a séries
-    if (usuarioAtual.role === 'PARTNER' && dadosEnvio.professionalId !== usuarioAtual.id) {
-      throw new Error('Acesso negado: você só pode alterar a própria agenda.');
-    }
-
-    const inicioUtc = new Date(dadosEnvio.startsAt).toISOString();
-    const fimUtc = new Date(dadosEnvio.endsAt).toISOString();
-
-    if (!dadosEnvio.sessionId && dadosEnvio.repeatMonths && dadosEnvio.repeatMonths > 0) {
-      if (usuarioAtual.role !== 'ADMIN') {
-        throw new Error('Apenas a administradora pode criar séries recorrentes.');
-      }
-      const dataCivil = extrairDataCivilLocal(inicioUtc, dadosEnvio.timeZone);
-      const horarioInicio = extrairHorarioLocal(inicioUtc, dadosEnvio.timeZone);
-      const horarioFim = extrairHorarioLocal(fimUtc, dadosEnvio.timeZone);
-      const ocorrencias = montarOcorrenciasSemanaisLocais(
-        dataCivil,
-        horarioInicio,
-        horarioFim,
-        dadosEnvio.repeatMonths as 1 | 2 | 3,
-      );
-
-      const conflitos: DetalheErroApi[] = [];
-      ocorrencias.forEach((ocorrencia, indice) => {
-        const correspondencia = sessoes.find(
-          (s) =>
-            s.professionalId === dadosEnvio.professionalId &&
-            s.status !== 'CANCELLED' &&
-            temSobreposicaoIntervalos(ocorrencia.startsAt, ocorrencia.endsAt, s.startsAt, s.endsAt),
-        );
-        if (correspondencia) {
-          conflitos.push({
-            field: `occurrences[${indice}]`,
-            message: 'Conflito de horário.',
-            startsAt: ocorrencia.startsAt,
-            endsAt: ocorrencia.endsAt,
-            conflictingSessionId: correspondencia.id,
-          });
-        }
-      });
-
-      if (conflitos.length > 0) {
-        throw new ErroClienteApi(409, {
-          error: {
-            code: 'SCHEDULE_CONFLICT',
-            message: `Conflito de horário em ${conflitos.length} ocorrência(s) da série.`,
-            details: conflitos,
-          },
-        });
-      }
-
-      const idSerie = crypto.randomUUID();
-      const listaCriada: SessaoApi[] = ocorrencias.map((ocorrencia) => ({
-        id: crypto.randomUUID(),
-        patientId: dadosEnvio.patientId,
-        professionalId: dadosEnvio.professionalId,
-        packageId: null,
-        seriesId: idSerie,
-        startsAt: ocorrencia.startsAt,
-        endsAt: ocorrencia.endsAt,
-        timeZone: dadosEnvio.timeZone,
-        status: 'CONFIRMED',
-      }));
-      definirSessoes((anterior) => [...anterior, ...listaCriada]);
-      definirDataSelecionada(dataCivil);
-      mostrarAviso(`Série semanal criada com ${listaCriada.length} ocorrências.`);
-      return;
-    }
-
-    if (dadosEnvio.sessionId) {
-      const ancora = sessoes.find((s) => s.id === dadosEnvio.sessionId);
-      if (!ancora) return;
-      const escopo = dadosEnvio.scope || 'SINGLE';
-
-      if (escopo !== 'SINGLE' && ancora.seriesId) {
-        const diferencaMs = new Date(inicioUtc).getTime() - new Date(ancora.startsAt).getTime();
-        const duracaoMs = new Date(fimUtc).getTime() - new Date(inicioUtc).getTime();
-        const destinos = sessoes.filter((s) => {
-          if (s.seriesId !== ancora.seriesId || s.status !== 'CONFIRMED') return false;
-          if (s.id === ancora.id) return true;
-          if (escopo === 'THIS_AND_FUTURE') return s.startsAt >= ancora.startsAt;
-          return true;
-        });
-        const idsDestino = new Set(destinos.map((t) => t.id));
-        const conflitos: DetalheErroApi[] = [];
-
-        const deslocado = destinos.map((t) => {
-          const nextS = new Date(new Date(t.startsAt).getTime() + diferencaMs).toISOString();
-          const nextE = new Date(new Date(nextS).getTime() + duracaoMs).toISOString();
-          const correspondencia = sessoes.find(
-            (outro) =>
-              !idsDestino.has(outro.id) &&
-              outro.professionalId === dadosEnvio.professionalId &&
-              outro.status !== 'CANCELLED' &&
-              temSobreposicaoIntervalos(nextS, nextE, outro.startsAt, outro.endsAt),
-          );
-          if (correspondencia) {
-            conflitos.push({
-              field: 'startsAt',
-              message: 'Conflito de horário.',
-              startsAt: nextS,
-              endsAt: nextE,
-              conflictingSessionId: correspondencia.id,
-            });
-          }
-          return { id: t.id, startsAt: nextS, endsAt: nextE };
-        });
-
-        if (conflitos.length > 0) {
-          throw new ErroClienteApi(409, {
-            error: {
-              code: 'SCHEDULE_CONFLICT',
-              message: `Conflito de horário em ${conflitos.length} ocorrência(s) da série.`,
-              details: conflitos,
-            },
-          });
-        }
-
-        const mapaDeslocamentos = new Map(deslocado.map((item) => [item.id, item]));
-        definirSessoes((anterior) =>
-          anterior.map((s) => {
-            const up = mapaDeslocamentos.get(s.id);
-            return up
-              ? {
-                  ...s,
-                  professionalId: dadosEnvio.professionalId,
-                  startsAt: up.startsAt,
-                  endsAt: up.endsAt,
-                  timeZone: dadosEnvio.timeZone,
-                }
-              : s;
-          }),
-        );
-        definirDataSelecionada(extrairDataCivilLocal(inicioUtc, dadosEnvio.timeZone));
-        mostrarAviso(`${deslocado.length} ocorrências da série remarcadas.`);
-        return;
-      }
-    }
-
-    const conflito = sessoes.find(
-      (s) =>
-        s.id !== dadosEnvio.sessionId &&
-        s.professionalId === dadosEnvio.professionalId &&
-        s.status !== 'CANCELLED' &&
-        temSobreposicaoIntervalos(inicioUtc, fimUtc, s.startsAt, s.endsAt),
-    );
-    if (conflito) {
-      throw new Error('Horário indisponível para a profissional.');
-    }
-
-    if (dadosEnvio.sessionId) {
-      definirSessoes((anterior) =>
-        anterior.map((s) =>
-          s.id === dadosEnvio.sessionId
-            ? {
-                ...s,
-                professionalId: dadosEnvio.professionalId,
-                startsAt: inicioUtc,
-                endsAt: fimUtc,
-                timeZone: dadosEnvio.timeZone,
-              }
-            : s,
-        ),
-      );
-      mostrarAviso('Horário remarcado.');
-    } else {
-      const criado: SessaoApi = {
-        id: crypto.randomUUID(),
-        patientId: dadosEnvio.patientId,
-        professionalId: dadosEnvio.professionalId,
-        packageId: null,
-        seriesId: null,
-        startsAt: inicioUtc,
-        endsAt: fimUtc,
-        timeZone: dadosEnvio.timeZone,
-        status: 'CONFIRMED',
-      };
-      definirSessoes((anterior) => [...anterior, criado]);
-      mostrarAviso('Agendamento criado.');
-    }
-    definirDataSelecionada(extrairDataCivilLocal(inicioUtc, dadosEnvio.timeZone));
+    const { sessao, mensagem } = await salvarAgendamentoNaApi(token, dados);
+    const data = extrairDataCivilLocal(sessao.startsAt, sessao.timeZone);
+    definirDataSelecionada(data);
+    await buscarSemanaNaApi(token, data, usuarioAtual.role === 'PARTNER' ? '' : filtroProfissional);
+    mostrarAviso(mensagem);
   };
 
   const atualizarStatus = async (
@@ -508,49 +204,7 @@ export function CuidarApp() {
       return;
     }
 
-    const destino = sessoes.find((s) => s.id === idSessao);
-    if (!destino) return;
-
-    if (destino.status !== 'CONFIRMED') {
-      throw new Error('Atendimento já encerrado (Realizado, Faltou ou Desmarcado) não pode mais ser alterado.');
-    }
-
-    if (usuarioAtual.role === 'PARTNER' && destino.professionalId !== usuarioAtual.id) {
-      throw new Error('Acesso negado: você só pode alterar a própria agenda.');
-    }
-
-    const agoraIso = new Date().toISOString();
-
-    if (escopo !== 'SINGLE' && destino.seriesId && proximoStatus === 'CANCELLED') {
-      definirSessoes((anterior) =>
-        anterior.map((s) => {
-          if (s.seriesId !== destino.seriesId || s.status !== 'CONFIRMED') return s;
-          if (escopo === 'THIS_AND_FUTURE' && s.startsAt < destino.startsAt) return s;
-          return {
-            ...s,
-            status: 'CANCELLED',
-            statusUpdatedAt: agoraIso,
-            statusUpdatedById: usuarioAtual.id,
-          };
-        }),
-      );
-      mostrarAviso('Ocorrências da série canceladas.');
-      return;
-    }
-
-    definirSessoes((anterior) =>
-      anterior.map((s) =>
-        s.id === idSessao
-          ? {
-              ...s,
-              status: proximoStatus,
-              statusUpdatedAt: agoraIso,
-              statusUpdatedById: usuarioAtual.id,
-            }
-          : s,
-      ),
-    );
-    mostrarAviso('Status atualizado.');
+    alterarStatusLocal(idSessao, proximoStatus, escopo, estadoAgendaLocal);
   };
 
   const cancelarSessao = async (
@@ -606,9 +260,10 @@ export function CuidarApp() {
       >
         {secaoAtiva === 'Agenda' && (
           <VisaoAgenda
+            key={apiOnline ? usuarioAtual.id : 'demonstracao'}
             sessoes={sessoes}
-            pacientes={catalogoPacientes}
-            profissionais={profissionais}
+            pacientes={apiOnline ? pacientesDaApi : catalogoPacientes}
+            profissionais={apiOnline ? profissionais : PROFISSIONAIS_INICIAIS}
             idUsuarioAtual={usuarioAtual.id}
             perfilUsuarioAtual={usuarioAtual.role}
             dataSelecionada={dataSelecionada}
@@ -673,7 +328,7 @@ export function CuidarApp() {
         )}
 
         {secaoAtiva === 'Configurações' && (
-          <SettingsWorkspace
+          <AreaConfiguracoes
             userRole={usuarioAtual.role}
             apiOnline={apiOnline}
             onOpenAuth={() => definirModalAutenticacaoAberto(true)}

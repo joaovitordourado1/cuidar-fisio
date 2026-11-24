@@ -4,7 +4,7 @@ import type {
   AlteracaoStatusSessaoApi,
   ItemCatalogoPaciente,
   ItemCatalogoProfissional,
-  MesesRepeticao,
+  DadosFormularioSessao,
   Perfil,
   EscopoEdicaoSerie,
   StatusSessao,
@@ -42,16 +42,7 @@ export interface PropriedadesVisaoAgenda {
   carregando?: boolean;
   aoAlterarData: (proximaData: string) => void;
   aoAlterarFiltroProfissional: (idProfissional: string) => void;
-  aoCriarOuReagendar: (dadosEnvio: {
-    sessionId?: string;
-    patientId: string;
-    professionalId: string;
-    startsAt: string;
-    endsAt: string;
-    timeZone: string;
-    repeatMonths?: MesesRepeticao;
-    scope?: EscopoEdicaoSerie;
-  }) => Promise<void>;
+  aoCriarOuReagendar: (dadosEnvio: DadosFormularioSessao) => Promise<void>;
   aoAtualizarStatus: (
     idSessao: string,
     proximoStatus: StatusSessao,
@@ -62,20 +53,20 @@ export interface PropriedadesVisaoAgenda {
 }
 
 export function VisaoAgenda({
-  sessoes: sessoes,
-  pacientes: pacientes,
-  profissionais: profissionais,
-  idUsuarioAtual: idUsuarioAtual,
-  perfilUsuarioAtual: perfilUsuarioAtual,
-  dataSelecionada: dataSelecionada,
-  filtroProfissional: filtroProfissional,
+  sessoes,
+  pacientes,
+  profissionais,
+  idUsuarioAtual,
+  perfilUsuarioAtual,
+  dataSelecionada,
+  filtroProfissional,
   carregando: carregando = false,
-  aoAlterarData: aoAlterarData,
-  aoAlterarFiltroProfissional: aoAlterarFiltroProfissional,
-  aoCriarOuReagendar: aoCriarOuReagendar,
-  aoAtualizarStatus: aoAtualizarStatus,
-  aoCancelarSessao: aoCancelarSessao,
-  aoCarregarHistoricoStatus: aoCarregarHistoricoStatus,
+  aoAlterarData,
+  aoAlterarFiltroProfissional,
+  aoCriarOuReagendar,
+  aoAtualizarStatus,
+  aoCancelarSessao,
+  aoCarregarHistoricoStatus,
 }: PropriedadesVisaoAgenda) {
   const [formularioAberto, definirFormularioAberto] = useState(false);
   const [sessaoEmEdicao, definirSessaoEmEdicao] = useState<SessaoApi | null>(null);
