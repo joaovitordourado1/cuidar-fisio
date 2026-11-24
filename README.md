@@ -51,11 +51,29 @@ Em outro terminal, execute `curl http://127.0.0.1:3333/api/v1/health`. A respost
 
 As credenciais do Compose e `.env.example` são fictícias e exclusivamente locais. Cada integrante usa seu próprio banco. Se uma porta estiver ocupada, altere a configuração correspondente no Compose ou em `backend/.env`.
 
-O seed é repetível e cria dois profissionais, um paciente, um pacote e uma sessão fictícios; ele não sobrescreve registros existentes nem cria contas de acesso. Para aplicar migrações existentes, execute `npm run db:migrate` dentro de `backend`. Após alterar `prisma/schema.prisma`, crie uma migração de desenvolvimento com `npm run db:migrate:dev -- --name nome_da_alteracao`, revise e versione o SQL, e rode `npm run db:generate`. Não use migrações de desenvolvimento em produção. Para verificar a base, execute `npm run build` e `npm test` em `backend`.
+O seed é repetível e cria dois profissionais e suas contas, um paciente, um pacote e uma sessão, todos fictícios; ele não sobrescreve registros existentes. Como inclui senhas conhecidas, só funciona no banco local `cuidar_demo` e fora de `NODE_ENV=production`:
+
+| Perfil | E-mail fictício | Senha fictícia |
+| --- | --- | --- |
+| Administradora | `admin@example.test` | `CuidarDemo123!` |
+| Parceira | `parceira@example.test` | `CuidarDemo123!` |
+
+As contas são apenas para desenvolvimento local; o seed não redefine a senha ou reativa uma conta existente. Para aplicar migrações existentes, execute `npm run db:migrate` dentro de `backend`. Após alterar `prisma/schema.prisma`, crie uma migração de desenvolvimento com `npm run db:migrate:dev -- --name nome_da_alteracao`, revise e versione o SQL, e rode `npm run db:generate`. Não use migrações de desenvolvimento em produção. Para verificar a base, execute `npm run build` e `npm test` em `backend`.
+
+Para os testes de integração de acesso, crie o banco isolado uma vez, com o Compose ativo, e aplique nele as migrações. Na raiz:
+
+```bash
+docker compose exec -T db createdb -U cuidar_demo cuidar_test
+cd backend
+DATABASE_URL='postgresql://cuidar_demo:cuidar_demo_local@localhost:55432/cuidar_test?schema=public' npm run db:migrate
+DATABASE_URL_TEST='postgresql://cuidar_demo:cuidar_demo_local@localhost:55432/cuidar_test?schema=public' npm run test:integration
+```
+
+Se `cuidar_test` já existir, pule o comando `createdb`. Os testes exigem esse banco local separado, criam dados fictícios próprios e removem apenas esses dados ao terminar.
 
 Encerre a API com `Ctrl+C`; na raiz, `docker compose down` para o banco preservando seus dados. Use apenas informações fictícias no ambiente local e nos testes.
 
-**Escopo atual:** a rota de saúde e o esquema inicial do banco estão implementados. Login, autorização, operações de pacientes, agenda, pacotes e prontuário, restrições de concorrência e integração com o frontend ainda serão implementados. A base não está pronta para dados reais ou produção.
+**Escopo atual:** estão implementados a rota de saúde, o esquema inicial e o controle de acesso por perfis. Operações de pacientes, agenda, pacotes e prontuário, restrições de concorrência e integração com o frontend ainda serão implementadas. O recurso financeiro ainda não fornece dados: a parceira recebe `403` e a administradora recebe `501`. O limite de tentativas de login fica em memória e vale por processo; implantação com múltiplas instâncias exige uma estratégia compartilhada. A base não está pronta para dados reais ou produção.
 
 ## Executar o protótipo
 

@@ -1,6 +1,6 @@
 # Contrato inicial da API — Demo Web II
 
-Este documento é o acordo para implementação paralela, versão `v1`. **Implementado nesta entrega:** apenas `GET /api/v1/health` e o esquema inicial do banco. Todos os demais endpoints e controles abaixo são contrato de trabalho, ainda não implementados; o frontend continua no armazenamento local. Não enviar dados reais para a demo.
+Este documento é o acordo para implementação paralela, versão `v1`. Estão implementados a verificação de saúde, login, identificação, logout e controle de acesso; os endpoints de pacientes, pacotes e sessões abaixo ainda são contratos de trabalho. O frontend atual continua no armazenamento local. Não enviar dados reais para o ambiente de desenvolvimento.
 
 ## Convenções compartilhadas
 
@@ -11,26 +11,33 @@ Este documento é o acordo para implementação paralela, versão `v1`. **Implem
 - Os perfis são `ADMIN` e `PARTNER`. Autorização é feita no servidor em cada operação, inclusive acesso ao registro específico; ocultar botões não é proteção. `PARTNER` atua apenas na própria agenda, não recebe dados financeiros e o acesso clínico ainda depende de regra explícita. Até essa regra existir, negar acesso clínico da parceira por padrão.
 - Quando uma rota/atributo opcional não estiver definido, a implementação deve documentar antes de liberar seu uso. Mudanças incompatíveis requerem acordo da dupla e nova versão do contrato.
 
-## Autenticação planejada
+## Autenticação
 
-O contrato inicial proposto para a dupla é usar token Bearer; a escolha ainda requer concordância da dupla, pois a ADR de segurança não determina o mecanismo. `POST /auth/login` será público e receberá `{"email":"admin@example.test","password":"senha-ficticia"}`. Resposta `200`: `{"accessToken":"<token>","tokenType":"Bearer","expiresIn":900,"professional":{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo","role":"ADMIN"}}`. O token é opaco para o frontend, expira em 900 segundos e deve ser enviado como `Authorization: Bearer <token>` nas demais rotas, exceto health e login. Após expirar, o frontend solicita novo login; não persistir token em `localStorage`. Credenciais inválidas retornam `401` sem indicar se a conta existe. A implementação de acesso deverá tratar hash de senha, expiração, proteção contra tentativas repetidas e autorização; não existe conta ou senha no seed atual. HTTPS é necessário fora do ambiente local. `example.test` e a senha acima são exemplos fictícios, não credenciais funcionais.
+`POST /auth/login` é público e recebe `{"email":"admin@example.test","password":"CuidarDemo123!"}`. Resposta `200`: `{"accessToken":"<token>","tokenType":"Bearer","expiresIn":900,"professional":{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo","role":"ADMIN"}}`. O seed local fornece essa conta e `parceira@example.test`, com a mesma senha fictícia; não use essas credenciais fora do banco local de demonstração.
+
+O token é opaco, expira em 900 segundos e deve ser enviado como `Authorization: Bearer <token>` nas demais rotas, exceto saúde e login. Só seu hash é armazenado no servidor. `POST /auth/logout` invalida a sessão atual; `GET /auth/me` identifica a profissional. Ao expirar, faça novo login. Não persista o token em `localStorage`. Credenciais inválidas retornam `401` sem indicar se a conta existe; o login aceita até 10 tentativas por IP por minuto e retorna `429` ao exceder o limite. Esse limite é local a cada processo. HTTPS é necessário fora do ambiente local.
+
+Rotas são privadas por padrão. Cada novo recurso privado deve declarar seus perfis com `@Roles(...)`; sem uma política explícita, a API nega acesso mesmo ao usuário autenticado. A sessão é validada no banco a cada requisição, então a desativação da conta e alterações de perfil têm efeito imediato. O módulo financeiro futuro deve manter a restrição `@Roles(Role.ADMIN)` no servidor e proteger todas as respostas, exportações e operações financeiras.
 
 ## Erros
 
-Todas as rotas implementadas no futuro devem devolver `Content-Type: application/json` e a mesma estrutura, sem dados sensíveis ou detalhes internos:
+As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sensíveis ou detalhes internos:
 
 ```json
 {"error":{"code":"VALIDATION_ERROR","message":"Dados inválidos.","details":[{"field":"endsAt","message":"Deve ser posterior ao início."}]}}
 ```
 
-`details` é uma lista, vazia quando não houver detalhes por campo. Códigos: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 SCHEDULE_CONFLICT`, `500 INTERNAL_ERROR`, `503 SERVICE_UNAVAILABLE`. O servidor pode usar `404` para não revelar existência de recurso fora do escopo. Não expor rastreamentos, SQL, credenciais ou dados clínicos nos erros.
+`details` é uma lista, vazia quando não houver detalhes por campo. Códigos: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 SCHEDULE_CONFLICT` (previsto), `429 TOO_MANY_REQUESTS`, `500 INTERNAL_ERROR`, `501 NOT_IMPLEMENTED`, `503 SERVICE_UNAVAILABLE`. O servidor pode usar `404` para não revelar existência de recurso fora do escopo. Não expor rastreamentos, SQL, credenciais ou dados clínicos nos erros.
 
 ## Rotas previstas
 
 | Método e rota | Finalidade | Resposta de sucesso |
 | --- | --- | --- |
 | `GET /health` | API e conexão com banco; pública; **já implementada** | `200 {"status":"ok","database":"ok"}`; falha `503 SERVICE_UNAVAILABLE` |
-| `POST /auth/login` | Iniciar acesso | `200`, conforme seção de autenticação |
+| `POST /auth/login` | Iniciar acesso; pública | `200`, conforme seção de autenticação |
+| `GET /auth/me` | Identificar profissional autenticada | `200 {"id":"<uuid>","name":"Profissional Demo","role":"ADMIN"}` |
+| `POST /auth/logout` | Encerrar a sessão atual | `204`, sem corpo |
+| `GET /finance` | Ponto protegido; funcionalidade financeira ainda não implementada | `403` para parceira; `501` para administradora |
 | `GET /patients` | Listar pacientes autorizados | `200 {"items":[{"id":"33333333-3333-4333-8333-333333333333","name":"Paciente Exemplo"}]}` |
 | `POST /patients` | Cadastrar paciente | `201 {"id":"<uuid>","name":"Paciente Exemplo"}`; corpo `{"name":"Paciente Exemplo"}` |
 | `GET /professionals` | Listar profissionais acessíveis | `200 {"items":[{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo"}]}` |

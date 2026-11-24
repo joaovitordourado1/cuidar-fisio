@@ -6,7 +6,7 @@
 
 ## ADR 002 — Segurança no servidor
 
-**Estado:** proposto. **Contexto:** dados clínicos e restrição financeira da parceira. **Decisão:** autenticar e autorizar cada operação no servidor; limitar as informações retornadas e registrar alterações clínicas relevantes. **Consequência:** a interface reforça a experiência, mas não é a única proteção. O mecanismo de autenticação ainda será escolhido.
+**Estado:** adotado para a base de acesso. **Contexto:** dados clínicos e restrição financeira da parceira. **Decisão:** autenticar e autorizar cada operação no servidor; usar sessão com token Bearer opaco e hash armazenado no banco, permitindo invalidação. As rotas privadas exigem perfis explícitos; o financeiro é restrito à administradora. **Consequência:** a interface não é a proteção de acesso. Regras clínicas por registro e auditoria continuam pendentes para seus módulos.
 
 ## ADR 003 — Documentação primeiro
 
