@@ -1,3 +1,4 @@
+import { interpretarDataCivil } from '../validacao/campos';
 import { BadRequestException } from '@nestjs/common';
 import { AssessmentType } from '@prisma/client';
 
@@ -31,11 +32,7 @@ export function validarAvaliacao(corpo: unknown): Data {
   const tipo = corpo.type === AssessmentType.RESPIRATORY || corpo.type === AssessmentType.MOTOR ? corpo.type : null;
   if (!tipo) erros.push({ field: 'type', message: 'Selecione RESPIRATORY ou MOTOR.' });
 
-  let assessmentDate: Date | null = null;
-  if (typeof corpo.assessmentDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(corpo.assessmentDate) && !corpo.assessmentDate.startsWith('0000')) {
-    const dataAvaliacao = new Date(`${corpo.assessmentDate}T00:00:00.000Z`);
-    if (!Number.isNaN(dataAvaliacao.getTime()) && dataAvaliacao.toISOString().slice(0, 10) === corpo.assessmentDate) assessmentDate = dataAvaliacao;
-  }
+  const assessmentDate = interpretarDataCivil(corpo.assessmentDate);
   if (!assessmentDate) erros.push({ field: 'assessmentDate', message: 'Informe uma data válida no formato AAAA-MM-DD.' });
   const complaint = optionalText(corpo.complaint, 'complaint', erros);
   if (!complaint && !erros.some((erro) => erro.field === 'complaint')) erros.push({ field: 'complaint', message: 'Informe a queixa principal.' });

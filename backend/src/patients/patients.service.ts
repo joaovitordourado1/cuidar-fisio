@@ -1,3 +1,4 @@
+import { temFormatoUuid, inteiroPositivo } from '../validacao/campos';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ServicoPrisma } from '../prisma/prisma.service';
@@ -5,7 +6,6 @@ import { interpretarCorpoPaciente, validarPaciente } from './patient.validation'
 
 const patientSelect = { id: true, name: true, birthDate: true, cpf: true, phone: true, address: true, guardian: true } satisfies Prisma.PatientSelect;
 type PatientRecord = Prisma.PatientGetPayload<{ select: typeof patientSelect }>;
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function present(paciente: PatientRecord) {
   return { ...paciente, birthDate: paciente.birthDate?.toISOString().slice(0, 10) ?? null };
@@ -13,13 +13,15 @@ function present(paciente: PatientRecord) {
 function notFound(): never {
   throw new NotFoundException({ error: { code: 'NOT_FOUND', message: 'Paciente não encontrado.', details: [] } });
 }
-function validateId(id: string) { if (!uuid.test(id)) notFound(); }
+function validateId(id: string) { if (!temFormatoUuid(id)) notFound(); }
 function pagination(valor: unknown, fallback: number, max: number, campo: string): number {
   if (valor === undefined) return fallback;
-  if ((typeof valor !== 'string' && typeof valor !== 'number') || !/^[1-9]\d*$/.test(String(valor)) || !Number.isSafeInteger(Number(valor)) || Number(valor) > max) {
+  const texto = typeof valor === 'number' ? String(valor) : valor;
+  const numero = typeof texto === 'string' ? inteiroPositivo(texto, max) : null;
+  if (numero === null) {
     throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Parâmetro inválido.', details: [{ field: campo, message: `Informe um inteiro entre 1 e ${max}.` }] } });
   }
-  return Number(valor);
+  return numero;
 }
 
 @Injectable()
