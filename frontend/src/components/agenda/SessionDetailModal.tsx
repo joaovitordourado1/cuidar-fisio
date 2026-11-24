@@ -1,22 +1,35 @@
-import React, { useState } from 'react';
-import type { ApiSession, Role, SeriesEditScope, SessionStatus } from '../../types/agenda';
+import React, { useEffect, useState } from 'react';
+import type {
+  ApiSession,
+  ApiSessionStatusChange,
+  Role,
+  SeriesEditScope,
+  SessionStatus,
+} from '../../types/agenda';
 import {
   extractLocalCivilDate,
+  extractLocalTimeHHMM,
   formatHumanDate,
   formatTimeInterval,
   getDurationMinutes,
 } from '../../lib/date-time';
-import { STATUS_LABELS, STATUS_ORDER } from '../../lib/status';
+import { STATUS_LABELS } from '../../lib/status';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 import { ModalDialog } from '../ui/ModalDialog';
+import { StatusPill } from '../ui/StatusPill';
+import { StatusQuickSelector } from './StatusQuickSelector';
 
 export interface SessionDetailModalProps {
   session: ApiSession;
   patientName: string;
   professionalName: string;
+  statusUpdatedByName?: string | null;
+  currentUserId: string;
   currentUserRole: Role;
+  canModify: boolean;
   packageSummary?: string;
+  onLoadStatusHistory?: (sessionId: string) => Promise<ApiSessionStatusChange[]>;
   onClose: () => void;
   onEditSchedule: (session: ApiSession) => void;
   onUpdateStatus: (
@@ -31,8 +44,11 @@ export function SessionDetailModal({
   session,
   patientName,
   professionalName,
+  statusUpdatedByName,
   currentUserRole,
+  canModify,
   packageSummary,
+  onLoadStatusHistory,
   onClose,
   onEditSchedule,
   onUpdateStatus,
@@ -42,11 +58,27 @@ export function SessionDetailModal({
   const [cancelScope, setCancelScope] = useState<SeriesEditScope>('SINGLE');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [history, setHistory] = useState<ApiSessionStatusChange[]>([]);
 
   const belongsToSeries = Boolean(session.seriesId);
+  const isFinalStatusLocked = session.status !== 'CONFIRMED';
   const civilDate = extractLocalCivilDate(session.startsAt, session.timeZone);
   const intervalLabel = formatTimeInterval(session.startsAt, session.endsAt, session.timeZone);
   const durationMinutes = getDurationMinutes(session.startsAt, session.endsAt);
+
+  useEffect(() => {
+    let active = true;
+    if (onLoadStatusHistory) {
+      onLoadStatusHistory(session.id)
+        .then((items) => {
+          if (active) setHistory(items);
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      active = false;
+    };
+  }, [session.id, onLoadStatusHistory]);
 
   const handleSaveStatus = async () => {
     setErrorMessage('');
@@ -78,27 +110,33 @@ export function SessionDetailModal({
       title="Detalhes do atendimento"
       onClose={onClose}
       actions={
-        <>
-          {session.status !== 'CANCELLED' && (
+        canModify && !isFinalStatusLocked ? (
+          <>
             <Button variant="danger" onClick={handleCancel} disabled={submitting}>
               {belongsToSeries && cancelScope !== 'SINGLE'
                 ? 'Cancelar série (liberar vagas)'
                 : 'Cancelar sessão (liberar vaga)'}
             </Button>
-          )}
-          <Button onClick={() => onEditSchedule(session)} disabled={submitting}>
-            Remarcar horário
-          </Button>
-          <Button variant="primary" onClick={handleSaveStatus} disabled={submitting}>
-            {submitting ? 'Salvando...' : 'Salvar status'}
-          </Button>
-        </>
+            <Button onClick={() => onEditSchedule(session)} disabled={submitting}>
+              Remarcar horário
+            </Button>
+            <Button variant="primary" onClick={handleSaveStatus} disabled={submitting}>
+              {submitting ? 'Salvando...' : 'Salvar status'}
+            </Button>
+          </>
+        ) : (
+          <Button onClick={onClose}>Fechar</Button>
+        )
       }
     >
       <div className="notice">
-        <b>{patientName}</b>
-        {belongsToSeries ? <span className="series-badge">↻ Série semanal</span> : null}
-        <br />
+        <div className="notice-header-row">
+          <div>
+            <b>{patientName}</b>
+            {belongsToSeries ? <span className="series-badge">↻ Série semanal</span> : null}
+          </div>
+          <StatusPill status={session.status} />
+        </div>
         {formatHumanDate(civilDate)} · {intervalLabel} ({durationMinutes} min) · {professionalName}
         {packageSummary ? (
           <>
@@ -106,36 +144,78 @@ export function SessionDetailModal({
             {packageSummary}
           </>
         ) : null}
+        {session.statusUpdatedAt && (
+          <div className="status-audit-note">
+            Última atualização de status:{' '}
+            <b>{statusUpdatedByName || professionalName}</b> em{' '}
+            {formatHumanDate(extractLocalCivilDate(session.statusUpdatedAt, session.timeZone))} às{' '}
+            {extractLocalTimeHHMM(session.statusUpdatedAt, session.timeZone)}
+          </div>
+        )}
       </div>
 
-      <FormField label="Status da sessão" htmlFor="session-status-select">
-        <select
-          id="session-status-select"
-          value={status}
-          onChange={(e) => setStatus(e.target.value as SessionStatus)}
-        >
-          {STATUS_ORDER.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABELS[s]}
-            </option>
-          ))}
-        </select>
-      </FormField>
+      {isFinalStatusLocked ? (
+        <div className="form-note" style={{ marginBottom: 14 }}>
+          Este atendimento já foi registrado como <b>{STATUS_LABELS[session.status]}</b>. Não é mais
+          possível alterar seu status, remarcar ou cancelar a sessão.
+        </div>
+      ) : canModify ? (
+        <>
+          <FormField label="Marcar presença / status da sessão">
+            <StatusQuickSelector
+              value={status}
+              onChange={setStatus}
+              disabled={submitting}
+            />
+          </FormField>
 
-      {belongsToSeries && currentUserRole === 'ADMIN' && (
-        <FormField label="Alcance do cancelamento na série" htmlFor="session-cancel-scope">
-          <select
-            id="session-cancel-scope"
-            value={cancelScope}
-            onChange={(e) => setCancelScope(e.target.value as SeriesEditScope)}
-          >
-            <option value="SINGLE">Apenas esta ocorrência</option>
-            <option value="THIS_AND_FUTURE">
-              Esta e as próximas ocorrências (preserva histórico)
-            </option>
-            <option value="ALL">Toda a série pendente (preserva realizadas/faltas)</option>
-          </select>
-        </FormField>
+          {belongsToSeries && currentUserRole === 'ADMIN' && (
+            <FormField label="Alcance do cancelamento na série" htmlFor="session-cancel-scope">
+              <select
+                id="session-cancel-scope"
+                value={cancelScope}
+                onChange={(e) => setCancelScope(e.target.value as SeriesEditScope)}
+              >
+                <option value="SINGLE">Apenas esta ocorrência</option>
+                <option value="THIS_AND_FUTURE">
+                  Esta e as próximas ocorrências (preserva histórico)
+                </option>
+                <option value="ALL">Toda a série pendente (preserva realizadas/faltas)</option>
+              </select>
+            </FormField>
+          )}
+        </>
+      ) : (
+        <div className="form-note">
+          Somente a profissional responsável pelo atendimento ou a administradora podem alterar o
+          status desta sessão.
+        </div>
+      )}
+
+      {history.length > 0 && (
+        <div className="status-history-box">
+          <b>Registro de alterações de status</b>
+          <div className="status-history-list">
+            {history.map((item) => {
+              const changeDate = formatHumanDate(
+                extractLocalCivilDate(item.changedAt, session.timeZone),
+              );
+              const changeTime = extractLocalTimeHHMM(item.changedAt, session.timeZone);
+              return (
+                <div key={item.id} className="status-history-row">
+                  <span>
+                    {item.previousStatus
+                      ? `${STATUS_LABELS[item.previousStatus]} → ${STATUS_LABELS[item.newStatus]}`
+                      : `Criado como ${STATUS_LABELS[item.newStatus]}`}
+                  </span>
+                  <small>
+                    {item.changedBy.name} · {changeDate} {changeTime}
+                  </small>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       <div className="form-note">

@@ -29,6 +29,22 @@ export interface ApiSession {
   endsAt: string;
   timeZone: string;
   status: SessionStatus;
+  statusUpdatedAt?: string | null;
+  statusUpdatedById?: string | null;
+}
+
+export interface ApiSessionStatusChange {
+  id: string;
+  sessionId: string;
+  previousStatus: SessionStatus | null;
+  newStatus: SessionStatus;
+  changedById: string;
+  changedBy: {
+    id: string;
+    name: string;
+    role: Role;
+  };
+  changedAt: string;
 }
 
 export interface ApiSeriesCreateResponse {

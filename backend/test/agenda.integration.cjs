@@ -371,14 +371,14 @@ test('agenda: consulta por semana e data, agendamento com duração variável, c
       assert.ok(replacementInHistory);
       assert.equal(replacementInHistory.status, 'CONFIRMED');
 
-      // Reativar uma sessão cancelada para um horário já ocupado por outra sessão deve retornar 409
-      const reactivateConflict = await call(`/sessions/${primarySessionId}/status`, {
+      // Sessão cancelada (Desmarcado) também fica bloqueada contra novas alterações de status
+      const reactivateBlocked = await call(`/sessions/${primarySessionId}/status`, {
         method: 'PATCH',
         token: adminToken,
         body: { status: 'CONFIRMED' },
       });
-      assert.equal(reactivateConflict.status, 409);
-      assert.equal(reactivateConflict.data.error.code, 'SCHEDULE_CONFLICT');
+      assert.equal(reactivateBlocked.status, 400);
+      assert.equal(reactivateBlocked.data.error.code, 'VALIDATION_ERROR');
     });
   } finally {
     await prisma.session.deleteMany({

@@ -45,6 +45,14 @@ export class AgendaController {
     return this.agenda.updateStatus(request.user, sessionId, body);
   }
 
+  @Get(':sessionId/status-history')
+  listStatusHistory(
+    @Req() request: AuthenticatedRequest,
+    @Param('sessionId') sessionId: string,
+  ) {
+    return this.agenda.listStatusChanges(request.user, sessionId);
+  }
+
   @Post(':sessionId/cancel')
   @HttpCode(200)
   cancel(

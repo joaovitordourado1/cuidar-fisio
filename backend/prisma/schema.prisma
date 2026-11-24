@@ -25,13 +25,15 @@ enum AssessmentType {
 }
 
 model Professional {
-  id          String          @id @default(uuid()) @db.Uuid
-  name        String
-  role        Role
-  sessions    Session[]
-  series      SessionSeries[]
-  account     Account?
-  assessments Assessment[]
+  id                  String                @id @default(uuid()) @db.Uuid
+  name                String
+  role                Role
+  sessions            Session[]             @relation("SessionProfessional")
+  statusUpdatedSessions Session[]           @relation("SessionStatusUpdatedBy")
+  statusChanges       SessionStatusChange[]
+  series              SessionSeries[]
+  account             Account?
+  assessments         Assessment[]
 }
 
 model Account {
@@ -116,20 +118,37 @@ model SessionSeries {
 }
 
 model Session {
-  id             String         @id @default(uuid()) @db.Uuid
-  patientId      String         @db.Uuid
-  professionalId String         @db.Uuid
-  packageId      String?        @db.Uuid
-  seriesId       String?        @db.Uuid
-  startsAt       DateTime       @db.Timestamptz(3)
-  endsAt         DateTime       @db.Timestamptz(3)
-  timeZone       String
-  status         SessionStatus  @default(CONFIRMED)
-  patient        Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  professional   Professional   @relation(fields: [professionalId], references: [id], onDelete: Restrict)
-  package        Package?       @relation(fields: [packageId, patientId], references: [id, patientId], onDelete: Restrict)
-  series         SessionSeries? @relation(fields: [seriesId], references: [id], onDelete: Restrict)
+  id                String                @id @default(uuid()) @db.Uuid
+  patientId         String                @db.Uuid
+  professionalId    String                @db.Uuid
+  packageId         String?               @db.Uuid
+  seriesId          String?               @db.Uuid
+  startsAt          DateTime              @db.Timestamptz(3)
+  endsAt            DateTime              @db.Timestamptz(3)
+  timeZone          String
+  status            SessionStatus         @default(CONFIRMED)
+  statusUpdatedAt   DateTime?             @db.Timestamptz(3)
+  statusUpdatedById String?               @db.Uuid
+  patient           Patient               @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  professional      Professional          @relation("SessionProfessional", fields: [professionalId], references: [id], onDelete: Restrict)
+  statusUpdatedBy   Professional?         @relation("SessionStatusUpdatedBy", fields: [statusUpdatedById], references: [id], onDelete: Restrict)
+  package           Package?              @relation(fields: [packageId, patientId], references: [id, patientId], onDelete: Restrict)
+  series            SessionSeries?        @relation(fields: [seriesId], references: [id], onDelete: Restrict)
+  statusChanges     SessionStatusChange[]
 
   @@index([professionalId, startsAt])
   @@index([seriesId, startsAt])
+}
+
+model SessionStatusChange {
+  id             String         @id @default(uuid()) @db.Uuid
+  sessionId      String         @db.Uuid
+  previousStatus SessionStatus?
+  newStatus      SessionStatus
+  changedById    String         @db.Uuid
+  changedAt      DateTime       @default(now()) @db.Timestamptz(3)
+  session        Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  changedBy      Professional   @relation(fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([sessionId, changedAt])
 }

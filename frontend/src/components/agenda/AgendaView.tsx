@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type {
   ApiSession,
+  ApiSessionStatusChange,
   PatientCatalogItem,
   ProfessionalCatalogItem,
   RepeatMonths,
@@ -57,6 +58,7 @@ export interface AgendaViewProps {
     scope?: SeriesEditScope,
   ) => Promise<void>;
   onCancelSession: (sessionId: string, scope?: SeriesEditScope) => Promise<void>;
+  onLoadStatusHistory?: (sessionId: string) => Promise<ApiSessionStatusChange[]>;
 }
 
 export function AgendaView({
@@ -73,10 +75,12 @@ export function AgendaView({
   onCreateOrReschedule,
   onUpdateStatus,
   onCancelSession,
+  onLoadStatusHistory,
 }: AgendaViewProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<ApiSession | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string>('');
 
   const todayIso = useMemo(() => {
     const now = new Date();
@@ -109,9 +113,12 @@ export function AgendaView({
         if (professionalFilter && session.professionalId !== professionalFilter) {
           return false;
         }
+        if (statusFilter && session.status !== statusFilter) {
+          return false;
+        }
         return true;
       }),
-    [sessions, currentUserRole, currentUserId, professionalFilter],
+    [sessions, currentUserRole, currentUserId, professionalFilter, statusFilter],
   );
 
   const weekSessions = useMemo(
@@ -201,6 +208,18 @@ export function AgendaView({
           subtitle={`Segunda a sexta-feira${loading ? ' · Sincronizando...' : ''}`}
           actions={
             <div className="calendar-tools">
+              <select
+                aria-label="Filtrar por status"
+                className="pro-filter-select"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="">Todos os status</option>
+                <option value="CONFIRMED">Confirmado</option>
+                <option value="COMPLETED">Realizado</option>
+                <option value="MISSED">Faltou</option>
+                <option value="CANCELLED">Desmarcado</option>
+              </select>
               {currentUserRole === 'ADMIN' && (
                 <select
                   aria-label="Filtrar por profissional"
@@ -362,7 +381,17 @@ export function AgendaView({
           session={activeSession}
           patientName={getPatientName(activeSession.patientId)}
           professionalName={getProfessionalName(activeSession.professionalId)}
+          statusUpdatedByName={
+            activeSession.statusUpdatedById
+              ? getProfessionalName(activeSession.statusUpdatedById)
+              : null
+          }
+          currentUserId={currentUserId}
           currentUserRole={currentUserRole}
+          canModify={
+            currentUserRole === 'ADMIN' || activeSession.professionalId === currentUserId
+          }
+          onLoadStatusHistory={onLoadStatusHistory}
           onClose={() => setActiveSessionId(null)}
           onEditSchedule={(session) => {
             setActiveSessionId(null);
