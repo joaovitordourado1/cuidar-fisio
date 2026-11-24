@@ -329,9 +329,9 @@ export class AgendaService {
     }
 
     const existing = await this.findAuthorizedSession(user, sessionId);
-    if (existing.status === SessionStatus.COMPLETED) {
-      throw validationError('Atendimento já realizado não pode ser remarcado.', [
-        { field: 'status', message: 'Sessões com status Realizado não podem ser alteradas.' },
+    if (existing.status !== SessionStatus.CONFIRMED) {
+      throw validationError('Atendimento já encerrado não pode ser remarcado.', [
+        { field: 'status', message: 'Sessões com status Realizado, Faltou ou Desmarcado não podem ser alteradas.' },
       ]);
     }
     const targetProfessionalId = nextProfessionalId ?? existing.professionalId;
@@ -353,13 +353,11 @@ export class AgendaService {
     }
 
     if (scope === 'SINGLE' || !existing.seriesId) {
-      if (existing.status !== SessionStatus.CANCELLED) {
-        await this.assertNoConflictsForIntervals(
-          targetProfessionalId,
-          [{ startsAt, endsAt }],
-          [existing.id],
-        );
-      }
+      await this.assertNoConflictsForIntervals(
+        targetProfessionalId,
+        [{ startsAt, endsAt }],
+        [existing.id],
+      );
 
       try {
         const updated = await this.prisma.session.update({
@@ -412,9 +410,9 @@ export class AgendaService {
     }
 
     const existing = await this.findAuthorizedSession(user, sessionId);
-    if (existing.status === SessionStatus.COMPLETED) {
-      throw validationError('Atendimento já realizado não pode ter o status alterado ou ser cancelado.', [
-        { field: 'status', message: 'Sessões com status Realizado não podem mais ser alteradas.' },
+    if (existing.status !== SessionStatus.CONFIRMED) {
+      throw validationError('Atendimento já encerrado (Realizado, Faltou ou Desmarcado) não pode ter o status alterado.', [
+        { field: 'status', message: 'Sessões com status Realizado, Faltou ou Desmarcado não podem mais ser alteradas.' },
       ]);
     }
     const nextStatus = status as SessionStatus;
@@ -429,14 +427,6 @@ export class AgendaService {
         ]);
       }
       return this.cancelSeriesOccurrences(user, existing, scope);
-    }
-
-    if (existing.status === SessionStatus.CANCELLED && nextStatus !== SessionStatus.CANCELLED) {
-      await this.assertNoConflictsForIntervals(
-        existing.professionalId,
-        [{ startsAt: existing.startsAt, endsAt: existing.endsAt }],
-        [existing.id],
-      );
     }
 
     const now = new Date();

@@ -61,7 +61,7 @@ export function SessionDetailModal({
   const [history, setHistory] = useState<ApiSessionStatusChange[]>([]);
 
   const belongsToSeries = Boolean(session.seriesId);
-  const isCompletedLocked = session.status === 'COMPLETED';
+  const isFinalStatusLocked = session.status !== 'CONFIRMED';
   const civilDate = extractLocalCivilDate(session.startsAt, session.timeZone);
   const intervalLabel = formatTimeInterval(session.startsAt, session.endsAt, session.timeZone);
   const durationMinutes = getDurationMinutes(session.startsAt, session.endsAt);
@@ -110,15 +110,13 @@ export function SessionDetailModal({
       title="Detalhes do atendimento"
       onClose={onClose}
       actions={
-        canModify && !isCompletedLocked ? (
+        canModify && !isFinalStatusLocked ? (
           <>
-            {session.status !== 'CANCELLED' && (
-              <Button variant="danger" onClick={handleCancel} disabled={submitting}>
-                {belongsToSeries && cancelScope !== 'SINGLE'
-                  ? 'Cancelar série (liberar vagas)'
-                  : 'Cancelar sessão (liberar vaga)'}
-              </Button>
-            )}
+            <Button variant="danger" onClick={handleCancel} disabled={submitting}>
+              {belongsToSeries && cancelScope !== 'SINGLE'
+                ? 'Cancelar série (liberar vagas)'
+                : 'Cancelar sessão (liberar vaga)'}
+            </Button>
             <Button onClick={() => onEditSchedule(session)} disabled={submitting}>
               Remarcar horário
             </Button>
@@ -156,10 +154,10 @@ export function SessionDetailModal({
         )}
       </div>
 
-      {isCompletedLocked ? (
+      {isFinalStatusLocked ? (
         <div className="form-note" style={{ marginBottom: 14 }}>
-          Este atendimento já foi marcado como <b>Realizado</b> e está concluído. Não é mais
-          possível alterar seu status ou cancelar a sessão.
+          Este atendimento já foi registrado como <b>{STATUS_LABELS[session.status]}</b>. Não é mais
+          possível alterar seu status, remarcar ou cancelar a sessão.
         </div>
       ) : canModify ? (
         <>

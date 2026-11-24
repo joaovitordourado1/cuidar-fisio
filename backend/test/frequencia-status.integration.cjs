@@ -108,7 +108,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
       adminSessionId = adminSession.data.id;
     });
 
-    await t.test('distingue CONFIRMED, COMPLETED, MISSED e CANCELLED, registra quem fez cada mudança e retorna na consulta', async () => {
+    await t.test('distingue CONFIRMED, COMPLETED, MISSED e CANCELLED, registra quem fez cada mudança, bloqueia alterações posteriores e retorna na consulta', async () => {
       // Rejeita status desconhecido com 400 VALIDATION_ERROR
       const invalidStatus = await call(`/sessions/${partnerASessionId}/status`, {
         method: 'PATCH',
@@ -118,37 +118,36 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
       assert.equal(invalidStatus.status, 400);
       assert.equal(invalidStatus.data.error.code, 'VALIDATION_ERROR');
 
-      // 1) Parceira A marca sua sessão como MISSED (faltou)
-      const missedByPartner = await call(`/sessions/${partnerASessionId}/status`, {
-        method: 'PATCH',
-        token: partnerAToken,
-        body: { status: 'MISSED' },
-      });
-      assert.equal(missedByPartner.status, 200);
-      assert.equal(missedByPartner.data.status, 'MISSED');
-      assert.equal(missedByPartner.data.statusUpdatedById, partnerAId);
+      // Cria mais duas sessões para a Parceira A para testar os 3 desfechos finais (COMPLETED, MISSED e CANCELLED)
+      const sessionForMissed = (
+        await call('/sessions', {
+          method: 'POST',
+          token: partnerAToken,
+          body: {
+            patientId,
+            professionalId: partnerAId,
+            startsAt: '2026-12-10T11:00:00-03:00',
+            endsAt: '2026-12-10T11:40:00-03:00',
+            timeZone: 'America/Fortaleza',
+          },
+        })
+      ).data;
 
-      // 2) Administradora ajusta a sessão da Parceira A para CANCELLED (desmarcado) -> registra que foi a Administradora quem alterou
-      const cancelledByAdmin = await call(`/sessions/${partnerASessionId}/status`, {
-        method: 'PATCH',
-        token: adminToken,
-        body: { status: 'CANCELLED' },
-      });
-      assert.equal(cancelledByAdmin.status, 200);
-      assert.equal(cancelledByAdmin.data.status, 'CANCELLED');
-      assert.equal(cancelledByAdmin.data.statusUpdatedById, adminId);
+      const sessionForCancelled = (
+        await call('/sessions', {
+          method: 'POST',
+          token: partnerAToken,
+          body: {
+            patientId,
+            professionalId: partnerAId,
+            startsAt: '2026-12-10T14:00:00-03:00',
+            endsAt: '2026-12-10T14:40:00-03:00',
+            timeZone: 'America/Fortaleza',
+          },
+        })
+      ).data;
 
-      // 3) Parceira A volta para CONFIRMED (confirmado)
-      const reconfirmed = await call(`/sessions/${partnerASessionId}/status`, {
-        method: 'PATCH',
-        token: partnerAToken,
-        body: { status: 'CONFIRMED' },
-      });
-      assert.equal(reconfirmed.status, 200);
-      assert.equal(reconfirmed.data.status, 'CONFIRMED');
-      assert.equal(reconfirmed.data.statusUpdatedById, partnerAId);
-
-      // 4) Marca como COMPLETED (realizado) e verifica que persiste e volta na consulta da agenda (GET /sessions)
+      // 1) Sessão 1: Parceira A marca como COMPLETED (Realizado) -> fica bloqueada
       const completed = await call(`/sessions/${partnerASessionId}/status`, {
         method: 'PATCH',
         token: partnerAToken,
@@ -158,47 +157,80 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
       assert.equal(completed.data.status, 'COMPLETED');
       assert.equal(completed.data.statusUpdatedById, partnerAId);
 
-      // 5) Após marcado como COMPLETED (Realizado), não permite mais alterar status nem cancelar a sessão
-      for (const nextStatus of ['CONFIRMED', 'MISSED', 'CANCELLED', 'COMPLETED']) {
-        const lockedAttempt = await call(`/sessions/${partnerASessionId}/status`, {
+      // 2) Sessão 2: Administradora marca como MISSED (Faltou) -> registra que foi a Administradora e fica bloqueada
+      const missedByAdmin = await call(`/sessions/${sessionForMissed.id}/status`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { status: 'MISSED' },
+      });
+      assert.equal(missedByAdmin.status, 200);
+      assert.equal(missedByAdmin.data.status, 'MISSED');
+      assert.equal(missedByAdmin.data.statusUpdatedById, adminId);
+
+      // 3) Sessão 3: Parceira A marca como CANCELLED (Desmarcado) -> fica bloqueada
+      const cancelledByPartner = await call(`/sessions/${sessionForCancelled.id}/status`, {
+        method: 'PATCH',
+        token: partnerAToken,
+        body: { status: 'CANCELLED' },
+      });
+      assert.equal(cancelledByPartner.status, 200);
+      assert.equal(cancelledByPartner.data.status, 'CANCELLED');
+      assert.equal(cancelledByPartner.data.statusUpdatedById, partnerAId);
+
+      // 4) Verifica que NENHUMA das 3 sessões finalizadas (COMPLETED, MISSED, CANCELLED) pode ter status alterado, ser cancelada ou remarcada
+      for (const finalSessionId of [partnerASessionId, sessionForMissed.id, sessionForCancelled.id]) {
+        for (const nextStatus of ['CONFIRMED', 'COMPLETED', 'MISSED', 'CANCELLED']) {
+          const lockedStatus = await call(`/sessions/${finalSessionId}/status`, {
+            method: 'PATCH',
+            token: adminToken,
+            body: { status: nextStatus },
+          });
+          assert.equal(lockedStatus.status, 400);
+          assert.equal(lockedStatus.data.error.code, 'VALIDATION_ERROR');
+        }
+        const lockedCancel = await call(`/sessions/${finalSessionId}/cancel`, {
+          method: 'POST',
+          token: adminToken,
+        });
+        assert.equal(lockedCancel.status, 400);
+
+        const lockedReschedule = await call(`/sessions/${finalSessionId}`, {
           method: 'PATCH',
           token: adminToken,
-          body: { status: nextStatus },
+          body: {
+            startsAt: '2026-12-10T16:00:00-03:00',
+            endsAt: '2026-12-10T16:40:00-03:00',
+          },
         });
-        assert.equal(lockedAttempt.status, 400);
-        assert.equal(lockedAttempt.data.error.code, 'VALIDATION_ERROR');
+        assert.equal(lockedReschedule.status, 400);
       }
-      const lockedCancel = await call(`/sessions/${partnerASessionId}/cancel`, {
-        method: 'POST',
-        token: adminToken,
-      });
-      assert.equal(lockedCancel.status, 400);
-      assert.equal(lockedCancel.data.error.code, 'VALIDATION_ERROR');
 
+      // 5) Verifica que os 3 status persistem e voltam na consulta da agenda (GET /sessions)
       const agendaList = await call('/sessions?date=2026-12-10&timeZone=America/Fortaleza', {
         token: partnerAToken,
       });
       assert.equal(agendaList.status, 200);
-      assert.equal(agendaList.data.items.length, 1);
-      assert.equal(agendaList.data.items[0].id, partnerASessionId);
-      assert.equal(agendaList.data.items[0].status, 'COMPLETED');
-      assert.equal(agendaList.data.items[0].statusUpdatedById, partnerAId);
-      assert.ok(agendaList.data.items[0].statusUpdatedAt);
+      assert.equal(agendaList.data.items.length, 3);
+      assert.deepEqual(
+        agendaList.data.items.map((s) => [s.id, s.status, s.statusUpdatedById]),
+        [
+          [partnerASessionId, 'COMPLETED', partnerAId],
+          [sessionForMissed.id, 'MISSED', adminId],
+          [sessionForCancelled.id, 'CANCELLED', partnerAId],
+        ],
+      );
 
-      // 6) Verifica a trilha completa de auditoria (GET /sessions/:id/status-history)
-      const history = await call(`/sessions/${partnerASessionId}/status-history`, {
+      // 6) Verifica a trilha de auditoria (GET /sessions/:id/status-history)
+      const history = await call(`/sessions/${sessionForMissed.id}/status-history`, {
         token: partnerAToken,
       });
       assert.equal(history.status, 200);
-      assert.equal(history.data.items.length, 5);
+      assert.equal(history.data.items.length, 2);
       assert.deepEqual(
         history.data.items.map((h) => [h.previousStatus, h.newStatus, h.changedById]),
         [
           [null, 'CONFIRMED', partnerAId],
-          ['CONFIRMED', 'MISSED', partnerAId],
-          ['MISSED', 'CANCELLED', adminId],
-          ['CANCELLED', 'CONFIRMED', partnerAId],
-          ['CONFIRMED', 'COMPLETED', partnerAId],
+          ['CONFIRMED', 'MISSED', adminId],
         ],
       );
     });

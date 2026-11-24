@@ -511,8 +511,8 @@ export function CuidarApp() {
     const target = sessions.find((s) => s.id === sessionId);
     if (!target) return;
 
-    if (target.status === 'COMPLETED') {
-      throw new Error('Atendimento já realizado não pode ter o status alterado ou ser cancelado.');
+    if (target.status !== 'CONFIRMED') {
+      throw new Error('Atendimento já encerrado (Realizado, Faltou ou Desmarcado) não pode mais ser alterado.');
     }
 
     if (currentUser.role === 'PARTNER' && target.professionalId !== currentUser.id) {
@@ -538,18 +538,6 @@ export function CuidarApp() {
       return;
     }
 
-    if (target.status === 'CANCELLED' && nextStatus !== 'CANCELLED') {
-      const conflict = sessions.find(
-        (s) =>
-          s.id !== sessionId &&
-          s.professionalId === target.professionalId &&
-          s.status !== 'CANCELLED' &&
-          hasHalfOpenOverlap(target.startsAt, target.endsAt, s.startsAt, s.endsAt),
-      );
-      if (conflict) {
-        throw new Error('Horário indisponível para a profissional.');
-      }
-    }
     setSessions((prev) =>
       prev.map((s) =>
         s.id === sessionId
