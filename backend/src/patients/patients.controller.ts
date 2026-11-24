@@ -1,32 +1,32 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { Roles } from '../access/access.decorators';
-import { PatientsService } from './patients.service';
+import { Perfis } from '../access/access.decorators';
+import { ServicoPacientes } from './patients.service';
 
-@Roles(Role.ADMIN, Role.PARTNER)
+@Perfis(Role.ADMIN, Role.PARTNER)
 @Controller('patients')
-export class PatientsController {
-  constructor(private readonly patients: PatientsService) {}
+export class ControladorPacientes {
+  constructor(private readonly pacientes: ServicoPacientes) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  list(@Query() query: Record<string, unknown>) { return this.patients.list(query); }
+  listar(@Query() consulta: Record<string, unknown>) { return this.pacientes.listar(consulta); }
 
   @Post('search')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  search(@Body() body: unknown) { return this.patients.search(body); }
+  buscar(@Body() corpo: unknown) { return this.pacientes.buscar(corpo); }
 
   @Get(':id')
   @Header('Cache-Control', 'no-store')
-  get(@Param('id') id: string) { return this.patients.get(id); }
+  obter(@Param('id') id: string) { return this.pacientes.obter(id); }
 
-  @Roles(Role.ADMIN)
+  @Perfis(Role.ADMIN)
   @Post()
   @Header('Cache-Control', 'no-store')
-  create(@Body() body: unknown) { return this.patients.create(body); }
+  criar(@Body() corpo: unknown) { return this.pacientes.criar(corpo); }
 
   @Patch(':id')
   @Header('Cache-Control', 'no-store')
-  update(@Param('id') id: string, @Body() body: unknown) { return this.patients.update(id, body); }
+  atualizar(@Param('id') id: string, @Body() corpo: unknown) { return this.pacientes.atualizar(id, corpo); }
 }

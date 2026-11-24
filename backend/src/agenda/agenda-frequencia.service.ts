@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Role as Perfil, SessionStatus as EstadoAtendimento } from '@prisma/client';
-import { PrismaService as ServicoPrisma } from '../prisma/prisma.service';
+import { ServicoPrisma } from '../prisma/prisma.service';
 import { ServicoRecorrenciasAgenda } from './agenda-recorrencias.service';
 import { ServicoRegrasAgenda } from './agenda-regras.service';
 import { AlteracaoStatusSerializada, SessaoSerializada, UsuarioAtual } from './agenda.tipos';

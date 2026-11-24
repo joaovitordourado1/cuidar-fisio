@@ -13,16 +13,16 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(enderecoBanco.hostname) || end
 process.env.DATABASE_URL = urlBancoTeste;
 
 const { NestFactory } = require('@nestjs/core');
-const { AppModule } = require('../dist/app.module');
-const { PrismaService } = require('../dist/prisma/prisma.service');
+const { ModuloAplicacao } = require('../dist/app.module');
+const { ServicoPrisma } = require('../dist/prisma/prisma.service');
 const { ServicoRegrasAgenda } = require('../dist/agenda/agenda-regras.service');
 const { ServicoConflitosAgenda } = require('../dist/agenda/agenda-conflitos.service');
 
 testar('frequência e status (US07): distingue os 4 status, registra autoria da mudança, protege escopo e retorna na consulta', async (teste) => {
-  const aplicacao = await NestFactory.create(AppModule, { logger: false });
+  const aplicacao = await NestFactory.create(ModuloAplicacao, { logger: false });
   aplicacao.setGlobalPrefix('api/v1');
   await aplicacao.listen(0, '127.0.0.1');
-  const prisma = aplicacao.get(PrismaService);
+  const prisma = aplicacao.get(ServicoPrisma);
   const enderecoBase = `http://127.0.0.1:${aplicacao.getHttpServer().address().port}/api/v1`;
 
   const sufixo = gerarUuid();

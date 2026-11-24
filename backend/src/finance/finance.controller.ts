@@ -1,13 +1,13 @@
 import { Controller, Get, NotImplementedException } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { Roles } from '../access/access.decorators';
+import { Perfis } from '../access/access.decorators';
 
 // O controle já protege o recurso, embora os dados financeiros ainda não existam.
-@Roles(Role.ADMIN)
+@Perfis(Role.ADMIN)
 @Controller('finance')
-export class FinanceController {
+export class ControladorFinanceiro {
   @Get()
-  getFinance() {
+  obterFinanceiro() {
     throw new NotImplementedException({ error: { code: 'NOT_IMPLEMENTED', message: 'Financeiro ainda não implementado.', details: [] } });
   }
 }

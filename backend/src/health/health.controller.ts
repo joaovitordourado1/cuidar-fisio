@@ -1,14 +1,14 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
-import { Public } from '../access/access.decorators';
+import { ServicoPrisma } from '../prisma/prisma.service';
+import { Publico } from '../access/access.decorators';
 
-@Public()
+@Publico()
 @Controller('health')
-export class HealthController {
-  constructor(private readonly prisma: PrismaService) {}
+export class ControladorSaude {
+  constructor(private readonly prisma: ServicoPrisma) {}
 
   @Get()
-  async check() {
+  async verificar() {
     try {
       await this.prisma.$queryRaw`SELECT 1`;
       return { status: 'ok', database: 'ok' };

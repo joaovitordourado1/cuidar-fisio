@@ -12,8 +12,8 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) || parsed.pat
 }
 process.env.DATABASE_URL = testUrl;
 const { NestFactory } = require('@nestjs/core');
-const { AppModule } = require('../dist/app.module');
-const { PrismaService } = require('../dist/prisma/prisma.service');
+const { ModuloAplicacao } = require('../dist/app.module');
+const { ServicoPrisma } = require('../dist/prisma/prisma.service');
 
 test('avaliações persistem e são autorizadas por paciente', async (t) => {
   let app, prisma;
@@ -28,10 +28,10 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
   const motor = { type: 'MOTOR', assessmentDate: '2026-01-10', complaint: 'Queixa motora fictícia', specific: { movement: 'Movimento fictício', balance: 'Equilíbrio fictício' } };
 
   async function start() {
-    app = await NestFactory.create(AppModule, { logger: false });
+    app = await NestFactory.create(ModuloAplicacao, { logger: false });
     app.setGlobalPrefix('api/v1');
     await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    prisma = app.get(ServicoPrisma);
   }
   async function call(patientId, { method = 'GET', token, body, query = '' } = {}) {
     const base = `http://127.0.0.1:${app.getHttpServer().address().port}/api/v1`;

@@ -12,9 +12,9 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) || parsed.pat
 }
 process.env.DATABASE_URL = testUrl;
 const { NestFactory } = require('@nestjs/core');
-const { AppModule } = require('../dist/app.module');
-const { PrismaService } = require('../dist/prisma/prisma.service');
-const { validatePatient } = require('../dist/patients/patient.validation');
+const { ModuloAplicacao } = require('../dist/app.module');
+const { ServicoPrisma } = require('../dist/prisma/prisma.service');
+const { validarPaciente } = require('../dist/patients/patient.validation');
 
 function fakeCpf() {
   const digits = String(randomInt(100000000, 999999999)).split('').map(Number);
@@ -29,11 +29,11 @@ const example = () => ({ name: 'Paciente Fictício', birthDate: '1990-01-01', cp
 test('responsável é obrigatório antes dos 18 anos na data local', () => {
   const now = new Date('2026-11-24T12:00:00Z');
   const data = example();
-  assert.doesNotThrow(() => validatePatient({ ...data, birthDate: '2008-11-24' }, now));
-  assert.throws(() => validatePatient({ ...data, birthDate: '2008-11-25' }, now), (error) =>
+  assert.doesNotThrow(() => validarPaciente({ ...data, birthDate: '2008-11-24' }, now));
+  assert.throws(() => validarPaciente({ ...data, birthDate: '2008-11-25' }, now), (error) =>
     error.getResponse().error.details.some((detail) => detail.field === 'guardian'));
-  assert.doesNotThrow(() => validatePatient({ ...data, birthDate: '2008-11-25', guardian: 'Responsável Fictício' }, now));
-  assert.throws(() => validatePatient({ ...data, birthDate: '2026-11-25' }, now));
+  assert.doesNotThrow(() => validarPaciente({ ...data, birthDate: '2008-11-25', guardian: 'Responsável Fictício' }, now));
+  assert.throws(() => validarPaciente({ ...data, birthDate: '2026-11-25' }, now));
 });
 
 test('pacientes persistem e só são acessíveis aos perfis permitidos', async (t) => {
@@ -48,10 +48,10 @@ test('pacientes persistem e só são acessíveis aos perfis permitidos', async (
   let adminToken, partnerToken, patientId;
 
   async function start() {
-    app = await NestFactory.create(AppModule, { logger: false });
+    app = await NestFactory.create(ModuloAplicacao, { logger: false });
     app.setGlobalPrefix('api/v1');
     await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    prisma = app.get(ServicoPrisma);
   }
   async function call(path, { method = 'GET', token, body } = {}) {
     const port = app.getHttpServer().address().port;

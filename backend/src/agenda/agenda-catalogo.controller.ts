@@ -1,9 +1,9 @@
 import { Controller, Get } from '@nestjs/common';
 import { Role as Perfil } from '@prisma/client';
-import { Roles } from '../access/access.decorators';
-import { PrismaService as ServicoPrisma } from '../prisma/prisma.service';
+import { Perfis } from '../access/access.decorators';
+import { ServicoPrisma } from '../prisma/prisma.service';
 
-@Roles(Perfil.ADMIN, Perfil.PARTNER)
+@Perfis(Perfil.ADMIN, Perfil.PARTNER)
 @Controller()
 export class ControladorCatalogoAgenda {
   constructor(private readonly prisma: ServicoPrisma) {}
