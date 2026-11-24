@@ -118,6 +118,7 @@ export function CuidarApp() {
 
   const [sessoes, definirSessoes] = useState<SessaoApi[]>(SESSOES_INICIAIS);
   const [pacientes, definirPacientes] = useState<PacienteDemonstrativo[]>(PACIENTES_DEMONSTRATIVOS_INICIAIS);
+  const [pacientesDaApi, definirPacientesDaApi] = useState<ItemCatalogoPaciente[]>([]);
   const [profissionais, definirProfissionais] =
     useState<ItemCatalogoProfissional[]>(PROFISSIONAIS_INICIAIS);
   const [avaliacoes, definirAvaliacoes] = useState<Record<string, AvaliacaoDemonstrativa>>({});
@@ -154,10 +155,6 @@ export function CuidarApp() {
   const autenticarNaApi = useCallback(
     async (email: string, senha: string, silencioso = false) => {
       const respostaLogin = await apiAgenda.entrar(email, senha);
-      definirToken(respostaLogin.accessToken);
-      definirUsuarioAtual(respostaLogin.professional);
-      definirApiOnline(true);
-
       if (
         respostaLogin.professional.role === 'PARTNER' &&
         ['Financeiro', 'Relatórios'].includes(secaoAtiva)
@@ -166,9 +163,13 @@ export function CuidarApp() {
       }
 
       const [respostaPacientes, respostaProfissionais] = await Promise.all([
-        apiAgenda.listarPacientes(respostaLogin.accessToken).catch(() => ({ items: [] })),
-        apiAgenda.listarProfissionais(respostaLogin.accessToken).catch(() => ({ items: [] })),
+        apiAgenda.listarPacientes(respostaLogin.accessToken),
+        apiAgenda.listarProfissionais(respostaLogin.accessToken),
       ]);
+      definirPacientesDaApi(respostaPacientes.items);
+      definirToken(respostaLogin.accessToken);
+      definirUsuarioAtual(respostaLogin.professional);
+      definirApiOnline(true);
 
       if (respostaPacientes.items.length > 0) {
         definirPacientes((anterior) => {
@@ -191,9 +192,7 @@ export function CuidarApp() {
           return [...anterior, ...extra];
         });
       }
-      if (respostaProfissionais.items.length > 0) {
-        definirProfissionais(respostaProfissionais.items);
-      }
+      definirProfissionais(respostaProfissionais.items);
 
       const filtroUtilizado = respostaLogin.professional.role === 'PARTNER' ? '' : filtroProfissional;
       await buscarSemanaNaApi(respostaLogin.accessToken, dataSelecionada, filtroUtilizado);
@@ -606,9 +605,10 @@ export function CuidarApp() {
       >
         {secaoAtiva === 'Agenda' && (
           <VisaoAgenda
+            key={apiOnline ? usuarioAtual.id : 'demonstracao'}
             sessoes={sessoes}
-            pacientes={catalogoPacientes}
-            profissionais={profissionais}
+            pacientes={apiOnline ? pacientesDaApi : catalogoPacientes}
+            profissionais={apiOnline ? profissionais : PROFISSIONAIS_INICIAIS}
             idUsuarioAtual={usuarioAtual.id}
             perfilUsuarioAtual={usuarioAtual.role}
             dataSelecionada={dataSelecionada}

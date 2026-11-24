@@ -144,7 +144,10 @@ export function ModalFormularioSessao({
       });
     } catch (erro) {
       if (erro instanceof ErroClienteApi) {
-        definirMensagemErro(erro.message);
+        const motivos = erro.details
+          .filter((detalhe) => detalhe.message && !detalhe.startsAt)
+          .map((detalhe) => detalhe.message);
+        definirMensagemErro([erro.message, ...new Set(motivos)].join(' '));
         definirDetalhesConflito(erro.details.filter((d) => Boolean(d.startsAt && d.endsAt)));
       } else {
         const mensagem = erro instanceof Error ? erro.message : 'Não foi possível salvar o agendamento.';
