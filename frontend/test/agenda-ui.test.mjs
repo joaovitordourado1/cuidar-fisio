@@ -33,3 +33,26 @@ test('utilitários da agenda React: duração variável (17:20–17:50) e interv
   const allowedEnd = buildFortalezaRfc3339('2026-12-01', '18:20');
   assert.equal(hasHalfOpenOverlap(s1Start, s1End, allowedStart, allowedEnd), false);
 });
+
+test('posicionamento vertical na grade semanal: sessão 16:40–17:20 atravessa a linha das 17:00', () => {
+  const START_HOUR = 8;
+  const HOUR_HEIGHT_PX = 84;
+  const PX_PER_MINUTE = HOUR_HEIGHT_PX / 60;
+
+  const computeBounds = (startHHMM, endHHMM) => {
+    const [sh, sm] = startHHMM.split(':').map(Number);
+    const [eh, em] = endHHMM.split(':').map(Number);
+    const startMin = (sh - START_HOUR) * 60 + sm;
+    const durationMin = eh * 60 + em - (sh * 60 + sm);
+    const topPx = Math.round(startMin * PX_PER_MINUTE) + 2;
+    const heightPx = Math.max(26, Math.round(durationMin * PX_PER_MINUTE) - 4);
+    return { topPx, bottomPx: topPx + heightPx };
+  };
+
+  const line17hPx = (17 - START_HOUR) * HOUR_HEIGHT_PX; // 756px
+  const s1640to1720 = computeBounds('16:40', '17:20');
+
+  // Começa antes da linha das 17:00 (no bloco das 16h) e termina depois da linha das 17:00 (no bloco das 17h)
+  assert.ok(s1640to1720.topPx < line17hPx);
+  assert.ok(s1640to1720.bottomPx > line17hPx);
+});
