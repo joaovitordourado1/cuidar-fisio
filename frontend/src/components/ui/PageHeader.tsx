@@ -1,19 +1,19 @@
 import React from 'react';
 
-export interface PageHeaderProps {
-  eyebrow: string;
-  title: string;
-  subtitle: string;
-  action?: React.ReactNode;
+export interface PropriedadesCabecalhoPagina {
+  sobretitulo: string;
+  titulo: string;
+  subtitulo: string;
+  acao?: React.ReactNode;
 }
 
-export function PageHeader({ eyebrow, title, subtitle, action }: PageHeaderProps) {
+export function CabecalhoPagina({ sobretitulo: sobretitulo, titulo: titulo, subtitulo: subtitulo, acao: action }: PropriedadesCabecalhoPagina) {
   return (
     <div className="heading">
       <div>
-        <div className="eyebrow">{eyebrow}</div>
-        <h1>{title}</h1>
-        <p>{subtitle}</p>
+        <div className="eyebrow">{sobretitulo}</div>
+        <h1>{titulo}</h1>
+        <p>{subtitulo}</p>
       </div>
       {action}
     </div>

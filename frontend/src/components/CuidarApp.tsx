@@ -2,70 +2,70 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import type {
-  ApiErrorDetail,
-  ApiSession,
-  AuthProfessional,
-  PatientCatalogItem,
-  ProfessionalCatalogItem,
-  RepeatMonths,
-  Role,
-  SeriesEditScope,
-  SessionStatus,
+  DetalheErroApi,
+  SessaoApi,
+  ProfissionalAutenticado,
+  ItemCatalogoPaciente,
+  ItemCatalogoProfissional,
+  MesesRepeticao,
+  Perfil,
+  EscopoEdicaoSerie,
+  StatusSessao,
 } from '../types/agenda';
-import { agendaApi, ApiClientError } from '../lib/api';
+import { apiAgenda, ErroClienteApi } from '../lib/api';
 import {
-  buildLocalWeeklyOccurrences,
-  DEFAULT_TIME_ZONE,
-  extractLocalCivilDate,
-  extractLocalTimeHHMM,
-  getMonday,
-  hasHalfOpenOverlap,
-  toIsoDate,
+  montarOcorrenciasSemanaisLocais,
+  FUSO_HORARIO_PADRAO,
+  extrairDataCivilLocal,
+  extrairHorarioLocal,
+  obterSegundaFeira,
+  temSobreposicaoIntervalos,
+  paraDataIso,
 } from '../lib/date-time';
-import { AppShell, NavSection } from './layout/AppShell';
-import { AgendaView } from './agenda/AgendaView';
-import { AuthModal } from './access/AuthModal';
+import { EstruturaAplicacao, SecaoNavegacao } from './layout/AppShell';
+import { VisaoAgenda } from './agenda/AgendaView';
+import { ModalAutenticacao } from './access/AuthModal';
 import {
-  ChartsWorkspace,
-  DemoAssessment,
-  DemoEvolution,
-  DemoLedgerEntry,
-  DemoPatient,
-  FinanceWorkspace,
-  INITIAL_DEMO_PATIENTS,
-  PatientsWorkspace,
-  ReportsWorkspace,
+  AreaProntuarios,
+  AvaliacaoDemonstrativa,
+  EvolucaoDemonstrativa,
+  LancamentoDemonstrativo,
+  PacienteDemonstrativo,
+  AreaFinanceira,
+  PACIENTES_DEMONSTRATIVOS_INICIAIS,
+  AreaPacientes,
+  AreaRelatorios,
   SettingsWorkspace,
 } from './workspaces/SecondaryWorkspaces';
 
-const SEED_ADMIN: AuthProfessional = {
+const ADMIN_DEMONSTRATIVA: ProfissionalAutenticado = {
   id: '11111111-1111-4111-8111-111111111111',
   name: 'Profissional Demo',
   role: 'ADMIN',
 };
 
-const SEED_PARTNER: AuthProfessional = {
+const PARCEIRA_DEMONSTRATIVA: ProfissionalAutenticado = {
   id: '22222222-2222-4222-8222-222222222222',
   name: 'Parceira Demo',
   role: 'PARTNER',
 };
 
-const INITIAL_PROFESSIONALS: ProfessionalCatalogItem[] = [SEED_ADMIN, SEED_PARTNER];
+const PROFISSIONAIS_INICIAIS: ItemCatalogoProfissional[] = [ADMIN_DEMONSTRATIVA, PARCEIRA_DEMONSTRATIVA];
 
-const INITIAL_SESSIONS: ApiSession[] = [
+const SESSOES_INICIAIS: SessaoApi[] = [
   {
     id: '55555555-5555-4555-8555-555555555555',
     patientId: '33333333-3333-4333-8333-333333333333',
-    professionalId: SEED_ADMIN.id,
+    professionalId: ADMIN_DEMONSTRATIVA.id,
     packageId: '44444444-4444-4444-8444-444444444444',
     startsAt: '2026-12-01T20:20:00.000Z',
     endsAt: '2026-12-01T20:50:00.000Z',
-    timeZone: DEFAULT_TIME_ZONE,
+    timeZone: FUSO_HORARIO_PADRAO,
     status: 'CONFIRMED',
   },
 ];
 
-const INITIAL_LEDGER: DemoLedgerEntry[] = [
+const LANCAMENTOS_INICIAIS: LancamentoDemonstrativo[] = [
   {
     id: 'l1',
     date: '2026-12-01',
@@ -74,7 +74,7 @@ const INITIAL_LEDGER: DemoLedgerEntry[] = [
     method: 'Repasse da clínica',
     value: 1200,
     status: 'Previsto',
-    professional: SEED_ADMIN.name,
+    professional: ADMIN_DEMONSTRATIVA.name,
   },
   {
     id: 'l2',
@@ -84,7 +84,7 @@ const INITIAL_LEDGER: DemoLedgerEntry[] = [
     method: 'Repasse da clínica',
     value: 1000,
     status: 'Recebido',
-    professional: SEED_ADMIN.name,
+    professional: ADMIN_DEMONSTRATIVA.name,
   },
   {
     id: 'l3',
@@ -94,87 +94,87 @@ const INITIAL_LEDGER: DemoLedgerEntry[] = [
     method: 'Pix',
     value: 800,
     status: 'Recebido',
-    professional: SEED_ADMIN.name,
+    professional: ADMIN_DEMONSTRATIVA.name,
   },
 ];
 
 export function CuidarApp() {
-  const [activeSection, setActiveSection] = useState<NavSection>('Agenda');
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [secaoAtiva, definirSecaoAtiva] = useState<SecaoNavegacao>('Agenda');
+  const [menuLateralAberto, definirMenuLateralAberto] = useState(false);
+  const [modalAutenticacaoAberto, definirModalAutenticacaoAberto] = useState(false);
+  const [mensagemAviso, definirMensagemAviso] = useState<string | null>(null);
 
-  const [token, setToken] = useState<string | null>(null);
-  const [apiOnline, setApiOnline] = useState(false);
-  const [loadingAgenda, setLoadingAgenda] = useState(false);
-  const [currentUser, setCurrentUser] = useState<AuthProfessional>(SEED_ADMIN);
+  const [token, definirToken] = useState<string | null>(null);
+  const [apiOnline, definirApiOnline] = useState(false);
+  const [carregandoAgenda, definirCarregandoAgenda] = useState(false);
+  const [usuarioAtual, definirUsuarioAtual] = useState<ProfissionalAutenticado>(ADMIN_DEMONSTRATIVA);
 
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    const now = new Date();
-    const target = now.getDay() === 0 || now.getDay() === 6 ? getMonday(now) : now;
-    return toIsoDate(target);
+  const [dataSelecionada, definirDataSelecionada] = useState<string>(() => {
+    const agora = new Date();
+    const destino = agora.getDay() === 0 || agora.getDay() === 6 ? obterSegundaFeira(agora) : agora;
+    return paraDataIso(destino);
   });
-  const [professionalFilter, setProfessionalFilter] = useState<string>('');
+  const [filtroProfissional, definirFiltroProfissional] = useState<string>('');
 
-  const [sessions, setSessions] = useState<ApiSession[]>(INITIAL_SESSIONS);
-  const [patients, setPatients] = useState<DemoPatient[]>(INITIAL_DEMO_PATIENTS);
-  const [professionals, setProfessionals] =
-    useState<ProfessionalCatalogItem[]>(INITIAL_PROFESSIONALS);
-  const [assessments, setAssessments] = useState<Record<string, DemoAssessment>>({});
-  const [evolutions, setEvolutions] = useState<DemoEvolution[]>([]);
+  const [sessoes, definirSessoes] = useState<SessaoApi[]>(SESSOES_INICIAIS);
+  const [pacientes, definirPacientes] = useState<PacienteDemonstrativo[]>(PACIENTES_DEMONSTRATIVOS_INICIAIS);
+  const [profissionais, definirProfissionais] =
+    useState<ItemCatalogoProfissional[]>(PROFISSIONAIS_INICIAIS);
+  const [avaliacoes, definirAvaliacoes] = useState<Record<string, AvaliacaoDemonstrativa>>({});
+  const [evolucoes, definirEvolucoes] = useState<EvolucaoDemonstrativa[]>([]);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
+  const mostrarAviso = useCallback((mensagem: string) => {
+    definirMensagemAviso(mensagem);
   }, []);
 
   useEffect(() => {
-    if (!toastMessage) return;
-    const timer = window.setTimeout(() => setToastMessage(null), 3200);
-    return () => window.clearTimeout(timer);
-  }, [toastMessage]);
+    if (!mensagemAviso) return;
+    const temporizador = window.setTimeout(() => definirMensagemAviso(null), 3200);
+    return () => window.clearTimeout(temporizador);
+  }, [mensagemAviso]);
 
-  const fetchWeekFromApi = useCallback(
-    async (activeToken: string, weekDate: string, proFilter: string) => {
-      setLoadingAgenda(true);
+  const buscarSemanaNaApi = useCallback(
+    async (tokenAtivo: string, dataSemana: string, filtroProfissional: string) => {
+      definirCarregandoAgenda(true);
       try {
-        const res = await agendaApi.listSessionsByWeek(
-          activeToken,
-          weekDate,
-          DEFAULT_TIME_ZONE,
-          proFilter || undefined,
+        const resposta = await apiAgenda.listarSessoesPorSemana(
+          tokenAtivo,
+          dataSemana,
+          FUSO_HORARIO_PADRAO,
+          filtroProfissional || undefined,
         );
-        setSessions(res.items);
+        definirSessoes(resposta.items);
       } finally {
-        setLoadingAgenda(false);
+        definirCarregandoAgenda(false);
       }
     },
     [],
   );
 
-  const loginToApi = useCallback(
-    async (email: string, password: string, silent = false) => {
-      const loginRes = await agendaApi.login(email, password);
-      setToken(loginRes.accessToken);
-      setCurrentUser(loginRes.professional);
-      setApiOnline(true);
+  const autenticarNaApi = useCallback(
+    async (email: string, senha: string, silencioso = false) => {
+      const respostaLogin = await apiAgenda.entrar(email, senha);
+      definirToken(respostaLogin.accessToken);
+      definirUsuarioAtual(respostaLogin.professional);
+      definirApiOnline(true);
 
       if (
-        loginRes.professional.role === 'PARTNER' &&
-        ['Financeiro', 'Relatórios'].includes(activeSection)
+        respostaLogin.professional.role === 'PARTNER' &&
+        ['Financeiro', 'Relatórios'].includes(secaoAtiva)
       ) {
-        setActiveSection('Agenda');
+        definirSecaoAtiva('Agenda');
       }
 
-      const [patientsRes, prosRes] = await Promise.all([
-        agendaApi.listPatients(loginRes.accessToken).catch(() => ({ items: [] })),
-        agendaApi.listProfessionals(loginRes.accessToken).catch(() => ({ items: [] })),
+      const [respostaPacientes, respostaProfissionais] = await Promise.all([
+        apiAgenda.listarPacientes(respostaLogin.accessToken).catch(() => ({ items: [] })),
+        apiAgenda.listarProfissionais(respostaLogin.accessToken).catch(() => ({ items: [] })),
       ]);
 
-      if (patientsRes.items.length > 0) {
-        setPatients((prev) => {
-          const existingIds = new Set(prev.map((p) => p.id));
-          const extra: DemoPatient[] = patientsRes.items
-            .filter((p) => !existingIds.has(p.id))
+      if (respostaPacientes.items.length > 0) {
+        definirPacientes((anterior) => {
+          const idsExistentes = new Set(anterior.map((p) => p.id));
+          const extra: PacienteDemonstrativo[] = respostaPacientes.items
+            .filter((p) => !idsExistentes.has(p.id))
             .map((p) => ({
               id: p.id,
               name: p.name,
@@ -188,526 +188,526 @@ export function CuidarApp() {
               total: 10,
               paid: true,
             }));
-          return [...prev, ...extra];
+          return [...anterior, ...extra];
         });
       }
-      if (prosRes.items.length > 0) {
-        setProfessionals(prosRes.items);
+      if (respostaProfissionais.items.length > 0) {
+        definirProfissionais(respostaProfissionais.items);
       }
 
-      const filterToUse = loginRes.professional.role === 'PARTNER' ? '' : professionalFilter;
-      await fetchWeekFromApi(loginRes.accessToken, selectedDate, filterToUse);
-      if (!silent) {
-        showToast(`Conectada como ${loginRes.professional.name}.`);
+      const filtroUtilizado = respostaLogin.professional.role === 'PARTNER' ? '' : filtroProfissional;
+      await buscarSemanaNaApi(respostaLogin.accessToken, dataSelecionada, filtroUtilizado);
+      if (!silencioso) {
+        mostrarAviso(`Conectada como ${respostaLogin.professional.name}.`);
       }
     },
-    [activeSection, fetchWeekFromApi, professionalFilter, selectedDate, showToast],
+    [secaoAtiva, buscarSemanaNaApi, filtroProfissional, dataSelecionada, mostrarAviso],
   );
 
   // Auto-conecta na API local ao iniciar se o backend estiver rodando
   useEffect(() => {
-    void loginToApi('admin@example.test', 'CuidarDemo123!', true).catch(() => {
-      setApiOnline(false);
+    void autenticarNaApi('admin@example.test', 'CuidarDemo123!', true).catch(() => {
+      definirApiOnline(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleChangeDate = async (nextDate: string) => {
-    setSelectedDate(nextDate);
+  const alterarDataSelecionada = async (proximaData: string) => {
+    definirDataSelecionada(proximaData);
     if (token && apiOnline) {
-      await fetchWeekFromApi(
+      await buscarSemanaNaApi(
         token,
-        nextDate,
-        currentUser.role === 'PARTNER' ? '' : professionalFilter,
+        proximaData,
+        usuarioAtual.role === 'PARTNER' ? '' : filtroProfissional,
       ).catch(() => {
-        showToast('Não foi possível consultar a semana na API.');
+        mostrarAviso('Não foi possível consultar a semana na API.');
       });
     }
   };
 
-  const handleChangeProfessionalFilter = async (proId: string) => {
-    setProfessionalFilter(proId);
+  const alterarFiltroProfissional = async (idProfissional: string) => {
+    definirFiltroProfissional(idProfissional);
     if (token && apiOnline) {
-      await fetchWeekFromApi(token, selectedDate, proId).catch(() => {
-        showToast('Falha ao filtrar agenda por profissional.');
+      await buscarSemanaNaApi(token, dataSelecionada, idProfissional).catch(() => {
+        mostrarAviso('Falha ao filtrar agenda por profissional.');
       });
     }
   };
 
-  const handleCreateOrReschedule = async (payload: {
+  const criarOuReagendar = async (dadosEnvio: {
     sessionId?: string;
     patientId: string;
     professionalId: string;
     startsAt: string;
     endsAt: string;
     timeZone: string;
-    repeatMonths?: RepeatMonths;
-    scope?: SeriesEditScope;
+    repeatMonths?: MesesRepeticao;
+    scope?: EscopoEdicaoSerie;
   }) => {
     if (token && apiOnline) {
-      if (payload.sessionId) {
-        const saved = await agendaApi.rescheduleSession(token, payload.sessionId, {
-          startsAt: payload.startsAt,
-          endsAt: payload.endsAt,
-          timeZone: payload.timeZone,
-          professionalId: payload.professionalId,
-          scope: payload.scope || 'SINGLE',
+      if (dadosEnvio.sessionId) {
+        const salvo = await apiAgenda.reagendarSessao(token, dadosEnvio.sessionId, {
+          startsAt: dadosEnvio.startsAt,
+          endsAt: dadosEnvio.endsAt,
+          timeZone: dadosEnvio.timeZone,
+          professionalId: dadosEnvio.professionalId,
+          scope: dadosEnvio.scope || 'SINGLE',
         });
-        const nextDate = extractLocalCivilDate(saved.startsAt, saved.timeZone);
-        setSelectedDate(nextDate);
-        await fetchWeekFromApi(
+        const proximaData = extrairDataCivilLocal(salvo.startsAt, salvo.timeZone);
+        definirDataSelecionada(proximaData);
+        await buscarSemanaNaApi(
           token,
-          nextDate,
-          currentUser.role === 'PARTNER' ? '' : professionalFilter,
+          proximaData,
+          usuarioAtual.role === 'PARTNER' ? '' : filtroProfissional,
         );
-        const count = saved.updatedItems?.length || 1;
-        showToast(
-          count > 1 ? `${count} ocorrências da série remarcadas.` : 'Horário remarcado.',
+        const quantidade = salvo.updatedItems?.length || 1;
+        mostrarAviso(
+          quantidade > 1 ? `${quantidade} ocorrências da série remarcadas.` : 'Horário remarcado.',
         );
         return;
       }
 
-      if (payload.repeatMonths && payload.repeatMonths > 0) {
-        const seriesRes = await agendaApi.createSeries(token, {
-          patientId: payload.patientId,
-          professionalId: payload.professionalId,
-          startsAt: payload.startsAt,
-          endsAt: payload.endsAt,
-          timeZone: payload.timeZone,
-          repeatMonths: payload.repeatMonths as 1 | 2 | 3,
+      if (dadosEnvio.repeatMonths && dadosEnvio.repeatMonths > 0) {
+        const respostaSerie = await apiAgenda.criarSerie(token, {
+          patientId: dadosEnvio.patientId,
+          professionalId: dadosEnvio.professionalId,
+          startsAt: dadosEnvio.startsAt,
+          endsAt: dadosEnvio.endsAt,
+          timeZone: dadosEnvio.timeZone,
+          repeatMonths: dadosEnvio.repeatMonths as 1 | 2 | 3,
         });
-        const first = seriesRes.items[0];
-        const nextDate = extractLocalCivilDate(first.startsAt, first.timeZone);
-        setSelectedDate(nextDate);
-        await fetchWeekFromApi(
+        const primeiro = respostaSerie.items[0];
+        const proximaData = extrairDataCivilLocal(primeiro.startsAt, primeiro.timeZone);
+        definirDataSelecionada(proximaData);
+        await buscarSemanaNaApi(
           token,
-          nextDate,
-          currentUser.role === 'PARTNER' ? '' : professionalFilter,
+          proximaData,
+          usuarioAtual.role === 'PARTNER' ? '' : filtroProfissional,
         );
-        showToast(`Série semanal criada com ${seriesRes.items.length} ocorrências.`);
+        mostrarAviso(`Série semanal criada com ${respostaSerie.items.length} ocorrências.`);
         return;
       }
 
-      const saved = await agendaApi.createSession(token, {
-        patientId: payload.patientId,
-        professionalId: payload.professionalId,
-        startsAt: payload.startsAt,
-        endsAt: payload.endsAt,
-        timeZone: payload.timeZone,
+      const salvo = await apiAgenda.criarSessao(token, {
+        patientId: dadosEnvio.patientId,
+        professionalId: dadosEnvio.professionalId,
+        startsAt: dadosEnvio.startsAt,
+        endsAt: dadosEnvio.endsAt,
+        timeZone: dadosEnvio.timeZone,
       });
-      const nextDate = extractLocalCivilDate(saved.startsAt, saved.timeZone);
-      setSelectedDate(nextDate);
-      await fetchWeekFromApi(
+      const proximaData = extrairDataCivilLocal(salvo.startsAt, salvo.timeZone);
+      definirDataSelecionada(proximaData);
+      await buscarSemanaNaApi(
         token,
-        nextDate,
-        currentUser.role === 'PARTNER' ? '' : professionalFilter,
+        proximaData,
+        usuarioAtual.role === 'PARTNER' ? '' : filtroProfissional,
       );
-      showToast('Agendamento criado.');
+      mostrarAviso('Agendamento criado.');
       return;
     }
 
     // Fallback local com a mesma regra de intervalo semiaberto [startsAt, endsAt) e suporte a séries
-    if (currentUser.role === 'PARTNER' && payload.professionalId !== currentUser.id) {
+    if (usuarioAtual.role === 'PARTNER' && dadosEnvio.professionalId !== usuarioAtual.id) {
       throw new Error('Acesso negado: você só pode alterar a própria agenda.');
     }
 
-    const startUtc = new Date(payload.startsAt).toISOString();
-    const endUtc = new Date(payload.endsAt).toISOString();
+    const inicioUtc = new Date(dadosEnvio.startsAt).toISOString();
+    const fimUtc = new Date(dadosEnvio.endsAt).toISOString();
 
-    if (!payload.sessionId && payload.repeatMonths && payload.repeatMonths > 0) {
-      if (currentUser.role !== 'ADMIN') {
+    if (!dadosEnvio.sessionId && dadosEnvio.repeatMonths && dadosEnvio.repeatMonths > 0) {
+      if (usuarioAtual.role !== 'ADMIN') {
         throw new Error('Apenas a administradora pode criar séries recorrentes.');
       }
-      const civilDate = extractLocalCivilDate(startUtc, payload.timeZone);
-      const startHHMM = extractLocalTimeHHMM(startUtc, payload.timeZone);
-      const endHHMM = extractLocalTimeHHMM(endUtc, payload.timeZone);
-      const occurrences = buildLocalWeeklyOccurrences(
-        civilDate,
-        startHHMM,
-        endHHMM,
-        payload.repeatMonths as 1 | 2 | 3,
+      const dataCivil = extrairDataCivilLocal(inicioUtc, dadosEnvio.timeZone);
+      const horarioInicio = extrairHorarioLocal(inicioUtc, dadosEnvio.timeZone);
+      const horarioFim = extrairHorarioLocal(fimUtc, dadosEnvio.timeZone);
+      const ocorrencias = montarOcorrenciasSemanaisLocais(
+        dataCivil,
+        horarioInicio,
+        horarioFim,
+        dadosEnvio.repeatMonths as 1 | 2 | 3,
       );
 
-      const conflicts: ApiErrorDetail[] = [];
-      occurrences.forEach((occ, idx) => {
-        const match = sessions.find(
+      const conflitos: DetalheErroApi[] = [];
+      ocorrencias.forEach((ocorrencia, indice) => {
+        const correspondencia = sessoes.find(
           (s) =>
-            s.professionalId === payload.professionalId &&
+            s.professionalId === dadosEnvio.professionalId &&
             s.status !== 'CANCELLED' &&
-            hasHalfOpenOverlap(occ.startsAt, occ.endsAt, s.startsAt, s.endsAt),
+            temSobreposicaoIntervalos(ocorrencia.startsAt, ocorrencia.endsAt, s.startsAt, s.endsAt),
         );
-        if (match) {
-          conflicts.push({
-            field: `occurrences[${idx}]`,
+        if (correspondencia) {
+          conflitos.push({
+            field: `occurrences[${indice}]`,
             message: 'Conflito de horário.',
-            startsAt: occ.startsAt,
-            endsAt: occ.endsAt,
-            conflictingSessionId: match.id,
+            startsAt: ocorrencia.startsAt,
+            endsAt: ocorrencia.endsAt,
+            conflictingSessionId: correspondencia.id,
           });
         }
       });
 
-      if (conflicts.length > 0) {
-        throw new ApiClientError(409, {
+      if (conflitos.length > 0) {
+        throw new ErroClienteApi(409, {
           error: {
             code: 'SCHEDULE_CONFLICT',
-            message: `Conflito de horário em ${conflicts.length} ocorrência(s) da série.`,
-            details: conflicts,
+            message: `Conflito de horário em ${conflitos.length} ocorrência(s) da série.`,
+            details: conflitos,
           },
         });
       }
 
-      const seriesId = crypto.randomUUID();
-      const createdList: ApiSession[] = occurrences.map((occ) => ({
+      const idSerie = crypto.randomUUID();
+      const listaCriada: SessaoApi[] = ocorrencias.map((ocorrencia) => ({
         id: crypto.randomUUID(),
-        patientId: payload.patientId,
-        professionalId: payload.professionalId,
+        patientId: dadosEnvio.patientId,
+        professionalId: dadosEnvio.professionalId,
         packageId: null,
-        seriesId,
-        startsAt: occ.startsAt,
-        endsAt: occ.endsAt,
-        timeZone: payload.timeZone,
+        seriesId: idSerie,
+        startsAt: ocorrencia.startsAt,
+        endsAt: ocorrencia.endsAt,
+        timeZone: dadosEnvio.timeZone,
         status: 'CONFIRMED',
       }));
-      setSessions((prev) => [...prev, ...createdList]);
-      setSelectedDate(civilDate);
-      showToast(`Série semanal criada com ${createdList.length} ocorrências.`);
+      definirSessoes((anterior) => [...anterior, ...listaCriada]);
+      definirDataSelecionada(dataCivil);
+      mostrarAviso(`Série semanal criada com ${listaCriada.length} ocorrências.`);
       return;
     }
 
-    if (payload.sessionId) {
-      const anchor = sessions.find((s) => s.id === payload.sessionId);
-      if (!anchor) return;
-      const scope = payload.scope || 'SINGLE';
+    if (dadosEnvio.sessionId) {
+      const ancora = sessoes.find((s) => s.id === dadosEnvio.sessionId);
+      if (!ancora) return;
+      const escopo = dadosEnvio.scope || 'SINGLE';
 
-      if (scope !== 'SINGLE' && anchor.seriesId) {
-        const deltaMs = new Date(startUtc).getTime() - new Date(anchor.startsAt).getTime();
-        const durationMs = new Date(endUtc).getTime() - new Date(startUtc).getTime();
-        const targets = sessions.filter((s) => {
-          if (s.seriesId !== anchor.seriesId || s.status !== 'CONFIRMED') return false;
-          if (s.id === anchor.id) return true;
-          if (scope === 'THIS_AND_FUTURE') return s.startsAt >= anchor.startsAt;
+      if (escopo !== 'SINGLE' && ancora.seriesId) {
+        const diferencaMs = new Date(inicioUtc).getTime() - new Date(ancora.startsAt).getTime();
+        const duracaoMs = new Date(fimUtc).getTime() - new Date(inicioUtc).getTime();
+        const destinos = sessoes.filter((s) => {
+          if (s.seriesId !== ancora.seriesId || s.status !== 'CONFIRMED') return false;
+          if (s.id === ancora.id) return true;
+          if (escopo === 'THIS_AND_FUTURE') return s.startsAt >= ancora.startsAt;
           return true;
         });
-        const targetIds = new Set(targets.map((t) => t.id));
-        const conflicts: ApiErrorDetail[] = [];
+        const idsDestino = new Set(destinos.map((t) => t.id));
+        const conflitos: DetalheErroApi[] = [];
 
-        const shifted = targets.map((t) => {
-          const nextS = new Date(new Date(t.startsAt).getTime() + deltaMs).toISOString();
-          const nextE = new Date(new Date(nextS).getTime() + durationMs).toISOString();
-          const match = sessions.find(
-            (other) =>
-              !targetIds.has(other.id) &&
-              other.professionalId === payload.professionalId &&
-              other.status !== 'CANCELLED' &&
-              hasHalfOpenOverlap(nextS, nextE, other.startsAt, other.endsAt),
+        const deslocado = destinos.map((t) => {
+          const nextS = new Date(new Date(t.startsAt).getTime() + diferencaMs).toISOString();
+          const nextE = new Date(new Date(nextS).getTime() + duracaoMs).toISOString();
+          const correspondencia = sessoes.find(
+            (outro) =>
+              !idsDestino.has(outro.id) &&
+              outro.professionalId === dadosEnvio.professionalId &&
+              outro.status !== 'CANCELLED' &&
+              temSobreposicaoIntervalos(nextS, nextE, outro.startsAt, outro.endsAt),
           );
-          if (match) {
-            conflicts.push({
+          if (correspondencia) {
+            conflitos.push({
               field: 'startsAt',
               message: 'Conflito de horário.',
               startsAt: nextS,
               endsAt: nextE,
-              conflictingSessionId: match.id,
+              conflictingSessionId: correspondencia.id,
             });
           }
           return { id: t.id, startsAt: nextS, endsAt: nextE };
         });
 
-        if (conflicts.length > 0) {
-          throw new ApiClientError(409, {
+        if (conflitos.length > 0) {
+          throw new ErroClienteApi(409, {
             error: {
               code: 'SCHEDULE_CONFLICT',
-              message: `Conflito de horário em ${conflicts.length} ocorrência(s) da série.`,
-              details: conflicts,
+              message: `Conflito de horário em ${conflitos.length} ocorrência(s) da série.`,
+              details: conflitos,
             },
           });
         }
 
-        const shiftMap = new Map(shifted.map((item) => [item.id, item]));
-        setSessions((prev) =>
-          prev.map((s) => {
-            const up = shiftMap.get(s.id);
+        const mapaDeslocamentos = new Map(deslocado.map((item) => [item.id, item]));
+        definirSessoes((anterior) =>
+          anterior.map((s) => {
+            const up = mapaDeslocamentos.get(s.id);
             return up
               ? {
                   ...s,
-                  professionalId: payload.professionalId,
+                  professionalId: dadosEnvio.professionalId,
                   startsAt: up.startsAt,
                   endsAt: up.endsAt,
-                  timeZone: payload.timeZone,
+                  timeZone: dadosEnvio.timeZone,
                 }
               : s;
           }),
         );
-        setSelectedDate(extractLocalCivilDate(startUtc, payload.timeZone));
-        showToast(`${shifted.length} ocorrências da série remarcadas.`);
+        definirDataSelecionada(extrairDataCivilLocal(inicioUtc, dadosEnvio.timeZone));
+        mostrarAviso(`${deslocado.length} ocorrências da série remarcadas.`);
         return;
       }
     }
 
-    const conflict = sessions.find(
+    const conflito = sessoes.find(
       (s) =>
-        s.id !== payload.sessionId &&
-        s.professionalId === payload.professionalId &&
+        s.id !== dadosEnvio.sessionId &&
+        s.professionalId === dadosEnvio.professionalId &&
         s.status !== 'CANCELLED' &&
-        hasHalfOpenOverlap(startUtc, endUtc, s.startsAt, s.endsAt),
+        temSobreposicaoIntervalos(inicioUtc, fimUtc, s.startsAt, s.endsAt),
     );
-    if (conflict) {
+    if (conflito) {
       throw new Error('Horário indisponível para a profissional.');
     }
 
-    if (payload.sessionId) {
-      setSessions((prev) =>
-        prev.map((s) =>
-          s.id === payload.sessionId
+    if (dadosEnvio.sessionId) {
+      definirSessoes((anterior) =>
+        anterior.map((s) =>
+          s.id === dadosEnvio.sessionId
             ? {
                 ...s,
-                professionalId: payload.professionalId,
-                startsAt: startUtc,
-                endsAt: endUtc,
-                timeZone: payload.timeZone,
+                professionalId: dadosEnvio.professionalId,
+                startsAt: inicioUtc,
+                endsAt: fimUtc,
+                timeZone: dadosEnvio.timeZone,
               }
             : s,
         ),
       );
-      showToast('Horário remarcado.');
+      mostrarAviso('Horário remarcado.');
     } else {
-      const created: ApiSession = {
+      const criado: SessaoApi = {
         id: crypto.randomUUID(),
-        patientId: payload.patientId,
-        professionalId: payload.professionalId,
+        patientId: dadosEnvio.patientId,
+        professionalId: dadosEnvio.professionalId,
         packageId: null,
         seriesId: null,
-        startsAt: startUtc,
-        endsAt: endUtc,
-        timeZone: payload.timeZone,
+        startsAt: inicioUtc,
+        endsAt: fimUtc,
+        timeZone: dadosEnvio.timeZone,
         status: 'CONFIRMED',
       };
-      setSessions((prev) => [...prev, created]);
-      showToast('Agendamento criado.');
+      definirSessoes((anterior) => [...anterior, criado]);
+      mostrarAviso('Agendamento criado.');
     }
-    setSelectedDate(extractLocalCivilDate(startUtc, payload.timeZone));
+    definirDataSelecionada(extrairDataCivilLocal(inicioUtc, dadosEnvio.timeZone));
   };
 
-  const handleUpdateStatus = async (
-    sessionId: string,
-    nextStatus: SessionStatus,
-    scope: SeriesEditScope = 'SINGLE',
+  const atualizarStatus = async (
+    idSessao: string,
+    proximoStatus: StatusSessao,
+    escopo: EscopoEdicaoSerie = 'SINGLE',
   ) => {
     if (token && apiOnline) {
-      const res = await agendaApi.updateSessionStatus(token, sessionId, nextStatus, scope);
-      await fetchWeekFromApi(
+      const resposta = await apiAgenda.atualizarStatusSessao(token, idSessao, proximoStatus, escopo);
+      await buscarSemanaNaApi(
         token,
-        selectedDate,
-        currentUser.role === 'PARTNER' ? '' : professionalFilter,
+        dataSelecionada,
+        usuarioAtual.role === 'PARTNER' ? '' : filtroProfissional,
       );
-      const count = res.updatedItems?.length || 1;
-      showToast(
-        count > 1 ? `${count} ocorrências da série atualizadas.` : 'Status atualizado.',
+      const quantidade = resposta.updatedItems?.length || 1;
+      mostrarAviso(
+        quantidade > 1 ? `${quantidade} ocorrências da série atualizadas.` : 'Status atualizado.',
       );
       return;
     }
 
-    const target = sessions.find((s) => s.id === sessionId);
-    if (!target) return;
+    const destino = sessoes.find((s) => s.id === idSessao);
+    if (!destino) return;
 
-    if (target.status !== 'CONFIRMED') {
+    if (destino.status !== 'CONFIRMED') {
       throw new Error('Atendimento já encerrado (Realizado, Faltou ou Desmarcado) não pode mais ser alterado.');
     }
 
-    if (currentUser.role === 'PARTNER' && target.professionalId !== currentUser.id) {
+    if (usuarioAtual.role === 'PARTNER' && destino.professionalId !== usuarioAtual.id) {
       throw new Error('Acesso negado: você só pode alterar a própria agenda.');
     }
 
-    const nowIso = new Date().toISOString();
+    const agoraIso = new Date().toISOString();
 
-    if (scope !== 'SINGLE' && target.seriesId && nextStatus === 'CANCELLED') {
-      setSessions((prev) =>
-        prev.map((s) => {
-          if (s.seriesId !== target.seriesId || s.status !== 'CONFIRMED') return s;
-          if (scope === 'THIS_AND_FUTURE' && s.startsAt < target.startsAt) return s;
+    if (escopo !== 'SINGLE' && destino.seriesId && proximoStatus === 'CANCELLED') {
+      definirSessoes((anterior) =>
+        anterior.map((s) => {
+          if (s.seriesId !== destino.seriesId || s.status !== 'CONFIRMED') return s;
+          if (escopo === 'THIS_AND_FUTURE' && s.startsAt < destino.startsAt) return s;
           return {
             ...s,
             status: 'CANCELLED',
-            statusUpdatedAt: nowIso,
-            statusUpdatedById: currentUser.id,
+            statusUpdatedAt: agoraIso,
+            statusUpdatedById: usuarioAtual.id,
           };
         }),
       );
-      showToast('Ocorrências da série canceladas.');
+      mostrarAviso('Ocorrências da série canceladas.');
       return;
     }
 
-    setSessions((prev) =>
-      prev.map((s) =>
-        s.id === sessionId
+    definirSessoes((anterior) =>
+      anterior.map((s) =>
+        s.id === idSessao
           ? {
               ...s,
-              status: nextStatus,
-              statusUpdatedAt: nowIso,
-              statusUpdatedById: currentUser.id,
+              status: proximoStatus,
+              statusUpdatedAt: agoraIso,
+              statusUpdatedById: usuarioAtual.id,
             }
           : s,
       ),
     );
-    showToast('Status atualizado.');
+    mostrarAviso('Status atualizado.');
   };
 
-  const handleCancelSession = async (
-    sessionId: string,
-    scope: SeriesEditScope = 'SINGLE',
+  const cancelarSessao = async (
+    idSessao: string,
+    escopo: EscopoEdicaoSerie = 'SINGLE',
   ) => {
-    await handleUpdateStatus(sessionId, 'CANCELLED', scope);
+    await atualizarStatus(idSessao, 'CANCELLED', escopo);
   };
 
-  const handleSwitchDemoRole = (role: Role) => {
-    const nextUser = role === 'ADMIN' ? SEED_ADMIN : SEED_PARTNER;
-    setCurrentUser(nextUser);
-    if (role === 'PARTNER') {
-      setProfessionalFilter('');
-      if (['Financeiro', 'Relatórios'].includes(activeSection)) {
-        setActiveSection('Agenda');
+  const alternarPerfilDemonstrativo = (perfil: Perfil) => {
+    const proximoUsuario = perfil === 'ADMIN' ? ADMIN_DEMONSTRATIVA : PARCEIRA_DEMONSTRATIVA;
+    definirUsuarioAtual(proximoUsuario);
+    if (perfil === 'PARTNER') {
+      definirFiltroProfissional('');
+      if (['Financeiro', 'Relatórios'].includes(secaoAtiva)) {
+        definirSecaoAtiva('Agenda');
       }
     }
-    showToast(`Perfil alterado para ${nextUser.name}.`);
+    mostrarAviso(`Perfil alterado para ${proximoUsuario.name}.`);
   };
 
-  const patientCatalog: PatientCatalogItem[] = patients.map((p) => ({
+  const catalogoPacientes: ItemCatalogoPaciente[] = pacientes.map((p) => ({
     id: p.id,
     name: p.name,
   }));
 
   return (
     <>
-      <AppShell
-        activeSection={activeSection}
-        onSelectSection={setActiveSection}
-        userName={currentUser.name}
-        userRole={currentUser.role}
-        connectionLabel={apiOnline ? 'CONECTADO À API' : 'MODO DEMONSTRAÇÃO'}
-        sidebarOpen={sidebarOpen}
-        onToggleSidebar={() => setSidebarOpen((open) => !open)}
-        onCloseSidebar={() => setSidebarOpen(false)}
-        onOpenAuthModal={() => setAuthModalOpen(true)}
-        onResetDemo={async () => {
+      <EstruturaAplicacao
+        secaoAtiva={secaoAtiva}
+        aoSelecionarSecao={definirSecaoAtiva}
+        nomeUsuario={usuarioAtual.name}
+        perfilUsuario={usuarioAtual.role}
+        rotuloConexao={apiOnline ? 'CONECTADO À API' : 'MODO DEMONSTRAÇÃO'}
+        menuLateralAberto={menuLateralAberto}
+        aoAlternarMenuLateral={() => definirMenuLateralAberto((aberto) => !aberto)}
+        aoFecharMenuLateral={() => definirMenuLateralAberto(false)}
+        aoAbrirModalAutenticacao={() => definirModalAutenticacaoAberto(true)}
+        aoRestaurarDemonstracao={async () => {
           if (token && apiOnline) {
-            await fetchWeekFromApi(
+            await buscarSemanaNaApi(
               token,
-              selectedDate,
-              currentUser.role === 'PARTNER' ? '' : professionalFilter,
+              dataSelecionada,
+              usuarioAtual.role === 'PARTNER' ? '' : filtroProfissional,
             );
-            showToast('Agenda sincronizada com a API.');
+            mostrarAviso('Agenda sincronizada com a API.');
           } else {
-            setSessions(INITIAL_SESSIONS);
-            setPatients(INITIAL_DEMO_PATIENTS);
-            showToast('Dados de demonstração restaurados.');
+            definirSessoes(SESSOES_INICIAIS);
+            definirPacientes(PACIENTES_DEMONSTRATIVOS_INICIAIS);
+            mostrarAviso('Dados de demonstração restaurados.');
           }
         }}
       >
-        {activeSection === 'Agenda' && (
-          <AgendaView
-            sessions={sessions}
-            patients={patientCatalog}
-            professionals={professionals}
-            currentUserId={currentUser.id}
-            currentUserRole={currentUser.role}
-            selectedDate={selectedDate}
-            professionalFilter={professionalFilter}
-            loading={loadingAgenda}
-            onChangeDate={handleChangeDate}
-            onChangeProfessionalFilter={handleChangeProfessionalFilter}
-            onCreateOrReschedule={handleCreateOrReschedule}
-            onUpdateStatus={handleUpdateStatus}
-            onCancelSession={handleCancelSession}
-            onLoadStatusHistory={async (sessionId) => {
+        {secaoAtiva === 'Agenda' && (
+          <VisaoAgenda
+            sessoes={sessoes}
+            pacientes={catalogoPacientes}
+            profissionais={profissionais}
+            idUsuarioAtual={usuarioAtual.id}
+            perfilUsuarioAtual={usuarioAtual.role}
+            dataSelecionada={dataSelecionada}
+            filtroProfissional={filtroProfissional}
+            carregando={carregandoAgenda}
+            aoAlterarData={alterarDataSelecionada}
+            aoAlterarFiltroProfissional={alterarFiltroProfissional}
+            aoCriarOuReagendar={criarOuReagendar}
+            aoAtualizarStatus={atualizarStatus}
+            aoCancelarSessao={cancelarSessao}
+            aoCarregarHistoricoStatus={async (idSessao) => {
               if (token && apiOnline) {
-                const res = await agendaApi.listSessionStatusHistory(token, sessionId);
-                return res.items;
+                const resposta = await apiAgenda.listarHistoricoStatusSessao(token, idSessao);
+                return resposta.items;
               }
               return [];
             }}
           />
         )}
 
-        {activeSection === 'Pacientes' && (
-          <PatientsWorkspace
-            patients={patients}
-            sessions={sessions}
-            assessments={assessments}
-            evolutions={evolutions}
-            userRole={currentUser.role}
-            onSavePatient={(patient) => {
-              setPatients((prev) => {
-                const exists = prev.some((p) => p.id === patient.id);
-                return exists
-                  ? prev.map((p) => (p.id === patient.id ? patient : p))
-                  : [...prev, patient];
+        {secaoAtiva === 'Pacientes' && (
+          <AreaPacientes
+            pacientes={pacientes}
+            sessoes={sessoes}
+            avaliacoes={avaliacoes}
+            evolucoes={evolucoes}
+            perfilUsuario={usuarioAtual.role}
+            aoSalvarPaciente={(paciente) => {
+              definirPacientes((anterior) => {
+                const existe = anterior.some((p) => p.id === paciente.id);
+                return existe
+                  ? anterior.map((p) => (p.id === paciente.id ? paciente : p))
+                  : [...anterior, paciente];
               });
-              showToast('Paciente salvo.');
+              mostrarAviso('Paciente salvo.');
             }}
-            onSaveAssessment={(patientId, assessment) => {
-              setAssessments((prev) => ({ ...prev, [patientId]: assessment }));
-              showToast('Avaliação registrada.');
+            aoSalvarAvaliacao={(idPaciente, avaliacao) => {
+              definirAvaliacoes((anterior) => ({ ...anterior, [idPaciente]: avaliacao }));
+              mostrarAviso('Avaliação registrada.');
             }}
-            onSaveEvolution={(evolution) => {
-              setEvolutions((prev) => [...prev, evolution]);
-              showToast('Evolução registrada.');
+            aoSalvarEvolucao={(evolucao) => {
+              definirEvolucoes((anterior) => [...anterior, evolucao]);
+              mostrarAviso('Evolução registrada.');
             }}
           />
         )}
 
-        {activeSection === 'Prontuários' && (
-          <ChartsWorkspace
-            patients={patients}
-            evolutions={evolutions}
-            onOpenPatient={() => setActiveSection('Pacientes')}
+        {secaoAtiva === 'Prontuários' && (
+          <AreaProntuarios
+            patients={pacientes}
+            evolutions={evolucoes}
+            onOpenPatient={() => definirSecaoAtiva('Pacientes')}
           />
         )}
 
-        {activeSection === 'Financeiro' && currentUser.role === 'ADMIN' && (
-          <FinanceWorkspace ledger={INITIAL_LEDGER} patients={patients} />
+        {secaoAtiva === 'Financeiro' && usuarioAtual.role === 'ADMIN' && (
+          <AreaFinanceira ledger={LANCAMENTOS_INICIAIS} patients={pacientes} />
         )}
 
-        {activeSection === 'Relatórios' && currentUser.role === 'ADMIN' && (
-          <ReportsWorkspace sessions={sessions} />
+        {secaoAtiva === 'Relatórios' && usuarioAtual.role === 'ADMIN' && (
+          <AreaRelatorios sessions={sessoes} />
         )}
 
-        {activeSection === 'Configurações' && (
+        {secaoAtiva === 'Configurações' && (
           <SettingsWorkspace
-            userRole={currentUser.role}
+            userRole={usuarioAtual.role}
             apiOnline={apiOnline}
-            onOpenAuth={() => setAuthModalOpen(true)}
+            onOpenAuth={() => definirModalAutenticacaoAberto(true)}
             onReset={() => {
-              setSessions(INITIAL_SESSIONS);
-              showToast('Dados recarregados.');
+              definirSessoes(SESSOES_INICIAIS);
+              mostrarAviso('Dados recarregados.');
             }}
           />
         )}
-      </AppShell>
+      </EstruturaAplicacao>
 
-      {authModalOpen && (
-        <AuthModal
-          currentUser={currentUser}
-          apiOnline={apiOnline}
-          onClose={() => setAuthModalOpen(false)}
-          onLogin={async (email, password) => {
-            await loginToApi(email, password);
+      {modalAutenticacaoAberto && (
+        <ModalAutenticacao
+          usuarioAtual={usuarioAtual}
+          apiDisponivel={apiOnline}
+          aoFechar={() => definirModalAutenticacaoAberto(false)}
+          aoEntrar={async (email, senha) => {
+            await autenticarNaApi(email, senha);
           }}
-          onLogout={async () => {
+          aoSair={async () => {
             if (token) {
-              await agendaApi.logout(token).catch(() => undefined);
+              await apiAgenda.sair(token).catch(() => undefined);
             }
-            setToken(null);
-            setApiOnline(false);
-            showToast('Sessão encerrada na API.');
+            definirToken(null);
+            definirApiOnline(false);
+            mostrarAviso('Sessão encerrada na API.');
           }}
-          onSwitchDemoRole={handleSwitchDemoRole}
+          aoAlternarPerfilDemonstrativo={alternarPerfilDemonstrativo}
         />
       )}
 
-      {toastMessage && (
+      {mensagemAviso && (
         <div id="toast" role="status" style={{ display: 'block' }}>
-          {toastMessage}
+          {mensagemAviso}
         </div>
       )}
     </>

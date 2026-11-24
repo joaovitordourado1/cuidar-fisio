@@ -1,21 +1,21 @@
 import React, { useMemo, useState } from 'react';
-import type { ApiSession, Role } from '../../types/agenda';
+import type { SessaoApi, Perfil } from '../../types/agenda';
 import {
-  extractLocalCivilDate,
-  formatHumanDate,
-  formatTimeInterval,
-  getInitials,
+  extrairDataCivilLocal,
+  formatarDataLegivel,
+  formatarIntervaloHorario,
+  obterIniciais,
 } from '../../lib/date-time';
-import { STATUS_LABELS } from '../../lib/status';
-import { Button } from '../ui/Button';
-import { FormField } from '../ui/FormField';
-import { ModalDialog } from '../ui/ModalDialog';
-import { PageHeader } from '../ui/PageHeader';
-import { Panel } from '../ui/Panel';
-import { StatCard } from '../ui/StatCard';
-import { StatusPill } from '../ui/StatusPill';
+import { ROTULOS_STATUS } from '../../lib/status';
+import { Botao } from '../ui/Button';
+import { CampoFormulario } from '../ui/FormField';
+import { JanelaModal } from '../ui/ModalDialog';
+import { CabecalhoPagina } from '../ui/PageHeader';
+import { Painel } from '../ui/Panel';
+import { CartaoIndicador } from '../ui/StatCard';
+import { IndicadorStatus } from '../ui/StatusPill';
 
-export interface DemoPatient {
+export interface PacienteDemonstrativo {
   id: string;
   name: string;
   birth: string;
@@ -29,7 +29,7 @@ export interface DemoPatient {
   paid: boolean;
 }
 
-export interface DemoAssessment {
+export interface AvaliacaoDemonstrativa {
   date: string;
   prem: string;
   conv: string;
@@ -39,7 +39,7 @@ export interface DemoAssessment {
   notes: string;
 }
 
-export interface DemoEvolution {
+export interface EvolucaoDemonstrativa {
   id: string;
   pid: string;
   date: string;
@@ -48,7 +48,7 @@ export interface DemoEvolution {
   eventId?: string | null;
 }
 
-export interface DemoLedgerEntry {
+export interface LancamentoDemonstrativo {
   id: string;
   date: string;
   pid?: string;
@@ -64,7 +64,7 @@ export interface DemoLedgerEntry {
   professional: string;
 }
 
-export const INITIAL_DEMO_PATIENTS: DemoPatient[] = [
+export const PACIENTES_DEMONSTRATIVOS_INICIAIS: PacienteDemonstrativo[] = [
   {
     id: '33333333-3333-4333-8333-333333333333',
     name: 'Paciente Exemplo',
@@ -106,75 +106,75 @@ export const INITIAL_DEMO_PATIENTS: DemoPatient[] = [
   },
 ];
 
-export interface PatientsWorkspaceProps {
-  patients: DemoPatient[];
-  sessions: ApiSession[];
-  assessments: Record<string, DemoAssessment>;
-  evolutions: DemoEvolution[];
-  userRole: Role;
-  onSavePatient: (patient: DemoPatient) => void;
-  onSaveAssessment: (patientId: string, assessment: DemoAssessment) => void;
-  onSaveEvolution: (evolution: DemoEvolution) => void;
+export interface PropriedadesAreaPacientes {
+  pacientes: PacienteDemonstrativo[];
+  sessoes: SessaoApi[];
+  avaliacoes: Record<string, AvaliacaoDemonstrativa>;
+  evolucoes: EvolucaoDemonstrativa[];
+  perfilUsuario: Perfil;
+  aoSalvarPaciente: (paciente: PacienteDemonstrativo) => void;
+  aoSalvarAvaliacao: (idPaciente: string, avaliacao: AvaliacaoDemonstrativa) => void;
+  aoSalvarEvolucao: (evolucao: EvolucaoDemonstrativa) => void;
 }
 
-export function PatientsWorkspace({
-  patients,
-  sessions,
-  assessments,
-  evolutions,
-  userRole,
-  onSavePatient,
-  onSaveAssessment,
-  onSaveEvolution,
-}: PatientsWorkspaceProps) {
-  const [query, setQuery] = useState('');
-  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
-  const [tab, setTab] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>('visao');
-  const [editingPatient, setEditingPatient] = useState<DemoPatient | null>(null);
-  const [patientModalOpen, setPatientModalOpen] = useState(false);
+export function AreaPacientes({
+  pacientes: pacientes,
+  sessoes: sessoes,
+  avaliacoes: avaliacoes,
+  evolucoes: evolucoes,
+  perfilUsuario: perfilUsuario,
+  aoSalvarPaciente: aoSalvarPaciente,
+  aoSalvarAvaliacao: aoSalvarAvaliacao,
+  aoSalvarEvolucao: aoSalvarEvolucao,
+}: PropriedadesAreaPacientes) {
+  const [consulta, definirConsulta] = useState('');
+  const [idPacienteSelecionado, definirIdPacienteSelecionado] = useState<string | null>(null);
+  const [aba, definirAba] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>('visao');
+  const [pacienteEmEdicao, definirPacienteEmEdicao] = useState<PacienteDemonstrativo | null>(null);
+  const [modalPacienteAberto, definirModalPacienteAberto] = useState(false);
 
-  const selectedPatient = patients.find((p) => p.id === selectedPatientId) || null;
-  const filtered = patients.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()));
+  const pacienteSelecionado = pacientes.find((p) => p.id === idPacienteSelecionado) || null;
+  const filtrado = pacientes.filter((p) => p.name.toLowerCase().includes(consulta.toLowerCase()));
 
-  if (selectedPatient) {
-    const patientSessions = sessions
-      .filter((s) => s.patientId === selectedPatient.id)
+  if (pacienteSelecionado) {
+    const sessoesPaciente = sessoes
+      .filter((s) => s.patientId === pacienteSelecionado.id)
       .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
-    const patientEvolutions = evolutions
-      .filter((ev) => ev.pid === selectedPatient.id)
+    const evolucoesPaciente = evolucoes
+      .filter((ev) => ev.pid === pacienteSelecionado.id)
       .sort((a, b) => b.date.localeCompare(a.date));
-    const assessment = assessments[selectedPatient.id];
+    const avaliacao = avaliacoes[pacienteSelecionado.id];
 
     return (
       <>
-        <Button
-          variant="link"
+        <Botao
+          variante="link"
           className="back"
-          onClick={() => setSelectedPatientId(null)}
+          onClick={() => definirIdPacienteSelecionado(null)}
         >
           ← Voltar para pacientes
-        </Button>
+        </Botao>
 
         <div className="panel">
           <div className="detail-hero">
-            <div className="avatar">{getInitials(selectedPatient.name)}</div>
+            <div className="avatar">{obterIniciais(pacienteSelecionado.name)}</div>
             <div className="grow">
               <div className="eyebrow">FICHA DO PACIENTE</div>
-              <h2>{selectedPatient.name}</h2>
+              <h2>{pacienteSelecionado.name}</h2>
               <p>
-                {selectedPatient.plan} · Responsável:{' '}
-                {selectedPatient.responsible || 'não informado'}
+                {pacienteSelecionado.plan} · Responsável:{' '}
+                {pacienteSelecionado.responsible || 'não informado'}
               </p>
             </div>
             <div className="inline-actions">
-              <Button
+              <Botao
                 onClick={() => {
-                  setEditingPatient(selectedPatient);
-                  setPatientModalOpen(true);
+                  definirPacienteEmEdicao(pacienteSelecionado);
+                  definirModalPacienteAberto(true);
                 }}
               >
                 Editar cadastro
-              </Button>
+              </Botao>
             </div>
           </div>
 
@@ -186,43 +186,43 @@ export function PatientsWorkspace({
                 ['avaliacao', 'Avaliação'],
                 ['evolucoes', 'Evoluções'],
               ] as const
-            ).map(([key, label]) => (
+            ).map(([chave, rotulo]) => (
               <button
-                key={key}
+                key={chave}
                 type="button"
-                className={`tab ${tab === key ? 'active' : ''}`.trim()}
-                onClick={() => setTab(key)}
+                className={`tab ${aba === chave ? 'active' : ''}`.trim()}
+                onClick={() => definirAba(chave)}
               >
-                {label}
+                {rotulo}
               </button>
             ))}
           </div>
         </div>
 
-        {tab === 'visao' && (
+        {aba === 'visao' && (
           <div className="detail-wrap">
             <div className="panel detail-section">
               <h3>Dados do paciente</h3>
               <p className="section-caption">Informações de cadastro.</p>
               <div className="detail-row">
                 <span>Nascimento</span>
-                <b>{formatHumanDate(selectedPatient.birth)}</b>
+                <b>{formatarDataLegivel(pacienteSelecionado.birth)}</b>
               </div>
               <div className="detail-row">
                 <span>CPF</span>
-                <b>{selectedPatient.cpf || 'Não informado'}</b>
+                <b>{pacienteSelecionado.cpf || 'Não informado'}</b>
               </div>
               <div className="detail-row">
                 <span>Telefone</span>
-                <b>{selectedPatient.phone || 'Não informado'}</b>
+                <b>{pacienteSelecionado.phone || 'Não informado'}</b>
               </div>
               <div className="detail-row">
                 <span>Endereço</span>
-                <b>{selectedPatient.address || 'Não informado'}</b>
+                <b>{pacienteSelecionado.address || 'Não informado'}</b>
               </div>
               <div className="detail-row">
                 <span>Responsável</span>
-                <b>{selectedPatient.responsible || 'Não informado'}</b>
+                <b>{pacienteSelecionado.responsible || 'Não informado'}</b>
               </div>
             </div>
 
@@ -232,19 +232,19 @@ export function PatientsWorkspace({
               <div className="balance-box">
                 Sessões utilizadas
                 <strong>
-                  {selectedPatient.used} <small>de {selectedPatient.total}</small>
+                  {pacienteSelecionado.used} <small>de {pacienteSelecionado.total}</small>
                 </strong>
                 <div className="bar">
                   <i
                     style={{
-                      width: `${Math.min(100, (selectedPatient.used / selectedPatient.total) * 100)}%`,
+                      width: `${Math.min(100, (pacienteSelecionado.used / pacienteSelecionado.total) * 100)}%`,
                     }}
                   />
                 </div>
                 <small>
-                  {Math.max(0, selectedPatient.total - selectedPatient.used)} sessões restantes
-                  {userRole === 'ADMIN'
-                    ? selectedPatient.paid
+                  {Math.max(0, pacienteSelecionado.total - pacienteSelecionado.used)} sessões restantes
+                  {perfilUsuario === 'ADMIN'
+                    ? pacienteSelecionado.paid
                       ? ' · Pago'
                       : ' · Pagamento pendente'
                     : ''}
@@ -254,27 +254,27 @@ export function PatientsWorkspace({
           </div>
         )}
 
-        {tab === 'historico' && (
+        {aba === 'historico' && (
           <div className="panel detail-section" style={{ marginTop: 18 }}>
             <h3>Histórico de presença</h3>
             <p className="section-caption">
               Todas as sessões registradas na agenda, inclusive canceladas no histórico.
             </p>
             <div className="timeline">
-              {patientSessions.length > 0 ? (
-                patientSessions.map((s) => {
-                  const localDate = extractLocalCivilDate(s.startsAt, s.timeZone);
+              {sessoesPaciente.length > 0 ? (
+                sessoesPaciente.map((s) => {
+                  const dataLocal = extrairDataCivilLocal(s.startsAt, s.timeZone);
                   return (
                     <div key={s.id} className="timeline-item">
                       <div className="timeline-date">
-                        {formatHumanDate(localDate)}
+                        {formatarDataLegivel(dataLocal)}
                         <br />
-                        {formatTimeInterval(s.startsAt, s.endsAt, s.timeZone)}
+                        {formatarIntervaloHorario(s.startsAt, s.endsAt, s.timeZone)}
                       </div>
                       <div className="timeline-main">
                         <b>Atendimento agendado</b>
                         <p>Fuso: {s.timeZone}</p>
-                        <StatusPill status={s.status} />
+                        <IndicadorStatus status={s.status} />
                       </div>
                     </div>
                   );
@@ -286,40 +286,40 @@ export function PatientsWorkspace({
           </div>
         )}
 
-        {tab === 'avaliacao' && (
+        {aba === 'avaliacao' && (
           <div className="panel detail-section" style={{ marginTop: 18 }}>
             <h3>Avaliação inicial</h3>
             <p className="section-caption">Ficha estruturada com marcações rápidas.</p>
-            {assessment ? (
+            {avaliacao ? (
               <div className="clinical-grid">
                 <div className="clinical-card">
                   <h4>Triagem rápida</h4>
                   <div className="detail-row">
                     <span>Data</span>
-                    <b>{formatHumanDate(assessment.date)}</b>
+                    <b>{formatarDataLegivel(avaliacao.date)}</b>
                   </div>
                   <div className="detail-row">
                     <span>Prematuridade</span>
-                    <b>{assessment.prem}</b>
+                    <b>{avaliacao.prem}</b>
                   </div>
                   <div className="detail-row">
                     <span>Crise convulsiva</span>
-                    <b>{assessment.conv}</b>
+                    <b>{avaliacao.conv}</b>
                   </div>
                 </div>
                 <div className="clinical-card">
                   <h4>Queixa e objetivos</h4>
-                  <p>{assessment.complaint}</p>
-                  <p>{assessment.goals}</p>
+                  <p>{avaliacao.complaint}</p>
+                  <p>{avaliacao.goals}</p>
                 </div>
               </div>
             ) : (
               <div className="empty">
                 Nenhuma avaliação cadastrada.{' '}
-                <Button
-                  variant="link"
+                <Botao
+                  variante="link"
                   onClick={() =>
-                    onSaveAssessment(selectedPatient.id, {
+                    aoSalvarAvaliacao(pacienteSelecionado.id, {
                       date: new Date().toISOString().slice(0, 10),
                       prem: 'Não',
                       conv: 'Não',
@@ -331,25 +331,25 @@ export function PatientsWorkspace({
                   }
                 >
                   Criar avaliação padrão →
-                </Button>
+                </Botao>
               </div>
             )}
           </div>
         )}
 
-        {tab === 'evolucoes' && (
+        {aba === 'evolucoes' && (
           <div className="panel detail-section" style={{ marginTop: 18 }}>
             <div className="section-title">
               <div>
                 <h3>Evoluções clínicas</h3>
                 <p className="section-caption">Registros em ordem cronológica.</p>
               </div>
-              <Button
-                variant="primary"
+              <Botao
+                variante="primary"
                 onClick={() =>
-                  onSaveEvolution({
+                  aoSalvarEvolucao({
                     id: Math.random().toString(36).slice(2, 10),
-                    pid: selectedPatient.id,
+                    pid: pacienteSelecionado.id,
                     date: new Date().toISOString().slice(0, 10),
                     text: 'Atividades de equilíbrio e mobilidade funcional com boa resposta.',
                     professional: 'Profissional Demo',
@@ -357,12 +357,12 @@ export function PatientsWorkspace({
                 }
               >
                 ＋ Nova evolução rápida
-              </Button>
+              </Botao>
             </div>
-            {patientEvolutions.length > 0 ? (
-              patientEvolutions.map((ev) => (
+            {evolucoesPaciente.length > 0 ? (
+              evolucoesPaciente.map((ev) => (
                 <div key={ev.id} className="timeline-item">
-                  <div className="timeline-date">{formatHumanDate(ev.date)}</div>
+                  <div className="timeline-date">{formatarDataLegivel(ev.date)}</div>
                   <div className="timeline-main">
                     <b>{ev.professional}</b>
                     <p>{ev.text}</p>
@@ -380,20 +380,20 @@ export function PatientsWorkspace({
 
   return (
     <>
-      <PageHeader
-        eyebrow="Cuidado contínuo"
-        title="Pacientes"
-        subtitle="Os detalhes de cada história, sempre por perto."
-        action={
-          <Button
-            variant="primary"
+      <CabecalhoPagina
+        sobretitulo="Cuidado contínuo"
+        titulo="Pacientes"
+        subtitulo="Os detalhes de cada história, sempre por perto."
+        acao={
+          <Botao
+            variante="primary"
             onClick={() => {
-              setEditingPatient(null);
-              setPatientModalOpen(true);
+              definirPacienteEmEdicao(null);
+              definirModalPacienteAberto(true);
             }}
           >
             ＋ Novo paciente
-          </Button>
+          </Botao>
         }
       />
 
@@ -401,20 +401,20 @@ export function PatientsWorkspace({
         <input
           className="search"
           placeholder="⌕  Buscar paciente pelo nome"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          value={consulta}
+          onChange={(e) => definirConsulta(e.target.value)}
         />
       </div>
 
-      <Panel
-        title="Pacientes em acompanhamento"
-        subtitle={`${patients.length} paciente(s) na base`}
+      <Painel
+        titulo="Pacientes em acompanhamento"
+        subtitulo={`${pacientes.length} paciente(s) na base`}
       >
         <div className="simple-list">
-          {filtered.length > 0 ? (
-            filtered.map((p) => (
+          {filtrado.length > 0 ? (
+            filtrado.map((p) => (
               <div key={p.id} className="list-row">
-                <div className="avatar">{getInitials(p.name)}</div>
+                <div className="avatar">{obterIniciais(p.name)}</div>
                 <div className="grow">
                   <b>{p.name}</b>
                   <p>
@@ -424,25 +424,25 @@ export function PatientsWorkspace({
                     <i style={{ width: `${Math.min(100, (p.used / p.total) * 100)}%` }} />
                   </div>
                 </div>
-                <StatusPill label={`${p.used}/${p.total} sessões`} tone="blue" />
-                <Button variant="link" onClick={() => setSelectedPatientId(p.id)}>
+                <IndicadorStatus rotulo={`${p.used}/${p.total} sessões`} tom="blue" />
+                <Botao variante="link" onClick={() => definirIdPacienteSelecionado(p.id)}>
                   Ver ficha →
-                </Button>
+                </Botao>
               </div>
             ))
           ) : (
             <div className="empty">Nenhum paciente encontrado.</div>
           )}
         </div>
-      </Panel>
+      </Painel>
 
-      {patientModalOpen && (
-        <PatientFormModal
-          initial={editingPatient}
-          onClose={() => setPatientModalOpen(false)}
+      {modalPacienteAberto && (
+        <ModalFormularioPaciente
+          initial={pacienteEmEdicao}
+          onClose={() => definirModalPacienteAberto(false)}
           onSave={(p) => {
-            onSavePatient(p);
-            setPatientModalOpen(false);
+            aoSalvarPaciente(p);
+            definirModalPacienteAberto(false);
           }}
         />
       )}
@@ -450,232 +450,232 @@ export function PatientsWorkspace({
   );
 }
 
-function PatientFormModal({
-  initial,
-  onClose,
-  onSave,
+function ModalFormularioPaciente({
+  initial: inicial,
+  onClose: aoFechar,
+  onSave: aoSalvar,
 }: {
-  initial: DemoPatient | null;
+  initial: PacienteDemonstrativo | null;
   onClose: () => void;
-  onSave: (patient: DemoPatient) => void;
+  onSave: (paciente: PacienteDemonstrativo) => void;
 }) {
-  const [name, setName] = useState(initial?.name || '');
-  const [birth, setBirth] = useState(initial?.birth || '');
-  const [cpf, setCpf] = useState(initial?.cpf || '');
-  const [phone, setPhone] = useState(initial?.phone || '');
-  const [responsible, setResponsible] = useState(initial?.responsible || '');
-  const [address, setAddress] = useState(initial?.address || '');
-  const [plan, setPlan] = useState<'Particular' | 'Convênio'>(initial?.plan || 'Particular');
-  const [paid, setPaid] = useState(Boolean(initial?.paid));
-  const [err, setErr] = useState('');
+  const [nome, definirNome] = useState(inicial?.name || '');
+  const [nascimento, definirNascimento] = useState(inicial?.birth || '');
+  const [cpf, definirCpf] = useState(inicial?.cpf || '');
+  const [telefone, definirTelefone] = useState(inicial?.phone || '');
+  const [responsavel, definirResponsavel] = useState(inicial?.responsible || '');
+  const [endereco, definirEndereco] = useState(inicial?.address || '');
+  const [plano, definirPlano] = useState<'Particular' | 'Convênio'>(inicial?.plan || 'Particular');
+  const [pago, definirPago] = useState(Boolean(inicial?.paid));
+  const [erro, definirErro] = useState('');
 
-  const handleSubmit = () => {
-    if (!name.trim()) {
-      setErr('Informe o nome do paciente.');
+  const enviarFormulario = () => {
+    if (!nome.trim()) {
+      definirErro('Informe o nome do paciente.');
       return;
     }
-    onSave({
-      id: initial?.id || crypto.randomUUID(),
-      name: name.trim(),
-      birth,
+    aoSalvar({
+      id: inicial?.id || crypto.randomUUID(),
+      name: nome.trim(),
+      birth: nascimento,
       cpf,
-      phone,
-      responsible,
-      address,
-      plan,
-      paid,
-      used: initial?.used || 0,
-      total: initial?.total || 10,
+      phone: telefone,
+      responsible: responsavel,
+      address: endereco,
+      plan: plano,
+      paid: pago,
+      used: inicial?.used || 0,
+      total: inicial?.total || 10,
     });
   };
 
   return (
-    <ModalDialog
-      title={initial ? 'Editar paciente' : 'Novo paciente'}
-      onClose={onClose}
-      actions={
+    <JanelaModal
+      titulo={inicial ? 'Editar paciente' : 'Novo paciente'}
+      aoFechar={aoFechar}
+      acoes={
         <>
-          <Button onClick={onClose}>Cancelar</Button>
-          <Button variant="primary" onClick={handleSubmit}>
+          <Botao onClick={aoFechar}>Cancelar</Botao>
+          <Botao variante="primary" onClick={enviarFormulario}>
             Salvar paciente
-          </Button>
+          </Botao>
         </>
       }
     >
       <div className="form-grid">
-        <FormField label="Nome completo" fullWidth>
-          <input value={name} onChange={(e) => setName(e.target.value)} />
-        </FormField>
-        <FormField label="Data de nascimento">
-          <input type="date" value={birth} onChange={(e) => setBirth(e.target.value)} />
-        </FormField>
-        <FormField label="CPF">
-          <input value={cpf} onChange={(e) => setCpf(e.target.value)} />
-        </FormField>
-        <FormField label="Telefone">
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </FormField>
-        <FormField label="Responsável">
-          <input value={responsible} onChange={(e) => setResponsible(e.target.value)} />
-        </FormField>
-        <FormField label="Endereço" fullWidth>
-          <input value={address} onChange={(e) => setAddress(e.target.value)} />
-        </FormField>
-        <FormField label="Modalidade">
+        <CampoFormulario rotulo="Nome completo" larguraTotal>
+          <input value={nome} onChange={(e) => definirNome(e.target.value)} />
+        </CampoFormulario>
+        <CampoFormulario rotulo="Data de nascimento">
+          <input type="date" value={nascimento} onChange={(e) => definirNascimento(e.target.value)} />
+        </CampoFormulario>
+        <CampoFormulario rotulo="CPF">
+          <input value={cpf} onChange={(e) => definirCpf(e.target.value)} />
+        </CampoFormulario>
+        <CampoFormulario rotulo="Telefone">
+          <input value={telefone} onChange={(e) => definirTelefone(e.target.value)} />
+        </CampoFormulario>
+        <CampoFormulario rotulo="Responsável">
+          <input value={responsavel} onChange={(e) => definirResponsavel(e.target.value)} />
+        </CampoFormulario>
+        <CampoFormulario rotulo="Endereço" larguraTotal>
+          <input value={endereco} onChange={(e) => definirEndereco(e.target.value)} />
+        </CampoFormulario>
+        <CampoFormulario rotulo="Modalidade">
           <select
-            value={plan}
-            onChange={(e) => setPlan(e.target.value as 'Particular' | 'Convênio')}
+            value={plano}
+            onChange={(e) => definirPlano(e.target.value as 'Particular' | 'Convênio')}
           >
             <option value="Particular">Particular</option>
             <option value="Convênio">Convênio</option>
           </select>
-        </FormField>
-        <FormField label="Situação do pacote">
-          <select value={String(paid)} onChange={(e) => setPaid(e.target.value === 'true')}>
+        </CampoFormulario>
+        <CampoFormulario rotulo="Situação do pacote">
+          <select value={String(pago)} onChange={(e) => definirPago(e.target.value === 'true')}>
             <option value="false">Pendente</option>
             <option value="true">Pago</option>
           </select>
-        </FormField>
+        </CampoFormulario>
       </div>
-      <div className="error">{err}</div>
-    </ModalDialog>
+      <div className="error">{erro}</div>
+    </JanelaModal>
   );
 }
 
-export function ChartsWorkspace({
-  patients,
-  evolutions,
-  onOpenPatient,
+export function AreaProntuarios({
+  patients: pacientes,
+  evolutions: evolucoes,
+  onOpenPatient: aoAbrirPaciente,
 }: {
-  patients: DemoPatient[];
-  evolutions: DemoEvolution[];
+  patients: PacienteDemonstrativo[];
+  evolutions: EvolucaoDemonstrativa[];
   onOpenPatient: () => void;
 }) {
   return (
     <>
-      <PageHeader
-        eyebrow="Registro clínico"
-        title="Prontuários"
-        subtitle="Avaliações e evoluções reunidas em um só lugar."
+      <CabecalhoPagina
+        sobretitulo="Registro clínico"
+        titulo="Prontuários"
+        subtitulo="Avaliações e evoluções reunidas em um só lugar."
       />
       <div className="notice">
         Demonstração com dados fictícios. Selecione um paciente na aba Pacientes para visualizar ou
         registrar avaliações e evoluções clínicas.
       </div>
-      <Panel
-        title="Prontuários dos pacientes"
-        subtitle={`${evolutions.length} evolução(ões) registradas`}
+      <Painel
+        titulo="Prontuários dos pacientes"
+        subtitulo={`${evolucoes.length} evolução(ões) registradas`}
       >
         <div className="simple-list">
-          {patients.map((p) => (
+          {pacientes.map((p) => (
             <div key={p.id} className="list-row">
-              <div className="avatar">{getInitials(p.name)}</div>
+              <div className="avatar">{obterIniciais(p.name)}</div>
               <div className="grow">
                 <b>{p.name}</b>
                 <p>
-                  {evolutions.filter((ev) => ev.pid === p.id).length} evolução(ões) · {p.plan}
+                  {evolucoes.filter((ev) => ev.pid === p.id).length} evolução(ões) · {p.plan}
                 </p>
               </div>
-              <Button variant="link" onClick={onOpenPatient}>
+              <Botao variante="link" onClick={aoAbrirPaciente}>
                 Abrir ficha →
-              </Button>
+              </Botao>
             </div>
           ))}
         </div>
-      </Panel>
+      </Painel>
     </>
   );
 }
 
-export function FinanceWorkspace({
-  ledger,
-  patients,
+export function AreaFinanceira({
+  ledger: lancamentos,
+  patients: pacientes,
 }: {
-  ledger: DemoLedgerEntry[];
-  patients: DemoPatient[];
+  ledger: LancamentoDemonstrativo[];
+  patients: PacienteDemonstrativo[];
 }) {
-  const formatBrl = (v: number) =>
+  const formatarReais = (v: number) =>
     v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  const totals = useMemo(() => {
-    const clinic = ledger
+  const totais = useMemo(() => {
+    const clinica = lancamentos
       .filter((x) => x.kind === 'Clínica / convênio')
       .reduce((acc, x) => acc + x.value, 0);
-    const repasses = ledger
+    const repasses = lancamentos
       .filter((x) => x.kind === 'Repasse da clínica' && x.status === 'Recebido')
       .reduce((acc, x) => acc + x.value, 0);
-    const part = ledger
+    const parte = lancamentos
       .filter((x) => x.kind.startsWith('Particular') && x.status === 'Recebido')
       .reduce((acc, x) => acc + x.value, 0);
     return {
-      clinic,
+      clinic: clinica,
       repasses,
-      part,
-      cash: repasses + part,
-      balance: clinic - repasses,
+      part: parte,
+      cash: repasses + parte,
+      balance: clinica - repasses,
     };
-  }, [ledger]);
+  }, [lancamentos]);
 
   return (
     <>
-      <PageHeader
-        eyebrow="Gestão financeira"
-        title="Financeiro"
-        subtitle="Acompanhe o caixa, os repasses da clínica e a situação dos pacotes."
+      <CabecalhoPagina
+        sobretitulo="Gestão financeira"
+        titulo="Financeiro"
+        subtitulo="Acompanhe o caixa, os repasses da clínica e a situação dos pacotes."
       />
       <div className="notice">
         Visão restrita ao perfil Administradora (bloqueada para Parceira na interface e no servidor
         com <code>403 FORBIDDEN</code>).
       </div>
       <div className="stats">
-        <StatCard
-          label="Entradas recebidas"
-          value={formatBrl(totals.cash)}
-          caption="particulares + repasses"
+        <CartaoIndicador
+          rotulo="Entradas recebidas"
+          valor={formatarReais(totais.cash)}
+          legenda="particulares + repasses"
           icon="↗"
         />
-        <StatCard
-          label="Produção da clínica"
-          value={formatBrl(totals.clinic)}
-          caption="valor esperado"
+        <CartaoIndicador
+          rotulo="Produção da clínica"
+          valor={formatarReais(totais.clinic)}
+          legenda="valor esperado"
           icon="▤"
         />
-        <StatCard
-          label="Repasses recebidos"
-          value={formatBrl(totals.repasses)}
-          caption="lançamentos parciais"
+        <CartaoIndicador
+          rotulo="Repasses recebidos"
+          valor={formatarReais(totais.repasses)}
+          legenda="lançamentos parciais"
           icon="✓"
         />
-        <StatCard
-          label="Saldo da clínica"
-          value={formatBrl(totals.balance)}
-          caption="produção menos repasses"
+        <CartaoIndicador
+          rotulo="Saldo da clínica"
+          valor={formatarReais(totais.balance)}
+          legenda="produção menos repasses"
           icon="◷"
         />
       </div>
 
       <div className="section-grid">
-        <Panel title="Lançamentos financeiros" subtitle="Demonstrativo de caixa e repasses">
+        <Painel titulo="Lançamentos financeiros" subtitulo="Demonstrativo de caixa e repasses">
           <div className="simple-list">
-            {ledger.map((entry) => (
-              <div key={entry.id} className="list-row">
+            {lancamentos.map((lancamento) => (
+              <div key={lancamento.id} className="list-row">
                 <div className="grow">
-                  <b>{entry.description}</b>
+                  <b>{lancamento.description}</b>
                   <p>
-                    {formatHumanDate(entry.date)} · {entry.kind} ({entry.method})
+                    {formatarDataLegivel(lancamento.date)} · {lancamento.kind} ({lancamento.method})
                   </p>
                 </div>
-                <StatusPill
-                  label={`${entry.status} · ${formatBrl(entry.value)}`}
-                  tone={entry.status === 'Recebido' ? 'default' : 'amber'}
+                <IndicadorStatus
+                  rotulo={`${lancamento.status} · ${formatarReais(lancamento.value)}`}
+                  tom={lancamento.status === 'Recebido' ? 'default' : 'amber'}
                 />
               </div>
             ))}
           </div>
-        </Panel>
+        </Painel>
 
-        <Panel title="Pacotes dos pacientes" subtitle="Controle de quitação">
+        <Painel titulo="Pacotes dos pacientes" subtitulo="Controle de quitação">
           <div className="simple-list">
-            {patients.map((p) => (
+            {pacientes.map((p) => (
               <div key={p.id} className="list-row">
                 <div className="grow">
                   <b>{p.name}</b>
@@ -683,109 +683,109 @@ export function FinanceWorkspace({
                     {p.used}/{p.total} sessões · {p.plan}
                   </p>
                 </div>
-                <StatusPill
-                  label={p.paid ? 'Pago' : 'Pendente'}
-                  tone={p.paid ? 'default' : 'amber'}
+                <IndicadorStatus
+                  rotulo={p.paid ? 'Pago' : 'Pendente'}
+                  tom={p.paid ? 'default' : 'amber'}
                 />
               </div>
             ))}
           </div>
-        </Panel>
+        </Painel>
       </div>
     </>
   );
 }
 
-export function ReportsWorkspace({ sessions }: { sessions: ApiSession[] }) {
-  const countStatus = (status: ApiSession['status']) =>
-    sessions.filter((s) => s.status === status).length;
+export function AreaRelatorios({ sessions: sessoes }: { sessions: SessaoApi[] }) {
+  const contarStatus = (status: SessaoApi['status']) =>
+    sessoes.filter((s) => s.status === status).length;
 
   return (
     <>
-      <PageHeader
-        eyebrow="Acompanhe de perto"
-        title="Relatórios"
-        subtitle="Indicadores de frequência e ritmo dos atendimentos."
-        action={<Button onClick={() => window.print()}>↓ Imprimir / salvar PDF</Button>}
+      <CabecalhoPagina
+        sobretitulo="Acompanhe de perto"
+        titulo="Relatórios"
+        subtitulo="Indicadores de frequência e ritmo dos atendimentos."
+        acao={<Botao onClick={() => window.print()}>↓ Imprimir / salvar PDF</Botao>}
       />
       <div className="stats">
-        <StatCard
-          label="Realizados"
-          value={countStatus('COMPLETED')}
-          caption="no período carregado"
+        <CartaoIndicador
+          rotulo="Realizados"
+          valor={contarStatus('COMPLETED')}
+          legenda="no período carregado"
           icon="✓"
         />
-        <StatCard
-          label="Faltas"
-          value={countStatus('MISSED')}
-          caption="no período carregado"
+        <CartaoIndicador
+          rotulo="Faltas"
+          valor={contarStatus('MISSED')}
+          legenda="no período carregado"
           icon="◷"
         />
-        <StatCard
-          label="Desmarcados"
-          value={countStatus('CANCELLED')}
-          caption="no período carregado"
+        <CartaoIndicador
+          rotulo="Desmarcados"
+          valor={contarStatus('CANCELLED')}
+          legenda="no período carregado"
           icon="×"
         />
-        <StatCard
-          label="Confirmados"
-          value={countStatus('CONFIRMED')}
-          caption="no período carregado"
+        <CartaoIndicador
+          rotulo="Confirmados"
+          valor={contarStatus('CONFIRMED')}
+          legenda="no período carregado"
           icon="▦"
         />
       </div>
-      <Panel title="Resumo de status" subtitle="Contagem consolidada da agenda">
+      <Painel titulo="Resumo de status" subtitulo="Contagem consolidada da agenda">
         <div className="simple-list">
           {(['COMPLETED', 'MISSED', 'CANCELLED', 'CONFIRMED'] as const).map((status) => (
             <div key={status} className="list-row">
               <div className="grow">
-                <b>{STATUS_LABELS[status]}</b>
+                <b>{ROTULOS_STATUS[status]}</b>
               </div>
-              <StatusPill label={String(countStatus(status))} tone="blue" />
+              <IndicadorStatus rotulo={String(contarStatus(status))} tom="blue" />
             </div>
           ))}
         </div>
-      </Panel>
+      </Painel>
     </>
   );
 }
 
 export function SettingsWorkspace({
-  userRole,
+  userRole: perfilUsuario,
   apiOnline,
-  onOpenAuth,
-  onReset,
+  onOpenAuth: aoAbrirAutenticacao,
+  onReset: aoRestaurar,
 }: {
-  userRole: Role;
+  userRole: Perfil;
   apiOnline: boolean;
   onOpenAuth: () => void;
   onReset: () => void;
 }) {
   return (
     <>
-      <PageHeader
-        eyebrow="Seu espaço"
-        title="Configurações"
-        subtitle="Gerencie o perfil de acesso e a conexão com a API."
+      <CabecalhoPagina
+        sobretitulo="Seu espaço"
+        titulo="Configurações"
+        subtitulo="Gerencie o perfil de acesso e a conexão com a API."
       />
-      <Panel
-        title="Perfil e conexão"
-        subtitle="Alterne entre Administradora e Fisioterapeuta Parceira para validar permissões."
+      <Painel
+        titulo="Perfil e conexão"
+        subtitulo="Alterne entre Administradora e Fisioterapeuta Parceira para validar permissões."
       >
         <div className="mini-panel">
           <p>
             Perfil ativo:{' '}
-            <b>{userRole === 'ADMIN' ? 'Administradora' : 'Fisioterapeuta parceira'}</b> · Modo:{' '}
+            <b>{perfilUsuario === 'ADMIN' ? 'Administradora' : 'Fisioterapeuta parceira'}</b> · Modo:{' '}
             <b>{apiOnline ? 'Conectado à API NestJS' : 'Demonstração local'}</b>
           </p>
           <div className="inline-actions">
-            <Button variant="primary" onClick={onOpenAuth}>
+            <Botao variante="primary" onClick={aoAbrirAutenticacao}>
               Trocar perfil / Autenticar na API
-            </Button>
-            <Button onClick={onReset}>Recarregar dados</Button>
+            </Botao>
+            <Botao onClick={aoRestaurar}>Recarregar dados</Botao>
           </div>
         </div>
-      </Panel>
+      </Painel>
     </>
   );
 }

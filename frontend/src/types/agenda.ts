@@ -1,25 +1,25 @@
-export type Role = 'ADMIN' | 'PARTNER';
+export type Perfil = 'ADMIN' | 'PARTNER';
 
-export type SessionStatus = 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED';
+export type StatusSessao = 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED';
 
-export type SeriesEditScope = 'SINGLE' | 'THIS_AND_FUTURE' | 'ALL';
+export type EscopoEdicaoSerie = 'SINGLE' | 'THIS_AND_FUTURE' | 'ALL';
 
-export type RepeatMonths = 0 | 1 | 2 | 3;
+export type MesesRepeticao = 0 | 1 | 2 | 3;
 
-export interface AuthProfessional {
+export interface ProfissionalAutenticado {
   id: string;
   name: string;
-  role: Role;
+  role: Perfil;
 }
 
-export interface LoginResponse {
+export interface RespostaLogin {
   accessToken: string;
   tokenType: 'Bearer';
   expiresIn: number;
-  professional: AuthProfessional;
+  professional: ProfissionalAutenticado;
 }
 
-export interface ApiSession {
+export interface SessaoApi {
   id: string;
   patientId: string;
   professionalId: string;
@@ -28,43 +28,43 @@ export interface ApiSession {
   startsAt: string;
   endsAt: string;
   timeZone: string;
-  status: SessionStatus;
+  status: StatusSessao;
   statusUpdatedAt?: string | null;
   statusUpdatedById?: string | null;
 }
 
-export interface ApiSessionStatusChange {
+export interface AlteracaoStatusSessaoApi {
   id: string;
   sessionId: string;
-  previousStatus: SessionStatus | null;
-  newStatus: SessionStatus;
+  previousStatus: StatusSessao | null;
+  newStatus: StatusSessao;
   changedById: string;
   changedBy: {
     id: string;
     name: string;
-    role: Role;
+    role: Perfil;
   };
   changedAt: string;
 }
 
-export interface ApiSeriesCreateResponse {
+export interface RespostaCriacaoSerieApi {
   seriesId: string;
   repeatMonths: number;
-  items: ApiSession[];
+  items: SessaoApi[];
 }
 
-export interface PatientCatalogItem {
+export interface ItemCatalogoPaciente {
   id: string;
   name: string;
 }
 
-export interface ProfessionalCatalogItem {
+export interface ItemCatalogoProfissional {
   id: string;
   name: string;
-  role?: Role;
+  role?: Perfil;
 }
 
-export interface ApiErrorDetail {
+export interface DetalheErroApi {
   field: string;
   message: string;
   startsAt?: string;
@@ -72,10 +72,10 @@ export interface ApiErrorDetail {
   conflictingSessionId?: string;
 }
 
-export interface ApiErrorPayload {
+export interface RespostaErroApi {
   error: {
     code: string;
     message: string;
-    details: ApiErrorDetail[];
+    details: DetalheErroApi[];
   };
 }

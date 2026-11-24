@@ -1,114 +1,114 @@
 import type {
-  ApiErrorDetail,
-  ApiErrorPayload,
-  ApiSeriesCreateResponse,
-  ApiSession,
-  ApiSessionStatusChange,
-  AuthProfessional,
-  LoginResponse,
-  PatientCatalogItem,
-  ProfessionalCatalogItem,
-  SeriesEditScope,
-  SessionStatus,
+  DetalheErroApi,
+  RespostaErroApi,
+  RespostaCriacaoSerieApi,
+  SessaoApi,
+  AlteracaoStatusSessaoApi,
+  ProfissionalAutenticado,
+  RespostaLogin,
+  ItemCatalogoPaciente,
+  ItemCatalogoProfissional,
+  EscopoEdicaoSerie,
+  StatusSessao,
 } from '../types/agenda';
 
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3333/api/v1').replace(/\/$/, '');
+const URL_BASE_API = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3333/api/v1').replace(/\/$/, '');
 
-export class ApiClientError extends Error {
+export class ErroClienteApi extends Error {
   readonly status: number;
   readonly code: string;
-  readonly details: ApiErrorDetail[];
+  readonly details: DetalheErroApi[];
 
-  constructor(status: number, payload?: ApiErrorPayload) {
-    super(payload?.error?.message || 'Falha na comunicação com o servidor.');
+  constructor(status: number, dadosEnvio?: RespostaErroApi) {
+    super(dadosEnvio?.error?.message || 'Falha na comunicação com o servidor.');
     this.status = status;
-    this.code = payload?.error?.code || 'INTERNAL_ERROR';
-    this.details = payload?.error?.details || [];
+    this.code = dadosEnvio?.error?.code || 'INTERNAL_ERROR';
+    this.details = dadosEnvio?.error?.details || [];
   }
 }
 
-async function requestJson<T>(
-  path: string,
-  options: { method?: string; token?: string | null; body?: unknown } = {},
+async function requisitarJson<T>(
+  caminho: string,
+  opcoes: { method?: string; token?: string | null; body?: unknown } = {},
 ): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method: options.method || 'GET',
+  const resposta = await fetch(`${URL_BASE_API}${caminho}`, {
+    method: opcoes.method || 'GET',
     headers: {
-      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+      ...(opcoes.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(opcoes.token ? { Authorization: `Bearer ${opcoes.token}` } : {}),
     },
-    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+    ...(opcoes.body !== undefined ? { body: JSON.stringify(opcoes.body) } : {}),
   });
 
-  if (response.status === 204) {
+  if (resposta.status === 204) {
     return undefined as T;
   }
 
-  let data: unknown = null;
+  let dados: unknown = null;
   try {
-    data = await response.json();
+    dados = await resposta.json();
   } catch {
-    data = null;
+    dados = null;
   }
 
-  if (!response.ok) {
-    throw new ApiClientError(response.status, data as ApiErrorPayload);
+  if (!resposta.ok) {
+    throw new ErroClienteApi(resposta.status, dados as RespostaErroApi);
   }
 
-  return data as T;
+  return dados as T;
 }
 
-export const agendaApi = {
-  baseUrl: API_BASE_URL,
+export const apiAgenda = {
+  baseUrl: URL_BASE_API,
 
-  login(email: string, password: string): Promise<LoginResponse> {
-    return requestJson<LoginResponse>('/auth/login', {
+  entrar(email: string, senha: string): Promise<RespostaLogin> {
+    return requisitarJson<RespostaLogin>('/auth/login', {
       method: 'POST',
-      body: { email, password },
+      body: { email, password: senha },
     });
   },
 
-  me(token: string): Promise<AuthProfessional> {
-    return requestJson<AuthProfessional>('/auth/me', { token });
+  obterPerfil(token: string): Promise<ProfissionalAutenticado> {
+    return requisitarJson<ProfissionalAutenticado>('/auth/me', { token });
   },
 
-  logout(token: string): Promise<void> {
-    return requestJson<void>('/auth/logout', { method: 'POST', token });
+  sair(token: string): Promise<void> {
+    return requisitarJson<void>('/auth/logout', { method: 'POST', token });
   },
 
-  listPatients(token: string): Promise<{ items: PatientCatalogItem[] }> {
-    return requestJson<{ items: PatientCatalogItem[] }>('/patients', { token });
+  listarPacientes(token: string): Promise<{ items: ItemCatalogoPaciente[] }> {
+    return requisitarJson<{ items: ItemCatalogoPaciente[] }>('/patients', { token });
   },
 
-  listProfessionals(token: string): Promise<{ items: ProfessionalCatalogItem[] }> {
-    return requestJson<{ items: ProfessionalCatalogItem[] }>('/professionals', { token });
+  listarProfissionais(token: string): Promise<{ items: ItemCatalogoProfissional[] }> {
+    return requisitarJson<{ items: ItemCatalogoProfissional[] }>('/professionals', { token });
   },
 
-  listSessionsByWeek(
+  listarSessoesPorSemana(
     token: string,
-    weekDate: string,
-    timeZone = 'America/Fortaleza',
-    professionalId?: string,
-  ): Promise<{ items: ApiSession[] }> {
-    const params = new URLSearchParams({ week: weekDate, timeZone });
-    if (professionalId) params.set('professionalId', professionalId);
-    return requestJson<{ items: ApiSession[] }>(`/sessions?${params.toString()}`, { token });
+    dataSemana: string,
+    fusoHorario = 'America/Fortaleza',
+    idProfissional?: string,
+  ): Promise<{ items: SessaoApi[] }> {
+    const parametros = new URLSearchParams({ week: dataSemana, timeZone: fusoHorario });
+    if (idProfissional) parametros.set('professionalId', idProfissional);
+    return requisitarJson<{ items: SessaoApi[] }>(`/sessions?${parametros.toString()}`, { token });
   },
 
-  listSessionsByDate(
+  listarSessoesPorData(
     token: string,
-    date: string,
-    timeZone = 'America/Fortaleza',
-    professionalId?: string,
-  ): Promise<{ items: ApiSession[] }> {
-    const params = new URLSearchParams({ date, timeZone });
-    if (professionalId) params.set('professionalId', professionalId);
-    return requestJson<{ items: ApiSession[] }>(`/sessions?${params.toString()}`, { token });
+    dados: string,
+    fusoHorario = 'America/Fortaleza',
+    idProfissional?: string,
+  ): Promise<{ items: SessaoApi[] }> {
+    const parametros = new URLSearchParams({ date: dados, timeZone: fusoHorario });
+    if (idProfissional) parametros.set('professionalId', idProfissional);
+    return requisitarJson<{ items: SessaoApi[] }>(`/sessions?${parametros.toString()}`, { token });
   },
 
-  createSession(
+  criarSessao(
     token: string,
-    payload: {
+    dadosEnvio: {
       patientId: string;
       professionalId: string;
       packageId?: string | null;
@@ -116,17 +116,17 @@ export const agendaApi = {
       endsAt: string;
       timeZone: string;
     },
-  ): Promise<ApiSession> {
-    return requestJson<ApiSession>('/sessions', {
+  ): Promise<SessaoApi> {
+    return requisitarJson<SessaoApi>('/sessions', {
       method: 'POST',
       token,
-      body: payload,
+      body: dadosEnvio,
     });
   },
 
-  createSeries(
+  criarSerie(
     token: string,
-    payload: {
+    dadosEnvio: {
       patientId: string;
       professionalId: string;
       packageId?: string | null;
@@ -135,54 +135,54 @@ export const agendaApi = {
       timeZone: string;
       repeatMonths: 1 | 2 | 3;
     },
-  ): Promise<ApiSeriesCreateResponse> {
-    return requestJson<ApiSeriesCreateResponse>('/sessions/series', {
+  ): Promise<RespostaCriacaoSerieApi> {
+    return requisitarJson<RespostaCriacaoSerieApi>('/sessions/series', {
       method: 'POST',
       token,
-      body: payload,
+      body: dadosEnvio,
     });
   },
 
-  rescheduleSession(
+  reagendarSessao(
     token: string,
-    sessionId: string,
-    payload: {
+    idSessao: string,
+    dadosEnvio: {
       startsAt: string;
       endsAt: string;
       timeZone?: string;
       professionalId?: string;
-      scope?: SeriesEditScope;
+      scope?: EscopoEdicaoSerie;
     },
-  ): Promise<ApiSession & { updatedItems?: ApiSession[] }> {
-    return requestJson<ApiSession & { updatedItems?: ApiSession[] }>(`/sessions/${sessionId}`, {
+  ): Promise<SessaoApi & { updatedItems?: SessaoApi[] }> {
+    return requisitarJson<SessaoApi & { updatedItems?: SessaoApi[] }>(`/sessions/${idSessao}`, {
       method: 'PATCH',
       token,
-      body: payload,
+      body: dadosEnvio,
     });
   },
 
-  updateSessionStatus(
+  atualizarStatusSessao(
     token: string,
-    sessionId: string,
-    status: SessionStatus,
-    scope: SeriesEditScope = 'SINGLE',
-  ): Promise<ApiSession & { updatedItems?: ApiSession[] }> {
-    return requestJson<ApiSession & { updatedItems?: ApiSession[] }>(
-      `/sessions/${sessionId}/status`,
+    idSessao: string,
+    status: StatusSessao,
+    escopo: EscopoEdicaoSerie = 'SINGLE',
+  ): Promise<SessaoApi & { updatedItems?: SessaoApi[] }> {
+    return requisitarJson<SessaoApi & { updatedItems?: SessaoApi[] }>(
+      `/sessions/${idSessao}/status`,
       {
         method: 'PATCH',
         token,
-        body: { status, scope },
+        body: { status, scope: escopo },
       },
     );
   },
 
-  listSessionStatusHistory(
+  listarHistoricoStatusSessao(
     token: string,
-    sessionId: string,
-  ): Promise<{ items: ApiSessionStatusChange[] }> {
-    return requestJson<{ items: ApiSessionStatusChange[] }>(
-      `/sessions/${sessionId}/status-history`,
+    idSessao: string,
+  ): Promise<{ items: AlteracaoStatusSessaoApi[] }> {
+    return requisitarJson<{ items: AlteracaoStatusSessaoApi[] }>(
+      `/sessions/${idSessao}/status-history`,
       { token },
     );
   },
