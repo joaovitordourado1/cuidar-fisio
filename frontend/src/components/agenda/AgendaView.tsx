@@ -322,21 +322,6 @@ export function AgendaView({
             ) : (
               <div className="empty">Agenda livre neste dia.</div>
             )}
-
-            <div className="legend legend-compact">
-              <span>
-                <i className="dot" /> Confirmado
-              </span>
-              <span>
-                <i className="dot green" /> Realizado
-              </span>
-              <span>
-                <i className="dot orange" /> Faltou
-              </span>
-              <span>
-                <i className="dot red" /> Desmarcado
-              </span>
-            </div>
           </div>
         </div>
       </div>
