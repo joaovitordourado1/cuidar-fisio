@@ -73,7 +73,7 @@ Se `cuidar_test` já existir, pule o comando `createdb`. Os testes exigem esse b
 
 Encerre a API com `Ctrl+C`; na raiz, `docker compose down` para o banco preservando seus dados. Use apenas informações fictícias no ambiente local e nos testes.
 
-**Escopo atual:** estão implementados a rota de saúde, o esquema inicial e o controle de acesso por perfis. Operações de pacientes, agenda, pacotes e prontuário, restrições de concorrência e integração com o frontend ainda serão implementadas. O recurso financeiro ainda não fornece dados: a parceira recebe `403` e a administradora recebe `501`. O limite de tentativas de login fica em memória e vale por processo; implantação com múltiplas instâncias exige uma estratégia compartilhada. A base não está pronta para dados reais ou produção.
+**Escopo atual:** estão implementados a rota de saúde, o esquema inicial, o controle de acesso por perfis e as operações de agenda (`GET /sessions`, `POST /sessions`, `PATCH /sessions/:id`, `PATCH /sessions/:id/status`, `POST /sessions/:id/cancel`) com proteção de conflito concorrente por intervalo semiaberto no PostgreSQL. Operações de pacientes, recorrências, pacotes e prontuário e integração com o frontend ainda serão implementadas. O recurso financeiro ainda não fornece dados: a parceira recebe `403` e a administradora recebe `501`. O limite de tentativas de login fica em memória e vale por processo; implantação com múltiplas instâncias exige uma estratégia compartilhada. A base não está pronta para dados reais ou produção.
 
 ## Executar o protótipo
 

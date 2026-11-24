@@ -1,6 +1,6 @@
 # Contrato inicial da API — Demo Web II
 
-Este documento é o acordo para implementação paralela, versão `v1`. Estão implementados a verificação de saúde, login, identificação, logout e controle de acesso; os endpoints de pacientes, pacotes e sessões abaixo ainda são contratos de trabalho. O frontend atual continua no armazenamento local. Não enviar dados reais para o ambiente de desenvolvimento.
+Este documento é o acordo para implementação paralela, versão `v1`. Estão implementados a verificação de saúde, login, identificação, logout, controle de acesso e o módulo de agenda (consulta por período/data/semana, criação, remarcação, cancelamento e proteção contra conflitos concorrentes); os endpoints de pacientes, pacotes e prontuário ainda são contratos de trabalho. O frontend atual continua no armazenamento local. Não enviar dados reais para o ambiente de desenvolvimento.
 
 ## Convenções compartilhadas
 
@@ -42,9 +42,11 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 | `POST /patients` | Cadastrar paciente | `201 {"id":"<uuid>","name":"Paciente Exemplo"}`; corpo `{"name":"Paciente Exemplo"}` |
 | `GET /professionals` | Listar profissionais acessíveis | `200 {"items":[{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo"}]}` |
 | `GET /packages?patientId=<uuid>` | Listar pacotes do paciente autorizado | `200 {"items":[{"id":"44444444-4444-4444-8444-444444444444","patientId":"33333333-3333-4333-8333-333333333333","totalSessions":10}]}` |
-| `GET /sessions?from=<instante>&to=<instante>` | Listar agenda autorizada por interseção com período semiaberto; ambos obrigatórios | `200 {"items":[<sessão>]}` |
-| `POST /sessions` | Criar uma sessão, começando como `CONFIRMED` | `201 <sessão>`; conflito `409 SCHEDULE_CONFLICT` |
-| `PATCH /sessions/{sessionId}/status` | Alterar status, com autorização e regras de consumo | corpo `{"status":"COMPLETED"}`; `200 <sessão>` |
+| `GET /sessions?from=<instante>&to=<instante>` | Listar agenda autorizada por interseção com período semiaberto `[from, to)` (ou por `date=YYYY-MM-DD` / `week=YYYY-MM-DD` com `timeZone` opcional); **já implementada** | `200 {"items":[<sessão>]}` |
+| `POST /sessions` | Criar uma sessão com duração variável, começando como `CONFIRMED`; **já implementada** | `201 <sessão>`; conflito `409 SCHEDULE_CONFLICT` |
+| `PATCH /sessions/{sessionId}` | Remarcar início/fim (e opcionalmente fuso ou profissional, quando autorizado); **já implementada** | corpo `{"startsAt":"<instante>","endsAt":"<instante>"}`; `200 <sessão>`; conflito `409 SCHEDULE_CONFLICT` |
+| `PATCH /sessions/{sessionId}/status` | Alterar status (ex.: `CANCELLED` para desmarcar e liberar o intervalo sem apagar histórico); **já implementada** | corpo `{"status":"CANCELLED"}`; `200 <sessão>` |
+| `POST /sessions/{sessionId}/cancel` | Atalho semântico para cancelar sessão e liberar o intervalo preservando o registro; **já implementada** | `200 <sessão>` com `status: "CANCELLED"` |
 
 As listas retornam `items: []` quando vazias. Paginação, recorrências, alterações de sessão, criação de pacotes e prontuário ainda exigem contrato próprio antes da implementação. Todas as rotas previstas, exceto health e login, exigem token.
 
