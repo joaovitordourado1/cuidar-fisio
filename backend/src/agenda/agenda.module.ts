@@ -1,11 +1,21 @@
 import { Module } from '@nestjs/common';
-import { AgendaCatalogController } from './agenda-catalog.controller';
-import { AgendaController } from './agenda.controller';
-import { AgendaService } from './agenda.service';
+import { ServicoAtendimentosAgenda } from './agenda-atendimentos.service';
+import { ControladorCatalogoAgenda } from './agenda-catalogo.controller';
+import { ServicoConflitosAgenda } from './agenda-conflitos.service';
+import { ServicoFrequenciaAgenda } from './agenda-frequencia.service';
+import { ServicoRecorrenciasAgenda } from './agenda-recorrencias.service';
+import { ServicoRegrasAgenda } from './agenda-regras.service';
+import { ControladorAgenda } from './agenda.controller';
 
 @Module({
-  controllers: [AgendaController, AgendaCatalogController],
-  providers: [AgendaService],
-  exports: [AgendaService],
+  controllers: [ControladorAgenda, ControladorCatalogoAgenda],
+  providers: [
+    ServicoAtendimentosAgenda,
+    ServicoRecorrenciasAgenda,
+    ServicoFrequenciaAgenda,
+    ServicoRegrasAgenda,
+    ServicoConflitosAgenda,
+  ],
+  exports: [ServicoAtendimentosAgenda, ServicoRecorrenciasAgenda, ServicoFrequenciaAgenda],
 })
-export class AgendaModule {}
+export class ModuloAgenda {}

@@ -1,65 +1,71 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
-import { Role } from '@prisma/client';
+import { Role as Perfil } from '@prisma/client';
 import { Roles } from '../access/access.decorators';
-import { AuthenticatedRequest } from '../access/access.types';
-import { AgendaService } from './agenda.service';
+import { AuthenticatedRequest as RequisicaoAutenticada } from '../access/access.types';
+import { ServicoAtendimentosAgenda } from './agenda-atendimentos.service';
+import { ServicoFrequenciaAgenda } from './agenda-frequencia.service';
+import { ServicoRecorrenciasAgenda } from './agenda-recorrencias.service';
 
-@Roles(Role.ADMIN, Role.PARTNER)
+@Roles(Perfil.ADMIN, Perfil.PARTNER)
 @Controller('sessions')
-export class AgendaController {
-  constructor(private readonly agenda: AgendaService) {}
+export class ControladorAgenda {
+  constructor(
+    private readonly atendimentos: ServicoAtendimentosAgenda,
+    private readonly recorrencias: ServicoRecorrenciasAgenda,
+    private readonly frequencia: ServicoFrequenciaAgenda,
+  ) {}
 
   @Get()
-  list(@Req() request: AuthenticatedRequest, @Query() query: unknown) {
-    return this.agenda.listSessions(request.user, query);
+  listar(@Req() requisicao: RequisicaoAutenticada, @Query() consulta: unknown) {
+    return this.atendimentos.listarAtendimentos(requisicao.user, consulta);
   }
 
   @Post()
   @HttpCode(201)
-  create(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
-    return this.agenda.createSession(request.user, body);
+  criar(@Req() requisicao: RequisicaoAutenticada, @Body() corpo: unknown) {
+    return this.atendimentos.criarAtendimento(requisicao.user, corpo);
   }
 
-  @Roles(Role.ADMIN)
+  @Roles(Perfil.ADMIN)
   @Post('series')
   @HttpCode(201)
-  createSeries(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
-    return this.agenda.createRecurringSeries(request.user, body);
+  criarSerie(@Req() requisicao: RequisicaoAutenticada, @Body() corpo: unknown) {
+    return this.recorrencias.criarSerieRecorrente(requisicao.user, corpo);
   }
 
   @Patch(':sessionId')
-  reschedule(
-    @Req() request: AuthenticatedRequest,
-    @Param('sessionId') sessionId: string,
-    @Body() body: unknown,
+  remarcar(
+    @Req() requisicao: RequisicaoAutenticada,
+    @Param('sessionId') idAtendimento: string,
+    @Body() corpo: unknown,
   ) {
-    return this.agenda.rescheduleSession(request.user, sessionId, body);
+    return this.atendimentos.remarcarAtendimento(requisicao.user, idAtendimento, corpo);
   }
 
   @Patch(':sessionId/status')
-  updateStatus(
-    @Req() request: AuthenticatedRequest,
-    @Param('sessionId') sessionId: string,
-    @Body() body: unknown,
+  alterarStatus(
+    @Req() requisicao: RequisicaoAutenticada,
+    @Param('sessionId') idAtendimento: string,
+    @Body() corpo: unknown,
   ) {
-    return this.agenda.updateStatus(request.user, sessionId, body);
+    return this.frequencia.alterarStatus(requisicao.user, idAtendimento, corpo);
   }
 
   @Get(':sessionId/status-history')
-  listStatusHistory(
-    @Req() request: AuthenticatedRequest,
-    @Param('sessionId') sessionId: string,
+  listarHistoricoStatus(
+    @Req() requisicao: RequisicaoAutenticada,
+    @Param('sessionId') idAtendimento: string,
   ) {
-    return this.agenda.listStatusChanges(request.user, sessionId);
+    return this.frequencia.listarHistoricoStatus(requisicao.user, idAtendimento);
   }
 
   @Post(':sessionId/cancel')
   @HttpCode(200)
-  cancel(
-    @Req() request: AuthenticatedRequest,
-    @Param('sessionId') sessionId: string,
-    @Body() body?: unknown,
+  cancelar(
+    @Req() requisicao: RequisicaoAutenticada,
+    @Param('sessionId') idAtendimento: string,
+    @Body() corpo?: unknown,
   ) {
-    return this.agenda.cancelSession(request.user, sessionId, body);
+    return this.frequencia.cancelarAtendimento(requisicao.user, idAtendimento, corpo);
   }
 }
