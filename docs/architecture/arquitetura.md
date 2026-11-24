@@ -45,6 +45,8 @@ No frontend, migrar o visual e os fluxos do protótipo para componentes React, c
 
 No backend, começar com `module`, `controller`, `service` e DTOs por funcionalidade. Um módulo não deve depender dos detalhes internos de outro; use operações públicas do módulo ou um caso de uso que coordene os dois.
 
+A implementação atual da agenda fica em `backend/src/agenda/`: o controlador encaminha as requisições aos serviços de atendimentos, recorrências e frequência; validações e regras compartilhadas ficam em arquivos próprios. Os identificadores internos estão em português. Os nomes de rotas, campos HTTP e modelos do Prisma seguem os contratos existentes. Os serviços de domínio são exportados pelo módulo de agenda; integrações internas antigas com `AgendaService` devem usar os serviços específicos.
+
 ### Regras que precisam sobreviver a requisições concorrentes
 
 1. **Agenda com duração variável.** Aceitar início e fim com fuso no contrato, persistir os instantes e usar intervalo semiaberto `[início, fim)`: para a mesma profissional, 17h20–17h50 conflita com 17h40–18h10, mas não com 17h50–18h20. Validar na API para devolver erro legível e garantir no PostgreSQL com uma restrição de exclusão por profissional e intervalo nas sessões que ocupam a agenda. Cancelar libera a vaga sem apagar o registro. A série usa a mesma proteção, preserva o horário local e não reescreve ocorrências passadas.

@@ -27,7 +27,7 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 {"error":{"code":"VALIDATION_ERROR","message":"Dados inválidos.","details":[{"field":"endsAt","message":"Deve ser posterior ao início."}]}}
 ```
 
-`details` é uma lista, vazia quando não houver detalhes por campo. Códigos: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 PATIENT_CONFLICT` ou `CONFLICT`, `409 SCHEDULE_CONFLICT` (previsto), `429 TOO_MANY_REQUESTS`, `500 INTERNAL_ERROR`, `501 NOT_IMPLEMENTED`, `503 SERVICE_UNAVAILABLE`. O servidor pode usar `404` para não revelar existência de recurso fora do escopo. Não expor rastreamentos, SQL, credenciais ou dados clínicos nos erros.
+`details` é uma lista, vazia quando não houver detalhes por campo. Códigos: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 PATIENT_CONFLICT`, `409 CONFLICT`, `409 SCHEDULE_CONFLICT`, `429 TOO_MANY_REQUESTS`, `500 INTERNAL_ERROR`, `501 NOT_IMPLEMENTED`, `503 SERVICE_UNAVAILABLE`. O servidor pode usar `404` para não revelar existência de recurso fora do escopo. Não expor rastreamentos, SQL, credenciais ou dados clínicos nos erros.
 
 ## Rotas previstas
 
@@ -55,7 +55,9 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 | `GET /sessions/{sessionId}/status-history` | Consultar trilha de auditoria das mudanças de status da sessão autorizada; **já implementada** | `200 {"items":[{"id":"<uuid>","sessionId":"<uuid>","previousStatus":"CONFIRMED","newStatus":"COMPLETED","changedById":"<uuid>","changedBy":{"id":"<uuid>","name":"...","role":"..."},"changedAt":"<instante>"}]}` |
 | `POST /sessions/{sessionId}/cancel` | Atalho semântico para cancelar sessão (ou próximas da série via `scope`) e liberar o intervalo preservando o registro; **já implementada** | `200 <sessão>` com `status: "CANCELLED"` |
 
-As listas retornam `items: []` quando vazias. Em pacientes, `page` começa em 1 e `limit` varia entre 1 e 50, com padrão 20; a listagem contém somente identificador e nome. A busca recebe `q` no corpo, evitando nomes na URL; não registrar corpos de requisição ou resposta em logs. Administradora e parceira podem listar, consultar e editar todos os pacientes nesta entrega; apenas a administradora pode criar. As respostas de pacientes e avaliações usam `Cache-Control: no-store`. Recorrências, alterações de sessão, criação de pacotes e evoluções ainda exigem contrato próprio antes da implementação. Todas as rotas previstas, exceto health e login, exigem token.
+Ao alterar, remarcar ou cancelar atendimentos, uma mudança concorrente no mesmo registro pode retornar `409 CONFLICT`; o cliente deve atualizar os dados antes de tentar novamente. Em operações de série, uma ocorrência alterada concorrentemente cancela a operação inteira, sem alterações parciais ou histórico duplicado. `409 SCHEDULE_CONFLICT` continua identificando um horário ocupado.
+
+As listas retornam `items: []` quando vazias. Em pacientes, `page` começa em 1 e `limit` varia entre 1 e 50, com padrão 20; a listagem contém somente identificador e nome. A busca recebe `q` no corpo, evitando nomes na URL; não registrar corpos de requisição ou resposta em logs. Administradora e parceira podem listar, consultar e editar todos os pacientes nesta entrega; apenas a administradora pode criar. As respostas de pacientes e avaliações usam `Cache-Control: no-store`. Criação de pacotes e evoluções ainda exigem contrato próprio antes da implementação. Todas as rotas previstas, exceto health e login, exigem token.
 
 ### Avaliações e histórico clínico
 
