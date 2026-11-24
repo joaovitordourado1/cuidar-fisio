@@ -79,3 +79,14 @@ export interface RespostaErroApi {
     details: DetalheErroApi[];
   };
 }
+
+export interface DadosFormularioSessao {
+  sessionId?: string;
+  patientId: string;
+  professionalId: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  repeatMonths?: MesesRepeticao;
+  scope?: EscopoEdicaoSerie;
+}

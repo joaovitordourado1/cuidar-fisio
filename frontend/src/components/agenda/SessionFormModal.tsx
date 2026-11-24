@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type {
+  DadosFormularioSessao,
   DetalheErroApi,
   SessaoApi,
   ItemCatalogoPaciente,
@@ -22,17 +23,6 @@ import { Botao } from '../ui/Button';
 import { CampoFormulario } from '../ui/FormField';
 import { JanelaModal } from '../ui/ModalDialog';
 
-export interface DadosFormularioSessao {
-  sessionId?: string;
-  patientId: string;
-  professionalId: string;
-  startsAt: string;
-  endsAt: string;
-  timeZone: string;
-  repeatMonths?: MesesRepeticao;
-  scope?: EscopoEdicaoSerie;
-}
-
 export interface PropriedadesModalFormularioSessao {
   sessaoInicial?: SessaoApi | null;
   dataPadrao: string;
@@ -53,14 +43,14 @@ const DURACOES_PREDEFINIDAS = [
 ];
 
 export function ModalFormularioSessao({
-  sessaoInicial: sessaoInicial,
-  dataPadrao: dataPadrao,
-  pacientes: pacientes,
-  profissionais: profissionais,
-  idUsuarioAtual: idUsuarioAtual,
-  perfilUsuarioAtual: perfilUsuarioAtual,
-  aoFechar: aoFechar,
-  aoEnviar: aoEnviar,
+  sessaoInicial,
+  dataPadrao,
+  pacientes,
+  profissionais,
+  idUsuarioAtual,
+  perfilUsuarioAtual,
+  aoFechar,
+  aoEnviar,
 }: PropriedadesModalFormularioSessao) {
   const estaEditando = Boolean(sessaoInicial);
   const pertenceASerie = Boolean(sessaoInicial?.seriesId);
