@@ -511,12 +511,23 @@ export function CuidarApp() {
     const target = sessions.find((s) => s.id === sessionId);
     if (!target) return;
 
+    if (currentUser.role === 'PARTNER' && target.professionalId !== currentUser.id) {
+      throw new Error('Acesso negado: você só pode alterar a própria agenda.');
+    }
+
+    const nowIso = new Date().toISOString();
+
     if (scope !== 'SINGLE' && target.seriesId && nextStatus === 'CANCELLED') {
       setSessions((prev) =>
         prev.map((s) => {
           if (s.seriesId !== target.seriesId || s.status !== 'CONFIRMED') return s;
           if (scope === 'THIS_AND_FUTURE' && s.startsAt < target.startsAt) return s;
-          return { ...s, status: 'CANCELLED' };
+          return {
+            ...s,
+            status: 'CANCELLED',
+            statusUpdatedAt: nowIso,
+            statusUpdatedById: currentUser.id,
+          };
         }),
       );
       showToast('Ocorrências da série canceladas.');
@@ -536,7 +547,16 @@ export function CuidarApp() {
       }
     }
     setSessions((prev) =>
-      prev.map((s) => (s.id === sessionId ? { ...s, status: nextStatus } : s)),
+      prev.map((s) =>
+        s.id === sessionId
+          ? {
+              ...s,
+              status: nextStatus,
+              statusUpdatedAt: nowIso,
+              statusUpdatedById: currentUser.id,
+            }
+          : s,
+      ),
     );
     showToast('Status atualizado.');
   };
@@ -607,6 +627,13 @@ export function CuidarApp() {
             onCreateOrReschedule={handleCreateOrReschedule}
             onUpdateStatus={handleUpdateStatus}
             onCancelSession={handleCancelSession}
+            onLoadStatusHistory={async (sessionId) => {
+              if (token && apiOnline) {
+                const res = await agendaApi.listSessionStatusHistory(token, sessionId);
+                return res.items;
+              }
+              return [];
+            }}
           />
         )}
 

@@ -3,6 +3,7 @@ import type {
   ApiErrorPayload,
   ApiSeriesCreateResponse,
   ApiSession,
+  ApiSessionStatusChange,
   AuthProfessional,
   LoginResponse,
   PatientCatalogItem,
@@ -173,6 +174,16 @@ export const agendaApi = {
         token,
         body: { status, scope },
       },
+    );
+  },
+
+  listSessionStatusHistory(
+    token: string,
+    sessionId: string,
+  ): Promise<{ items: ApiSessionStatusChange[] }> {
+    return requestJson<{ items: ApiSessionStatusChange[] }>(
+      `/sessions/${sessionId}/status-history`,
+      { token },
     );
   },
 };
