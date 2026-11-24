@@ -19,12 +19,18 @@ enum SessionStatus {
   CANCELLED
 }
 
+enum AssessmentType {
+  RESPIRATORY
+  MOTOR
+}
+
 model Professional {
-  id       String    @id @default(uuid()) @db.Uuid
-  name     String
-  role     Role
-  sessions Session[]
-  account  Account?
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String
+  role        Role
+  sessions    Session[]
+  account     Account?
+  assessments Assessment[]
 }
 
 model Account {
@@ -49,15 +55,36 @@ model AuthSession {
 }
 
 model Patient {
-  id        String    @id @default(uuid()) @db.Uuid
-  name      String
-  birthDate DateTime? @db.Date
-  cpf       String?   @unique @db.VarChar(11)
-  phone     String?   @db.VarChar(11)
-  address   String?
-  guardian  String?
-  packages  Package[]
-  sessions  Session[]
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String
+  birthDate   DateTime?    @db.Date
+  cpf         String?      @unique @db.VarChar(11)
+  phone       String?      @db.VarChar(11)
+  address     String?
+  guardian    String?
+  packages    Package[]
+  sessions    Session[]
+  assessments Assessment[]
+}
+
+model Assessment {
+  id                 String         @id @default(uuid()) @db.Uuid
+  patientId          String         @db.Uuid
+  authorId           String         @db.Uuid
+  type               AssessmentType
+  assessmentDate     DateTime       @db.Date
+  complaint          String
+  history            String?
+  goals              String?
+  respiratoryPattern String?
+  respiratoryEffort  String?
+  motorMovement      String?
+  motorBalance       String?
+  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
+  patient            Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  author             Professional   @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([patientId, assessmentDate, createdAt, id])
 }
 
 model Package {

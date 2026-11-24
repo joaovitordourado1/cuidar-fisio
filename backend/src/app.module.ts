@@ -4,6 +4,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { AccessModule } from './access/access.module';
 import { FinanceController } from './finance/finance.controller';
 import { PatientsModule } from './patients/patients.module';
+import { AssessmentsModule } from './assessments/assessments.module';
 
-@Module({ imports: [PrismaModule, AccessModule, PatientsModule], controllers: [HealthController, FinanceController] })
+@Module({ imports: [PrismaModule, AccessModule, PatientsModule, AssessmentsModule], controllers: [HealthController, FinanceController] })
 export class AppModule {}
