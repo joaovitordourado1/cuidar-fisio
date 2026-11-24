@@ -20,6 +20,13 @@ export class AgendaController {
     return this.agenda.createSession(request.user, body);
   }
 
+  @Roles(Role.ADMIN)
+  @Post('series')
+  @HttpCode(201)
+  createSeries(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+    return this.agenda.createRecurringSeries(request.user, body);
+  }
+
   @Patch(':sessionId')
   reschedule(
     @Req() request: AuthenticatedRequest,
@@ -40,7 +47,11 @@ export class AgendaController {
 
   @Post(':sessionId/cancel')
   @HttpCode(200)
-  cancel(@Req() request: AuthenticatedRequest, @Param('sessionId') sessionId: string) {
-    return this.agenda.cancelSession(request.user, sessionId);
+  cancel(
+    @Req() request: AuthenticatedRequest,
+    @Param('sessionId') sessionId: string,
+    @Body() body?: unknown,
+  ) {
+    return this.agenda.cancelSession(request.user, sessionId, body);
   }
 }

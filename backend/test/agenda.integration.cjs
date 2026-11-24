@@ -116,6 +116,21 @@ test('agenda: consulta por semana e data, agendamento com duração variável, c
       assert.equal(invalidEqual.status, 400);
       assert.equal(invalidEqual.data.error.code, 'VALIDATION_ERROR');
 
+      const invalidPast = await call('/sessions', {
+        method: 'POST',
+        token: adminToken,
+        body: {
+          patientId: patientAId,
+          professionalId: adminId,
+          startsAt: '2020-01-10T10:00:00-03:00',
+          endsAt: '2020-01-10T10:30:00-03:00',
+          timeZone: 'America/Fortaleza',
+        },
+      });
+      assert.equal(invalidPast.status, 400);
+      assert.equal(invalidPast.data.error.code, 'VALIDATION_ERROR');
+      assert.ok(invalidPast.data.error.details.some((d) => d.field === 'startsAt'));
+
       const invalidPackageOwner = await call('/sessions', {
         method: 'POST',
         token: adminToken,

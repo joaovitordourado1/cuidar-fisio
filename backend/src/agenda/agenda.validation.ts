@@ -3,7 +3,12 @@ import { BadRequestException } from '@nestjs/common';
 export interface FieldDetail {
   field: string;
   message: string;
+  startsAt?: string;
+  endsAt?: string;
+  conflictingSessionId?: string;
 }
+
+export type SeriesEditScope = 'SINGLE' | 'THIS_AND_FUTURE' | 'ALL';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RFC3339_OFFSET_REGEX = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -28,6 +33,20 @@ export function isValidTimeZone(value: unknown): value is string {
   }
 }
 
+export function isValidRepeatMonths(value: unknown): value is 1 | 2 | 3 {
+  return value === 1 || value === 2 || value === 3;
+}
+
+export function parseSeriesScope(rawScope: unknown): SeriesEditScope | null {
+  if (rawScope === undefined || rawScope === null || rawScope === '') return 'SINGLE';
+  if (typeof rawScope !== 'string') return null;
+  const upper = rawScope.toUpperCase();
+  if (upper === 'SINGLE' || upper === 'ONE') return 'SINGLE';
+  if (upper === 'THIS_AND_FUTURE' || upper === 'FUTURE') return 'THIS_AND_FUTURE';
+  if (upper === 'ALL' || upper === 'SERIES') return 'ALL';
+  return null;
+}
+
 function isValidCalendarDate(year: number, month: number, day: number): boolean {
   if (month < 1 || month > 12 || day < 1 || day > 31) return false;
   const probe = new Date(Date.UTC(year, month - 1, day));
@@ -49,7 +68,38 @@ export function parseRfc3339Instant(value: unknown): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function zonedWallTimeToUtc(
+export interface ZonedWallTimeParts {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+}
+
+export function extractZonedWallTimeParts(instant: Date, timeZone: string): ZonedWallTimeParts {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+  const parts = Object.fromEntries(formatter.formatToParts(instant).map((p) => [p.type, p.value]));
+  return {
+    year: Number(parts.year),
+    month: Number(parts.month),
+    day: Number(parts.day),
+    hour: Number(parts.hour),
+    minute: Number(parts.minute),
+    second: Number(parts.second),
+  };
+}
+
+export function zonedWallTimeToUtc(
   year: number,
   month: number,
   day: number,
@@ -85,6 +135,80 @@ function zonedWallTimeToUtc(
   return new Date(guess);
 }
 
+/**
+ * Gera todas as ocorrências semanais (a cada 7 dias civis) por `repeatMonths` (1 a 3 meses),
+ * preservando exatamente a hora, o minuto, o segundo local e a duração em ms de cada ocorrência.
+ */
+export function buildWeeklySeriesIntervals(
+  startsAt: Date,
+  endsAt: Date,
+  timeZone: string,
+  repeatMonths: 1 | 2 | 3,
+): { startsAt: Date; endsAt: Date }[] {
+  const durationMs = endsAt.getTime() - startsAt.getTime();
+  const baseParts = extractZonedWallTimeParts(startsAt, timeZone);
+
+  const startCivilDateUtc = new Date(Date.UTC(baseParts.year, baseParts.month - 1, baseParts.day));
+  const limitCivilDateUtc = new Date(Date.UTC(baseParts.year, baseParts.month - 1 + repeatMonths, baseParts.day));
+
+  const occurrences: { startsAt: Date; endsAt: Date }[] = [];
+  let cursor = new Date(startCivilDateUtc.getTime());
+
+  while (cursor < limitCivilDateUtc) {
+    const occStart = zonedWallTimeToUtc(
+      cursor.getUTCFullYear(),
+      cursor.getUTCMonth() + 1,
+      cursor.getUTCDate(),
+      baseParts.hour,
+      baseParts.minute,
+      baseParts.second,
+      timeZone,
+    );
+    const occEnd = new Date(occStart.getTime() + durationMs);
+    occurrences.push({ startsAt: occStart, endsAt: occEnd });
+    cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), cursor.getUTCDate() + 7));
+  }
+
+  return occurrences;
+}
+
+/**
+ * Calcula o deslocamento de dias civis e o novo horário local (hora, minuto, segundo) e nova duração
+ * ao remarcar uma ocorrência âncora para `[newStartsAt, newEndsAt)`.
+ */
+export function shiftOccurrenceInTimeZone(
+  occurrenceStartsAt: Date,
+  anchorOldStartsAt: Date,
+  anchorNewStartsAt: Date,
+  anchorNewEndsAt: Date,
+  timeZone: string,
+): { startsAt: Date; endsAt: Date } {
+  const durationMs = anchorNewEndsAt.getTime() - anchorNewStartsAt.getTime();
+  const anchorOldParts = extractZonedWallTimeParts(anchorOldStartsAt, timeZone);
+  const anchorNewParts = extractZonedWallTimeParts(anchorNewStartsAt, timeZone);
+  const occOldParts = extractZonedWallTimeParts(occurrenceStartsAt, timeZone);
+
+  const anchorOldCivilMs = Date.UTC(anchorOldParts.year, anchorOldParts.month - 1, anchorOldParts.day);
+  const anchorNewCivilMs = Date.UTC(anchorNewParts.year, anchorNewParts.month - 1, anchorNewParts.day);
+  const deltaDays = Math.round((anchorNewCivilMs - anchorOldCivilMs) / 86400000);
+
+  const targetCivil = new Date(
+    Date.UTC(occOldParts.year, occOldParts.month - 1, occOldParts.day + deltaDays),
+  );
+
+  const shiftedStart = zonedWallTimeToUtc(
+    targetCivil.getUTCFullYear(),
+    targetCivil.getUTCMonth() + 1,
+    targetCivil.getUTCDate(),
+    anchorNewParts.hour,
+    anchorNewParts.minute,
+    anchorNewParts.second,
+    timeZone,
+  );
+  const shiftedEnd = new Date(shiftedStart.getTime() + durationMs);
+  return { startsAt: shiftedStart, endsAt: shiftedEnd };
+}
+
 export function resolveCivilDayWindow(dateText: string, timeZone: string, days = 1): { from: Date; to: Date } | null {
   const match = CIVIL_DATE_REGEX.exec(dateText);
   if (!match) return null;
@@ -111,6 +235,7 @@ export function parseSessionsQuery(query: Record<string, unknown>): {
   to: Date;
   professionalId?: string;
   patientId?: string;
+  seriesId?: string;
 } {
   const details: FieldDetail[] = [];
   const hasFrom = query.from !== undefined && query.from !== '';
@@ -142,6 +267,15 @@ export function parseSessionsQuery(query: Record<string, unknown>): {
       details.push({ field: 'patientId', message: 'Identificador de paciente inválido.' });
     } else {
       patientId = query.patientId;
+    }
+  }
+
+  let seriesId: string | undefined;
+  if (query.seriesId !== undefined && query.seriesId !== '') {
+    if (!isValidUuid(query.seriesId)) {
+      details.push({ field: 'seriesId', message: 'Identificador de série inválido.' });
+    } else {
+      seriesId = query.seriesId;
     }
   }
 
@@ -193,5 +327,5 @@ export function parseSessionsQuery(query: Record<string, unknown>): {
     throw validationError('Dados inválidos.', details);
   }
 
-  return { from, to, professionalId, patientId };
+  return { from, to, professionalId, patientId, seriesId };
 }

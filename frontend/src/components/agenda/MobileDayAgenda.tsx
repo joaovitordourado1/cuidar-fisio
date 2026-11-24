@@ -59,7 +59,10 @@ export function MobileDayAgenda({
               >
                 <time>{formatTimeInterval(session.startsAt, session.endsAt, session.timeZone)}</time>
                 <span>
-                  <b>{getPatientName(session.patientId)}</b>
+                  <b>
+                    {getPatientName(session.patientId)}
+                    {session.seriesId ? ' ↻' : ''}
+                  </b>
                   <small>
                     {duration} min · {getProfessionalName(session.professionalId)} ·{' '}
                     {STATUS_LABELS[session.status]}

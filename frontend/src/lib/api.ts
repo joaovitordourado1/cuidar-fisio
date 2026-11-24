@@ -1,10 +1,13 @@
 import type {
+  ApiErrorDetail,
   ApiErrorPayload,
+  ApiSeriesCreateResponse,
   ApiSession,
   AuthProfessional,
   LoginResponse,
   PatientCatalogItem,
   ProfessionalCatalogItem,
+  SeriesEditScope,
   SessionStatus,
 } from '../types/agenda';
 
@@ -13,7 +16,7 @@ const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3333/
 export class ApiClientError extends Error {
   readonly status: number;
   readonly code: string;
-  readonly details: { field: string; message: string }[];
+  readonly details: ApiErrorDetail[];
 
   constructor(status: number, payload?: ApiErrorPayload) {
     super(payload?.error?.message || 'Falha na comunicação com o servidor.');
@@ -120,6 +123,25 @@ export const agendaApi = {
     });
   },
 
+  createSeries(
+    token: string,
+    payload: {
+      patientId: string;
+      professionalId: string;
+      packageId?: string | null;
+      startsAt: string;
+      endsAt: string;
+      timeZone: string;
+      repeatMonths: 1 | 2 | 3;
+    },
+  ): Promise<ApiSeriesCreateResponse> {
+    return requestJson<ApiSeriesCreateResponse>('/sessions/series', {
+      method: 'POST',
+      token,
+      body: payload,
+    });
+  },
+
   rescheduleSession(
     token: string,
     sessionId: string,
@@ -128,9 +150,10 @@ export const agendaApi = {
       endsAt: string;
       timeZone?: string;
       professionalId?: string;
+      scope?: SeriesEditScope;
     },
-  ): Promise<ApiSession> {
-    return requestJson<ApiSession>(`/sessions/${sessionId}`, {
+  ): Promise<ApiSession & { updatedItems?: ApiSession[] }> {
+    return requestJson<ApiSession & { updatedItems?: ApiSession[] }>(`/sessions/${sessionId}`, {
       method: 'PATCH',
       token,
       body: payload,
@@ -141,11 +164,15 @@ export const agendaApi = {
     token: string,
     sessionId: string,
     status: SessionStatus,
-  ): Promise<ApiSession> {
-    return requestJson<ApiSession>(`/sessions/${sessionId}/status`, {
-      method: 'PATCH',
-      token,
-      body: { status },
-    });
+    scope: SeriesEditScope = 'SINGLE',
+  ): Promise<ApiSession & { updatedItems?: ApiSession[] }> {
+    return requestJson<ApiSession & { updatedItems?: ApiSession[] }>(
+      `/sessions/${sessionId}/status`,
+      {
+        method: 'PATCH',
+        token,
+        body: { status, scope },
+      },
+    );
   },
 };

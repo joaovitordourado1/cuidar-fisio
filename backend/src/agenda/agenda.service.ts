@@ -4,15 +4,20 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, Role, Session, SessionStatus } from '@prisma/client';
+import { Role, Session, SessionStatus } from '@prisma/client';
 import { AuthenticatedRequest } from '../access/access.types';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  buildWeeklySeriesIntervals,
   FieldDetail,
+  isValidRepeatMonths,
   isValidTimeZone,
   isValidUuid,
   parseRfc3339Instant,
+  parseSeriesScope,
   parseSessionsQuery,
+  SeriesEditScope,
+  shiftOccurrenceInTimeZone,
   validationError,
 } from './agenda.validation';
 
@@ -23,10 +28,25 @@ export interface SerializedSession {
   patientId: string;
   professionalId: string;
   packageId: string | null;
+  seriesId: string | null;
   startsAt: string;
   endsAt: string;
   timeZone: string;
   status: SessionStatus;
+}
+
+export interface SerializedSeriesResult {
+  seriesId: string;
+  repeatMonths: number;
+  items: SerializedSession[];
+}
+
+export interface ConflictOccurrenceDetail {
+  field: string;
+  message: string;
+  startsAt: string;
+  endsAt: string;
+  conflictingSessionId: string;
 }
 
 @Injectable()
@@ -37,7 +57,7 @@ export class AgendaService {
     const query = rawQuery && typeof rawQuery === 'object' && !Array.isArray(rawQuery)
       ? (rawQuery as Record<string, unknown>)
       : {};
-    const { from, to, professionalId, patientId } = parseSessionsQuery(query);
+    const { from, to, professionalId, patientId, seriesId } = parseSessionsQuery(query);
 
     if (user.role === Role.PARTNER && professionalId && professionalId !== user.professionalId) {
       throw this.forbidden();
@@ -49,6 +69,7 @@ export class AgendaService {
       where: {
         ...(effectiveProfessionalId ? { professionalId: effectiveProfessionalId } : {}),
         ...(patientId ? { patientId } : {}),
+        ...(seriesId ? { seriesId } : {}),
         startsAt: { lt: to },
         endsAt: { gt: from },
       },
@@ -58,13 +79,485 @@ export class AgendaService {
     return { items: sessions.map((s) => this.serialize(s)) };
   }
 
-  async createSession(user: CurrentUser, input: unknown): Promise<SerializedSession> {
+  async createSession(
+    user: CurrentUser,
+    input: unknown,
+  ): Promise<SerializedSession | (SerializedSession & { seriesId: string; items: SerializedSession[] })> {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw validationError('Dados inválidos.');
+    }
+    const body = input as Record<string, unknown>;
+
+    if (body.repeatMonths !== undefined && body.repeatMonths !== null && body.repeatMonths !== 0) {
+      const seriesResult = await this.createRecurringSeries(user, body);
+      const first = seriesResult.items[0];
+      return {
+        ...first,
+        seriesId: seriesResult.seriesId,
+        items: seriesResult.items,
+      };
+    }
+
+    const validated = this.validateSessionCreateInput(body);
+
+    if (user.role === Role.PARTNER && validated.professionalId !== user.professionalId) {
+      throw this.forbidden();
+    }
+
+    await this.ensureReferences(validated.patientId, validated.professionalId, validated.packageId);
+    await this.assertNoConflictsForIntervals(validated.professionalId, [
+      { startsAt: validated.startsAt, endsAt: validated.endsAt },
+    ]);
+
+    try {
+      const created = await this.prisma.session.create({
+        data: {
+          patientId: validated.patientId,
+          professionalId: validated.professionalId,
+          packageId: validated.packageId,
+          startsAt: validated.startsAt,
+          endsAt: validated.endsAt,
+          timeZone: validated.timeZone,
+          status: SessionStatus.CONFIRMED,
+        },
+      });
+      return this.serialize(created);
+    } catch (error) {
+      throw this.mapPersistenceError(error);
+    }
+  }
+
+  async createRecurringSeries(user: CurrentUser, input: unknown): Promise<SerializedSeriesResult> {
+    if (user.role !== Role.ADMIN) {
+      throw this.forbidden();
+    }
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw validationError('Dados inválidos.');
+    }
+    const body = input as Record<string, unknown>;
+    const repeatMonths = body.repeatMonths;
+    const baseDetails: FieldDetail[] = [];
+
+    if (!isValidRepeatMonths(repeatMonths)) {
+      baseDetails.push({
+        field: 'repeatMonths',
+        message: 'A repetição semanal deve ser de 1, 2 ou 3 meses.',
+      });
+    }
+
+    const validated = this.validateSessionCreateInput(body, baseDetails);
+    const validMonths = repeatMonths as 1 | 2 | 3;
+
+    await this.ensureReferences(validated.patientId, validated.professionalId, validated.packageId);
+
+    const intervals = buildWeeklySeriesIntervals(
+      validated.startsAt,
+      validated.endsAt,
+      validated.timeZone,
+      validMonths,
+    );
+    const durationMinutes = Math.round(
+      (validated.endsAt.getTime() - validated.startsAt.getTime()) / 60000,
+    );
+
+    await this.assertNoConflictsForIntervals(validated.professionalId, intervals);
+
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        const series = await tx.sessionSeries.create({
+          data: {
+            patientId: validated.patientId,
+            professionalId: validated.professionalId,
+            packageId: validated.packageId,
+            repeatMonths: validMonths,
+            durationMinutes,
+            timeZone: validated.timeZone,
+          },
+        });
+
+        const sessions: Session[] = [];
+        for (const interval of intervals) {
+          const item = await tx.session.create({
+            data: {
+              patientId: validated.patientId,
+              professionalId: validated.professionalId,
+              packageId: validated.packageId,
+              seriesId: series.id,
+              startsAt: interval.startsAt,
+              endsAt: interval.endsAt,
+              timeZone: validated.timeZone,
+              status: SessionStatus.CONFIRMED,
+            },
+          });
+          sessions.push(item);
+        }
+
+        return { series, sessions };
+      });
+
+      return {
+        seriesId: created.series.id,
+        repeatMonths: created.series.repeatMonths,
+        items: created.sessions.map((s) => this.serialize(s)),
+      };
+    } catch (error) {
+      if (this.isExclusionConstraintError(error)) {
+        // Recalcula exatamente quais ocorrências conflitaram para informar na resposta 409
+        await this.assertNoConflictsForIntervals(validated.professionalId, intervals);
+      }
+      throw this.mapPersistenceError(error);
+    }
+  }
+
+  async rescheduleSession(
+    user: CurrentUser,
+    sessionId: string,
+    input: unknown,
+  ): Promise<SerializedSession | (SerializedSession & { updatedItems: SerializedSession[] })> {
+    if (!isValidUuid(sessionId)) {
+      throw validationError('Dados inválidos.', [{ field: 'sessionId', message: 'Identificador de sessão inválido.' }]);
+    }
     if (!input || typeof input !== 'object' || Array.isArray(input)) {
       throw validationError('Dados inválidos.');
     }
     const body = input as Record<string, unknown>;
     const details: FieldDetail[] = [];
 
+    const startsAt = parseRfc3339Instant(body.startsAt);
+    const endsAt = parseRfc3339Instant(body.endsAt);
+
+    if (!startsAt) {
+      details.push({ field: 'startsAt', message: 'Informe um instante RFC 3339 válido com fuso horário.' });
+    }
+    if (!endsAt) {
+      details.push({ field: 'endsAt', message: 'Informe um instante RFC 3339 válido com fuso horário.' });
+    }
+    if (startsAt && endsAt && endsAt <= startsAt) {
+      details.push({ field: 'endsAt', message: 'Deve ser posterior ao início.' });
+    }
+    if (startsAt && startsAt.getTime() < Date.now()) {
+      details.push({ field: 'startsAt', message: 'Não é permitido remarcar para uma data ou horário que já passou.' });
+    }
+
+    let nextTimeZone: string | undefined;
+    if (body.timeZone !== undefined) {
+      if (!isValidTimeZone(body.timeZone)) {
+        details.push({ field: 'timeZone', message: 'Fuso horário IANA inválido.' });
+      } else {
+        nextTimeZone = body.timeZone;
+      }
+    }
+
+    let nextProfessionalId: string | undefined;
+    if (body.professionalId !== undefined) {
+      if (!isValidUuid(body.professionalId)) {
+        details.push({ field: 'professionalId', message: 'Identificador de profissional inválido.' });
+      } else {
+        nextProfessionalId = body.professionalId;
+      }
+    }
+
+    const scope = parseSeriesScope(body.scope);
+    if (!scope) {
+      details.push({
+        field: 'scope',
+        message: 'Alcance inválido. Use SINGLE, THIS_AND_FUTURE ou ALL.',
+      });
+    }
+
+    if (details.length > 0 || !startsAt || !endsAt || !scope) {
+      throw validationError('Dados inválidos.', details);
+    }
+
+    const existing = await this.findAuthorizedSession(user, sessionId);
+    const targetProfessionalId = nextProfessionalId ?? existing.professionalId;
+    const effectiveTimeZone = nextTimeZone ?? existing.timeZone;
+
+    if (user.role === Role.PARTNER && targetProfessionalId !== user.professionalId) {
+      throw this.forbidden();
+    }
+
+    if (scope !== 'SINGLE' && user.role !== Role.ADMIN) {
+      throw this.forbidden();
+    }
+
+    if (nextProfessionalId && nextProfessionalId !== existing.professionalId) {
+      const pro = await this.prisma.professional.findUnique({ where: { id: nextProfessionalId } });
+      if (!pro) {
+        throw validationError('Dados inválidos.', [{ field: 'professionalId', message: 'Profissional não encontrada.' }]);
+      }
+    }
+
+    if (scope === 'SINGLE' || !existing.seriesId) {
+      if (existing.status !== SessionStatus.CANCELLED) {
+        await this.assertNoConflictsForIntervals(
+          targetProfessionalId,
+          [{ startsAt, endsAt }],
+          [existing.id],
+        );
+      }
+
+      try {
+        const updated = await this.prisma.session.update({
+          where: { id: existing.id },
+          data: {
+            startsAt,
+            endsAt,
+            timeZone: effectiveTimeZone,
+            professionalId: targetProfessionalId,
+          },
+        });
+        return this.serialize(updated);
+      } catch (error) {
+        throw this.mapPersistenceError(error);
+      }
+    }
+
+    // Alteração em série (THIS_AND_FUTURE ou ALL): preserva atendimentos históricos!
+    return this.rescheduleSeriesOccurrences(
+      existing,
+      scope,
+      startsAt,
+      endsAt,
+      effectiveTimeZone,
+      targetProfessionalId,
+    );
+  }
+
+  async updateStatus(
+    user: CurrentUser,
+    sessionId: string,
+    input: unknown,
+  ): Promise<SerializedSession | (SerializedSession & { updatedItems: SerializedSession[] })> {
+    if (!isValidUuid(sessionId)) {
+      throw validationError('Dados inválidos.', [{ field: 'sessionId', message: 'Identificador de sessão inválido.' }]);
+    }
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw validationError('Dados inválidos.', [{ field: 'status', message: 'Status inválido.' }]);
+    }
+    const { status, scope: rawScope } = input as Record<string, unknown>;
+    const validStatuses = Object.values(SessionStatus) as string[];
+    if (typeof status !== 'string' || !validStatuses.includes(status)) {
+      throw validationError('Dados inválidos.', [{ field: 'status', message: 'Status de sessão inválido.' }]);
+    }
+
+    const scope = parseSeriesScope(rawScope);
+    if (!scope) {
+      throw validationError('Dados inválidos.', [
+        { field: 'scope', message: 'Alcance inválido. Use SINGLE, THIS_AND_FUTURE ou ALL.' },
+      ]);
+    }
+
+    const existing = await this.findAuthorizedSession(user, sessionId);
+    const nextStatus = status as SessionStatus;
+
+    if (scope !== 'SINGLE' && existing.seriesId) {
+      if (user.role !== Role.ADMIN) {
+        throw this.forbidden();
+      }
+      if (nextStatus !== SessionStatus.CANCELLED) {
+        throw validationError('Dados inválidos.', [
+          { field: 'status', message: 'Alteração de status em série é permitida apenas para cancelamento (CANCELLED).' },
+        ]);
+      }
+      return this.cancelSeriesOccurrences(existing, scope);
+    }
+
+    if (existing.status === SessionStatus.CANCELLED && nextStatus !== SessionStatus.CANCELLED) {
+      await this.assertNoConflictsForIntervals(
+        existing.professionalId,
+        [{ startsAt: existing.startsAt, endsAt: existing.endsAt }],
+        [existing.id],
+      );
+    }
+
+    try {
+      const updated = await this.prisma.session.update({
+        where: { id: existing.id },
+        data: { status: nextStatus },
+      });
+      return this.serialize(updated);
+    } catch (error) {
+      throw this.mapPersistenceError(error);
+    }
+  }
+
+  async cancelSession(user: CurrentUser, sessionId: string, rawBody?: unknown) {
+    const scope =
+      rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody)
+        ? (rawBody as Record<string, unknown>).scope
+        : undefined;
+    return this.updateStatus(user, sessionId, { status: SessionStatus.CANCELLED, scope });
+  }
+
+  private async rescheduleSeriesOccurrences(
+    anchor: Session,
+    scope: Exclude<SeriesEditScope, 'SINGLE'>,
+    newAnchorStartsAt: Date,
+    newAnchorEndsAt: Date,
+    effectiveTimeZone: string,
+    targetProfessionalId: string,
+  ): Promise<SerializedSession & { updatedItems: SerializedSession[] }> {
+    const now = new Date();
+    const seriesSessions = await this.prisma.session.findMany({
+      where: { seriesId: anchor.seriesId! },
+      orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+    });
+
+    // Filtra apenas ocorrências elegíveis:
+    // - Não reescreve atendimentos históricos (COMPLETED, MISSED, CANCELLED ou ocorrências anteriores à âncora / já passadas quando ALL)
+    const mutableSessions = seriesSessions.filter((session) => {
+      if (session.status !== SessionStatus.CONFIRMED) {
+        return false;
+      }
+      if (session.id === anchor.id) {
+        return true;
+      }
+      if (scope === 'THIS_AND_FUTURE') {
+        return session.startsAt >= anchor.startsAt;
+      }
+      // scope === 'ALL': afeta todas as ocorrências futuras/pendentes sem reescrever ocorrências já decorridas no passado antes de 'now' e antes da âncora
+      const minCutoff = anchor.startsAt < now ? anchor.startsAt : now;
+      return session.startsAt >= minCutoff;
+    });
+
+    if (mutableSessions.length === 0) {
+      throw validationError(
+        'Atendimentos históricos ou encerrados não podem ser reescritos em série.',
+        [{ field: 'scope', message: 'Nenhuma ocorrência editável encontrada no alcance selecionado.' }],
+      );
+    }
+
+    const plannedUpdates = mutableSessions.map((session) => {
+      const shifted = shiftOccurrenceInTimeZone(
+        session.startsAt,
+        anchor.startsAt,
+        newAnchorStartsAt,
+        newAnchorEndsAt,
+        effectiveTimeZone,
+      );
+      return {
+        id: session.id,
+        startsAt: shifted.startsAt,
+        endsAt: shifted.endsAt,
+      };
+    });
+
+    const mutableIds = plannedUpdates.map((u) => u.id);
+    await this.assertNoConflictsForIntervals(
+      targetProfessionalId,
+      plannedUpdates.map((u) => ({ startsAt: u.startsAt, endsAt: u.endsAt })),
+      mutableIds,
+    );
+
+    const newDurationMinutes = Math.round(
+      (newAnchorEndsAt.getTime() - newAnchorStartsAt.getTime()) / 60000,
+    );
+
+    try {
+      const updatedList = await this.prisma.$transaction(async (tx) => {
+        await tx.sessionSeries.update({
+          where: { id: anchor.seriesId! },
+          data: {
+            professionalId: targetProfessionalId,
+            timeZone: effectiveTimeZone,
+            durationMinutes: newDurationMinutes,
+          },
+        });
+
+        // Para evitar colisão transitória na constraint EXCLUDE dentro da mesma série ao deslocar horários
+        // (ex.: jogar todas as sessões 1 semana para frente), fazemos a atualização ordenada conforme a direção do shift.
+        const deltaMs = newAnchorStartsAt.getTime() - anchor.startsAt.getTime();
+        const orderedUpdates =
+          deltaMs >= 0 ? [...plannedUpdates].reverse() : [...plannedUpdates];
+
+        for (const item of orderedUpdates) {
+          await tx.session.update({
+            where: { id: item.id },
+            data: {
+              startsAt: item.startsAt,
+              endsAt: item.endsAt,
+              timeZone: effectiveTimeZone,
+              professionalId: targetProfessionalId,
+            },
+          });
+        }
+
+        return tx.session.findMany({
+          where: { id: { in: mutableIds } },
+          orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+        });
+      });
+
+      const serializedList = updatedList.map((s) => this.serialize(s));
+      const serializedAnchor =
+        serializedList.find((s) => s.id === anchor.id) || serializedList[0];
+
+      return {
+        ...serializedAnchor,
+        updatedItems: serializedList,
+      };
+    } catch (error) {
+      if (this.isExclusionConstraintError(error)) {
+        await this.assertNoConflictsForIntervals(
+          targetProfessionalId,
+          plannedUpdates.map((u) => ({ startsAt: u.startsAt, endsAt: u.endsAt })),
+          mutableIds,
+        );
+      }
+      throw this.mapPersistenceError(error);
+    }
+  }
+
+  private async cancelSeriesOccurrences(
+    anchor: Session,
+    scope: Exclude<SeriesEditScope, 'SINGLE'>,
+  ): Promise<SerializedSession & { updatedItems: SerializedSession[] }> {
+    const now = new Date();
+    const seriesSessions = await this.prisma.session.findMany({
+      where: { seriesId: anchor.seriesId! },
+      orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+    });
+
+    // Preserva histórico: não altera sessões já realizadas (COMPLETED) ou faltas registradas (MISSED) nem sessões passadas fora do escopo
+    const cancellable = seriesSessions.filter((session) => {
+      if (session.status !== SessionStatus.CONFIRMED) return false;
+      if (session.id === anchor.id) return true;
+      if (scope === 'THIS_AND_FUTURE') {
+        return session.startsAt >= anchor.startsAt;
+      }
+      const minCutoff = anchor.startsAt < now ? anchor.startsAt : now;
+      return session.startsAt >= minCutoff;
+    });
+
+    const targetIds = cancellable.map((s) => s.id);
+    if (targetIds.length > 0) {
+      await this.prisma.session.updateMany({
+        where: { id: { in: targetIds } },
+        data: { status: SessionStatus.CANCELLED },
+      });
+    }
+
+    const updatedSessions = await this.prisma.session.findMany({
+      where: { id: { in: targetIds.length > 0 ? targetIds : [anchor.id] } },
+      orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+    });
+
+    const serializedList = updatedSessions.map((s) => this.serialize(s));
+    const serializedAnchor =
+      serializedList.find((s) => s.id === anchor.id) || serializedList[0];
+
+    return {
+      ...serializedAnchor,
+      updatedItems: serializedList,
+    };
+  }
+
+  private validateSessionCreateInput(
+    body: Record<string, unknown>,
+    initialDetails: FieldDetail[] = [],
+  ) {
+    const details: FieldDetail[] = [...initialDetails];
     const patientId = body.patientId;
     const professionalId = body.professionalId;
     const packageId = body.packageId;
@@ -90,151 +583,32 @@ export class AgendaService {
     if (startsAt && endsAt && endsAt <= startsAt) {
       details.push({ field: 'endsAt', message: 'Deve ser posterior ao início.' });
     }
+    if (startsAt && startsAt.getTime() < Date.now()) {
+      details.push({ field: 'startsAt', message: 'Não é permitido agendar em uma data ou horário que já passou.' });
+    }
     if (!isValidTimeZone(timeZone)) {
       details.push({ field: 'timeZone', message: 'Fuso horário IANA inválido.' });
     }
 
-    if (details.length > 0 || !isValidUuid(patientId) || !isValidUuid(professionalId) || !startsAt || !endsAt || !isValidTimeZone(timeZone)) {
+    if (
+      details.length > 0 ||
+      !isValidUuid(patientId) ||
+      !isValidUuid(professionalId) ||
+      !startsAt ||
+      !endsAt ||
+      !isValidTimeZone(timeZone)
+    ) {
       throw validationError('Dados inválidos.', details);
     }
 
-    if (user.role === Role.PARTNER && professionalId !== user.professionalId) {
-      throw this.forbidden();
-    }
-
-    await this.ensureReferences(patientId, professionalId, (packageId as string | null | undefined) ?? null);
-    await this.assertNoConflict(professionalId, startsAt, endsAt);
-
-    try {
-      const created = await this.prisma.session.create({
-        data: {
-          patientId,
-          professionalId,
-          packageId: (packageId as string | null | undefined) ?? null,
-          startsAt,
-          endsAt,
-          timeZone,
-          status: SessionStatus.CONFIRMED,
-        },
-      });
-      return this.serialize(created);
-    } catch (error) {
-      throw this.mapPersistenceError(error);
-    }
-  }
-
-  async rescheduleSession(user: CurrentUser, sessionId: string, input: unknown): Promise<SerializedSession> {
-    if (!isValidUuid(sessionId)) {
-      throw validationError('Dados inválidos.', [{ field: 'sessionId', message: 'Identificador de sessão inválido.' }]);
-    }
-    if (!input || typeof input !== 'object' || Array.isArray(input)) {
-      throw validationError('Dados inválidos.');
-    }
-    const body = input as Record<string, unknown>;
-    const details: FieldDetail[] = [];
-
-    const startsAt = parseRfc3339Instant(body.startsAt);
-    const endsAt = parseRfc3339Instant(body.endsAt);
-
-    if (!startsAt) {
-      details.push({ field: 'startsAt', message: 'Informe um instante RFC 3339 válido com fuso horário.' });
-    }
-    if (!endsAt) {
-      details.push({ field: 'endsAt', message: 'Informe um instante RFC 3339 válido com fuso horário.' });
-    }
-    if (startsAt && endsAt && endsAt <= startsAt) {
-      details.push({ field: 'endsAt', message: 'Deve ser posterior ao início.' });
-    }
-
-    let nextTimeZone: string | undefined;
-    if (body.timeZone !== undefined) {
-      if (!isValidTimeZone(body.timeZone)) {
-        details.push({ field: 'timeZone', message: 'Fuso horário IANA inválido.' });
-      } else {
-        nextTimeZone = body.timeZone;
-      }
-    }
-
-    let nextProfessionalId: string | undefined;
-    if (body.professionalId !== undefined) {
-      if (!isValidUuid(body.professionalId)) {
-        details.push({ field: 'professionalId', message: 'Identificador de profissional inválido.' });
-      } else {
-        nextProfessionalId = body.professionalId;
-      }
-    }
-
-    if (details.length > 0 || !startsAt || !endsAt) {
-      throw validationError('Dados inválidos.', details);
-    }
-
-    const existing = await this.findAuthorizedSession(user, sessionId);
-    const targetProfessionalId = nextProfessionalId ?? existing.professionalId;
-
-    if (user.role === Role.PARTNER && targetProfessionalId !== user.professionalId) {
-      throw this.forbidden();
-    }
-
-    if (nextProfessionalId && nextProfessionalId !== existing.professionalId) {
-      const pro = await this.prisma.professional.findUnique({ where: { id: nextProfessionalId } });
-      if (!pro) {
-        throw validationError('Dados inválidos.', [{ field: 'professionalId', message: 'Profissional não encontrada.' }]);
-      }
-    }
-
-    if (existing.status !== SessionStatus.CANCELLED) {
-      await this.assertNoConflict(targetProfessionalId, startsAt, endsAt, existing.id);
-    }
-
-    try {
-      const updated = await this.prisma.session.update({
-        where: { id: existing.id },
-        data: {
-          startsAt,
-          endsAt,
-          timeZone: nextTimeZone ?? existing.timeZone,
-          professionalId: targetProfessionalId,
-        },
-      });
-      return this.serialize(updated);
-    } catch (error) {
-      throw this.mapPersistenceError(error);
-    }
-  }
-
-  async updateStatus(user: CurrentUser, sessionId: string, input: unknown): Promise<SerializedSession> {
-    if (!isValidUuid(sessionId)) {
-      throw validationError('Dados inválidos.', [{ field: 'sessionId', message: 'Identificador de sessão inválido.' }]);
-    }
-    if (!input || typeof input !== 'object' || Array.isArray(input)) {
-      throw validationError('Dados inválidos.', [{ field: 'status', message: 'Status inválido.' }]);
-    }
-    const { status } = input as Record<string, unknown>;
-    const validStatuses = Object.values(SessionStatus) as string[];
-    if (typeof status !== 'string' || !validStatuses.includes(status)) {
-      throw validationError('Dados inválidos.', [{ field: 'status', message: 'Status de sessão inválido.' }]);
-    }
-
-    const existing = await this.findAuthorizedSession(user, sessionId);
-    const nextStatus = status as SessionStatus;
-
-    if (existing.status === SessionStatus.CANCELLED && nextStatus !== SessionStatus.CANCELLED) {
-      await this.assertNoConflict(existing.professionalId, existing.startsAt, existing.endsAt, existing.id);
-    }
-
-    try {
-      const updated = await this.prisma.session.update({
-        where: { id: existing.id },
-        data: { status: nextStatus },
-      });
-      return this.serialize(updated);
-    } catch (error) {
-      throw this.mapPersistenceError(error);
-    }
-  }
-
-  async cancelSession(user: CurrentUser, sessionId: string): Promise<SerializedSession> {
-    return this.updateStatus(user, sessionId, { status: SessionStatus.CANCELLED });
+    return {
+      patientId,
+      professionalId,
+      packageId: (packageId as string | null | undefined) ?? null,
+      startsAt,
+      endsAt,
+      timeZone,
+    };
   }
 
   private async findAuthorizedSession(user: CurrentUser, sessionId: string): Promise<Session> {
@@ -265,20 +639,58 @@ export class AgendaService {
     }
   }
 
-  private async assertNoConflict(professionalId: string, startsAt: Date, endsAt: Date, excludeSessionId?: string) {
-    const conflict = await this.prisma.session.findFirst({
+  private async assertNoConflictsForIntervals(
+    professionalId: string,
+    intervals: { startsAt: Date; endsAt: Date }[],
+    excludeSessionIds: string[] = [],
+  ) {
+    if (intervals.length === 0) return;
+
+    const minStart = new Date(Math.min(...intervals.map((i) => i.startsAt.getTime())));
+    const maxEnd = new Date(Math.max(...intervals.map((i) => i.endsAt.getTime())));
+
+    const candidates = await this.prisma.session.findMany({
       where: {
         professionalId,
-        ...(excludeSessionId ? { id: { not: excludeSessionId } } : {}),
+        ...(excludeSessionIds.length > 0 ? { id: { notIn: excludeSessionIds } } : {}),
         status: { not: SessionStatus.CANCELLED },
-        startsAt: { lt: endsAt },
-        endsAt: { gt: startsAt },
+        startsAt: { lt: maxEnd },
+        endsAt: { gt: minStart },
       },
-      select: { id: true },
+      orderBy: { startsAt: 'asc' },
+      select: { id: true, startsAt: true, endsAt: true },
     });
-    if (conflict) {
-      throw this.scheduleConflict();
+
+    const conflicts: ConflictOccurrenceDetail[] = [];
+    for (let index = 0; index < intervals.length; index++) {
+      const target = intervals[index];
+      const match = candidates.find(
+        (existing) => existing.startsAt < target.endsAt && existing.endsAt > target.startsAt,
+      );
+      if (match) {
+        conflicts.push({
+          field: intervals.length > 1 ? `occurrences[${index}]` : 'startsAt',
+          message: `Conflito de horário em ${target.startsAt.toISOString()}–${target.endsAt.toISOString()}.`,
+          startsAt: target.startsAt.toISOString(),
+          endsAt: target.endsAt.toISOString(),
+          conflictingSessionId: match.id,
+        });
+      }
     }
+
+    if (conflicts.length > 0) {
+      throw this.scheduleConflict(conflicts);
+    }
+  }
+
+  private isExclusionConstraintError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String(error);
+    const pgCode = (error as { meta?: { code?: string } })?.meta?.code;
+    return (
+      pgCode === '23P01' ||
+      message.includes('Session_professionalId_interval_excl') ||
+      message.includes('23P01')
+    );
   }
 
   private mapPersistenceError(error: unknown): Error {
@@ -286,12 +698,7 @@ export class AgendaService {
     const code = (error as { code?: string; meta?: { code?: string } })?.code;
     const pgCode = (error as { meta?: { code?: string } })?.meta?.code;
 
-    if (
-      pgCode === '23P01' ||
-      message.includes('Session_professionalId_interval_excl') ||
-      message.includes('23P01') ||
-      code === 'P2002'
-    ) {
+    if (this.isExclusionConstraintError(error) || code === 'P2002') {
       return this.scheduleConflict();
     }
     if (pgCode === '23514' || message.includes('Session_valid_interval_check')) {
@@ -303,12 +710,15 @@ export class AgendaService {
     return error instanceof Error ? error : new Error('Erro interno.');
   }
 
-  private scheduleConflict() {
+  private scheduleConflict(details: ConflictOccurrenceDetail[] = []) {
     return new ConflictException({
       error: {
         code: 'SCHEDULE_CONFLICT',
-        message: 'Horário indisponível para a profissional.',
-        details: [],
+        message:
+          details.length > 1
+            ? `Conflito de horário em ${details.length} ocorrência(s) da série.`
+            : 'Horário indisponível para a profissional.',
+        details,
       },
     });
   }
@@ -329,6 +739,7 @@ export class AgendaService {
       patientId: session.patientId,
       professionalId: session.professionalId,
       packageId: session.packageId,
+      seriesId: session.seriesId ?? null,
       startsAt: session.startsAt.toISOString(),
       endsAt: session.endsAt.toISOString(),
       timeZone: session.timeZone,

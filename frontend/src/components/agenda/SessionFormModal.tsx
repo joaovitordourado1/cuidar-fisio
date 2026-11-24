@@ -1,20 +1,37 @@
 import React, { useState } from 'react';
 import type {
+  ApiErrorDetail,
   ApiSession,
   PatientCatalogItem,
   ProfessionalCatalogItem,
+  RepeatMonths,
   Role,
+  SeriesEditScope,
 } from '../../types/agenda';
+import { ApiClientError } from '../../lib/api';
 import {
   addMinutesToTimeHHMM,
   buildFortalezaRfc3339,
   DEFAULT_TIME_ZONE,
   extractLocalCivilDate,
   extractLocalTimeHHMM,
+  formatHumanDate,
+  formatTimeInterval,
 } from '../../lib/date-time';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 import { ModalDialog } from '../ui/ModalDialog';
+
+export interface SessionFormSubmitPayload {
+  sessionId?: string;
+  patientId: string;
+  professionalId: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  repeatMonths?: RepeatMonths;
+  scope?: SeriesEditScope;
+}
 
 export interface SessionFormModalProps {
   initialSession?: ApiSession | null;
@@ -24,14 +41,7 @@ export interface SessionFormModalProps {
   currentUserId: string;
   currentUserRole: Role;
   onClose: () => void;
-  onSubmit: (payload: {
-    sessionId?: string;
-    patientId: string;
-    professionalId: string;
-    startsAt: string;
-    endsAt: string;
-    timeZone: string;
-  }) => Promise<void>;
+  onSubmit: (payload: SessionFormSubmitPayload) => Promise<void>;
 }
 
 const DURATION_PRESETS = [
@@ -53,9 +63,13 @@ export function SessionFormModal({
   onSubmit,
 }: SessionFormModalProps) {
   const isEditing = Boolean(initialSession);
+  const belongsToSeries = Boolean(initialSession?.seriesId);
+  const todayCivilDate = extractLocalCivilDate(new Date().toISOString(), DEFAULT_TIME_ZONE);
   const initialDate = initialSession
     ? extractLocalCivilDate(initialSession.startsAt, initialSession.timeZone)
-    : defaultDate;
+    : defaultDate < todayCivilDate
+      ? todayCivilDate
+      : defaultDate;
   const initialStart = initialSession
     ? extractLocalTimeHHMM(initialSession.startsAt, initialSession.timeZone)
     : '';
@@ -73,8 +87,11 @@ export function SessionFormModal({
   const [date, setDate] = useState<string>(initialDate);
   const [startTime, setStartTime] = useState<string>(initialStart);
   const [endTime, setEndTime] = useState<string>(initialEnd);
+  const [repeatMonths, setRepeatMonths] = useState<RepeatMonths>(0);
+  const [scope, setScope] = useState<SeriesEditScope>('SINGLE');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [conflictDetails, setConflictDetails] = useState<ApiErrorDetail[]>([]);
 
   const availableProfessionals =
     currentUserRole === 'PARTNER'
@@ -92,6 +109,7 @@ export function SessionFormModal({
 
   const handleSave = async () => {
     setErrorMessage('');
+    setConflictDetails([]);
     if (!patientId || !date || !startTime || !endTime || !professionalId) {
       setErrorMessage('Preencha paciente, profissional, data, horário de início e fim.');
       return;
@@ -105,6 +123,11 @@ export function SessionFormModal({
       return;
     }
 
+    if (new Date(startsAt).getTime() < Date.now()) {
+      setErrorMessage('Não é permitido agendar ou remarcar em uma data ou horário que já passou.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       await onSubmit({
@@ -114,10 +137,19 @@ export function SessionFormModal({
         startsAt,
         endsAt,
         timeZone: DEFAULT_TIME_ZONE,
+        ...(!isEditing && currentUserRole === 'ADMIN' && repeatMonths > 0
+          ? { repeatMonths }
+          : {}),
+        ...(isEditing && belongsToSeries ? { scope } : {}),
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Não foi possível salvar o agendamento.';
-      setErrorMessage(msg);
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.message);
+        setConflictDetails(err.details.filter((d) => Boolean(d.startsAt && d.endsAt)));
+      } else {
+        const msg = err instanceof Error ? err.message : 'Não foi possível salvar o agendamento.';
+        setErrorMessage(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -137,7 +169,9 @@ export function SessionFormModal({
               ? 'Salvando...'
               : isEditing
                 ? 'Salvar remarcação'
-                : 'Criar agendamento'}
+                : repeatMonths > 0
+                  ? `Criar série (${repeatMonths} ${repeatMonths === 1 ? 'mês' : 'meses'})`
+                  : 'Criar agendamento'}
           </Button>
         </>
       }
@@ -162,6 +196,7 @@ export function SessionFormModal({
           <input
             id="session-date"
             type="date"
+            min={todayCivilDate}
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
@@ -215,17 +250,74 @@ export function SessionFormModal({
             ))}
           </div>
         </FormField>
+
+        {!isEditing && currentUserRole === 'ADMIN' && (
+          <FormField label="Repetição semanal (horário fixo)" htmlFor="session-repeat" fullWidth>
+            <select
+              id="session-repeat"
+              value={repeatMonths}
+              onChange={(e) => setRepeatMonths(Number(e.target.value) as RepeatMonths)}
+            >
+              <option value={0}>Não repetir (apenas este dia)</option>
+              <option value={1}>Repetir semanalmente por 1 mês</option>
+              <option value={2}>Repetir semanalmente por 2 meses</option>
+              <option value={3}>Repetir semanalmente por 3 meses</option>
+            </select>
+          </FormField>
+        )}
+
+        {isEditing && belongsToSeries && currentUserRole === 'ADMIN' && (
+          <FormField label="Alcance da remarcação na série" htmlFor="session-scope" fullWidth>
+            <select
+              id="session-scope"
+              value={scope}
+              onChange={(e) => setScope(e.target.value as SeriesEditScope)}
+            >
+              <option value="SINGLE">Apenas esta ocorrência</option>
+              <option value="THIS_AND_FUTURE">
+                Esta e as próximas ocorrências (preserva histórico)
+              </option>
+              <option value="ALL">
+                Toda a série pendente (preserva atendimentos já realizados)
+              </option>
+            </select>
+          </FormField>
+        )}
       </div>
 
       <div className="form-note">
-        Intervalo semiaberto <code>[início, fim)</code> no fuso <code>{DEFAULT_TIME_ZONE}</code>: um
-        atendimento das 17:20 às 17:50 permite outro às 17:50–18:20, mas bloqueia sobreposições como
-        17:40–18:10 para a mesma profissional.
+        {repeatMonths > 0
+          ? `A série semanal manterá o minuto de início e a duração em todas as ocorrências por ${repeatMonths} ${repeatMonths === 1 ? 'mês' : 'meses'}. Caso alguma data já esteja ocupada, o sistema informará os conflitos sem criar duplicatas.`
+          : belongsToSeries
+            ? 'Ao remarcar em série, apenas ocorrências confirmadas futuras são ajustadas; atendimentos históricos permanecem intactos.'
+            : `Intervalo semiaberto [início, fim) no fuso ${DEFAULT_TIME_ZONE}: um atendimento das 17:20 às 17:50 permite outro às 17:50–18:20, mas bloqueia sobreposições como 17:40–18:10.`}
       </div>
 
       <div className="error" role="alert">
         {errorMessage}
       </div>
+
+      {conflictDetails.length > 0 && (
+        <div className="conflict-list" role="region" aria-label="Ocorrências conflitantes">
+          <b>Ocorrências conflitantes identificadas ({conflictDetails.length}):</b>
+          <ul>
+            {conflictDetails.map((detail, idx) => {
+              const conflictDate = detail.startsAt
+                ? formatHumanDate(extractLocalCivilDate(detail.startsAt, DEFAULT_TIME_ZONE))
+                : '';
+              const conflictInterval =
+                detail.startsAt && detail.endsAt
+                  ? formatTimeInterval(detail.startsAt, detail.endsAt, DEFAULT_TIME_ZONE)
+                  : '';
+              return (
+                <li key={`${detail.field}-${idx}`}>
+                  {conflictDate} · {conflictInterval}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </ModalDialog>
   );
 }

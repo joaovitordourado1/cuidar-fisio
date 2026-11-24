@@ -56,3 +56,33 @@ test('posicionamento vertical na grade semanal: sessão 16:40–17:20 atravessa 
   assert.ok(s1640to1720.topPx < line17hPx);
   assert.ok(s1640to1720.bottomPx > line17hPx);
 });
+
+test('geração de série semanal no frontend mantém minuto de início e duração por 1 a 3 meses', () => {
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const buildLocalWeeklyOccurrences = (civilDate, startHHMM, endHHMM, repeatMonths) => {
+    const firstStart = new Date(buildFortalezaRfc3339(civilDate, startHHMM));
+    const firstEnd = new Date(buildFortalezaRfc3339(civilDate, endHHMM));
+    const durationMs = firstEnd.getTime() - firstStart.getTime();
+    const [year, month, day] = civilDate.split('-').map(Number);
+    const startCivilUtc = new Date(Date.UTC(year, month - 1, day));
+    const limitCivilUtc = new Date(Date.UTC(year, month - 1 + repeatMonths, day));
+    const list = [];
+    let cursor = new Date(startCivilUtc.getTime());
+    while (cursor < limitCivilUtc) {
+      const occDateStr = `${cursor.getUTCFullYear()}-${pad2(cursor.getUTCMonth() + 1)}-${pad2(cursor.getUTCDate())}`;
+      const occStart = new Date(buildFortalezaRfc3339(occDateStr, startHHMM));
+      const occEnd = new Date(occStart.getTime() + durationMs);
+      list.push({ startsAt: occStart.toISOString(), endsAt: occEnd.toISOString() });
+      cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), cursor.getUTCDate() + 7));
+    }
+    return list;
+  };
+
+  const series = buildLocalWeeklyOccurrences('2026-12-01', '17:20', '17:50', 1);
+  assert.equal(series.length, 5);
+  for (const item of series) {
+    assert.ok(item.startsAt.endsWith('T20:20:00.000Z'));
+    assert.ok(item.endsAt.endsWith('T20:50:00.000Z'));
+    assert.equal(getDurationMinutes(item.startsAt, item.endsAt), 30);
+  }
+});

@@ -190,7 +190,10 @@ export function WeekGrid({
                     onClick={() => onSelectSession(session)}
                     title={`${getPatientName(session.patientId)} · ${intervalText} (${durationMin} min) · ${getProfessionalName(session.professionalId)}`}
                   >
-                    <b>{getPatientName(session.patientId)}</b>
+                    <b>
+                      {getPatientName(session.patientId)}
+                      {session.seriesId ? ' ↻' : ''}
+                    </b>
                     <span>
                       {intervalText} · {durationMin}m
                     </span>
