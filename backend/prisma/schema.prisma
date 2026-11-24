@@ -49,10 +49,15 @@ model AuthSession {
 }
 
 model Patient {
-  id       String    @id @default(uuid()) @db.Uuid
-  name     String
-  packages Package[]
-  sessions Session[]
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String
+  birthDate DateTime? @db.Date
+  cpf       String?   @unique @db.VarChar(11)
+  phone     String?   @db.VarChar(11)
+  address   String?
+  guardian  String?
+  packages  Package[]
+  sessions  Session[]
 }
 
 model Package {
