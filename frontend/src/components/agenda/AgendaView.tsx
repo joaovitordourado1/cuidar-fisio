@@ -261,7 +261,7 @@ export function AgendaView({
               <i className="dot orange" /> Faltou
             </span>
             <span>
-              <i className="dot gray" /> Desmarcado (libera horário)
+              <i className="dot red" /> Desmarcado
             </span>
           </div>
         </Panel>
@@ -292,7 +292,7 @@ export function AgendaView({
                 return (
                   <div
                     key={session.id}
-                    className="schedule-item schedule-item-clickable"
+                    className={`schedule-item schedule-item-clickable ${session.status === 'CANCELLED' ? 'desmarcado' : ''}`.trim()}
                     onClick={() => setActiveSessionId(session.id)}
                   >
                     <div className="mini-avatar">{getInitials(patientName)}</div>
@@ -312,14 +312,6 @@ export function AgendaView({
             ) : (
               <div className="empty">Agenda livre neste dia.</div>
             )}
-          </div>
-
-          <div className="tip">
-            <b>✦ Horários sem blocos fixos</b>
-            <p>
-              Agende e remarque com início e fim livres (ex.: 17h20–17h50). O cancelamento libera o
-              intervalo sem apagar o histórico.
-            </p>
           </div>
         </div>
       </div>
