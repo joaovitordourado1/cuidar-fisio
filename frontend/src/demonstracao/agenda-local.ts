@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { DadosFormularioSessao, DetalheErroApi, EscopoEdicaoSerie, ProfissionalAutenticado, SessaoApi, StatusSessao } from '../types/agenda';
 import { ErroClienteApi } from '../lib/api';
-import { extrairDataCivilLocal, extrairHorarioLocal, montarOcorrenciasSemanaisLocais, temSobreposicaoIntervalos } from '../lib/date-time';
+import { extrairDataCivilLocal, extrairHorarioLocal, gerarIdLocal, montarOcorrenciasSemanaisLocais, temSobreposicaoIntervalos } from '../lib/date-time';
 
 interface EstadoAgendaLocal {
   sessoes: SessaoApi[];
@@ -65,9 +65,9 @@ export function salvarAgendamentoLocal(
       });
     }
 
-    const idSerie = crypto.randomUUID();
+    const idSerie = gerarIdLocal();
     const listaCriada: SessaoApi[] = ocorrencias.map((ocorrencia) => ({
-      id: crypto.randomUUID(),
+      id: gerarIdLocal(),
       patientId: dadosEnvio.patientId,
       professionalId: dadosEnvio.professionalId,
       packageId: dadosEnvio.packageId ?? null,
@@ -181,7 +181,7 @@ export function salvarAgendamentoLocal(
     mostrarAviso('Horário remarcado.');
   } else {
     const criado: SessaoApi = {
-      id: crypto.randomUUID(),
+      id: gerarIdLocal(),
       patientId: dadosEnvio.patientId,
       professionalId: dadosEnvio.professionalId,
       packageId: dadosEnvio.packageId ?? null,

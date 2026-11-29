@@ -19,6 +19,7 @@ import { apiAgenda } from '../lib/api';
 import {
   FUSO_HORARIO_PADRAO,
   extrairDataCivilLocal,
+  gerarIdLocal,
   obterSegundaFeira,
   paraDataIso,
 } from '../lib/date-time';
@@ -333,7 +334,7 @@ export function CuidarApp() {
                 return;
               }
               const novoLocal: PacoteApi = {
-                id: crypto.randomUUID(),
+                id: gerarIdLocal(),
                 patientId: dadosPacote.patientId,
                 coverageType: dadosPacote.coverageType,
                 totalSessions: dadosPacote.totalSessions,
