@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type {
   ModalidadeCoberturaPacote,
   PacoteApi,
   Perfil,
+  RespostaHistoricoPresencaApi,
   SessaoApi,
 } from '../../types/agenda';
 import type {
@@ -37,6 +38,10 @@ export interface PropriedadesAreaPacientes {
     totalSessions: number;
     coverageType: ModalidadeCoberturaPacote;
   }) => Promise<void>;
+  aoCarregarHistoricoPresenca?: (
+    idPaciente: string,
+    pagina: number,
+  ) => Promise<RespostaHistoricoPresencaApi | null>;
   aoSalvarAvaliacao: (idPaciente: string, avaliacao: AvaliacaoDemonstrativa) => void;
   aoSalvarEvolucao: (evolucao: EvolucaoDemonstrativa) => void;
 }
@@ -50,12 +55,18 @@ export function AreaPacientes({
   perfilUsuario,
   aoSalvarPaciente,
   aoCriarPacote,
+  aoCarregarHistoricoPresenca,
   aoSalvarAvaliacao,
   aoSalvarEvolucao,
 }: PropriedadesAreaPacientes) {
   const [consulta, definirConsulta] = useState('');
   const [idPacienteSelecionado, definirIdPacienteSelecionado] = useState<string | null>(null);
   const [aba, definirAba] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>('visao');
+  const [modoAtestado, definirModoAtestado] = useState(true);
+  const [paginaPresenca, definirPaginaPresenca] = useState(1);
+  const [historicoPresencaApi, definirHistoricoPresencaApi] =
+    useState<RespostaHistoricoPresencaApi | null>(null);
+  const [carregandoPresenca, definirCarregandoPresenca] = useState(false);
   const [pacienteEmEdicao, definirPacienteEmEdicao] = useState<PacienteDemonstrativo | null>(null);
   const [modalPacienteAberto, definirModalPacienteAberto] = useState(false);
   const [modalPacoteAberto, definirModalPacoteAberto] = useState(false);
@@ -70,6 +81,28 @@ export function AreaPacientes({
 
   const obterPacotePrincipal = (idPaciente: string): PacoteApi | undefined =>
     pacotes.find((pkg) => pkg.patientId === idPaciente);
+
+  useEffect(() => {
+    let ativo = true;
+    if (!idPacienteSelecionado || aba !== 'historico' || !aoCarregarHistoricoPresenca) {
+      definirHistoricoPresencaApi(null);
+      return;
+    }
+    definirCarregandoPresenca(true);
+    aoCarregarHistoricoPresenca(idPacienteSelecionado, paginaPresenca)
+      .then((res) => {
+        if (ativo) definirHistoricoPresencaApi(res);
+      })
+      .catch(() => {
+        if (ativo) definirHistoricoPresencaApi(null);
+      })
+      .finally(() => {
+        if (ativo) definirCarregandoPresenca(false);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [idPacienteSelecionado, aba, paginaPresenca, aoCarregarHistoricoPresenca]);
 
   if (pacienteSelecionado) {
     const sessoesPaciente = sessoes
@@ -279,47 +312,158 @@ export function AreaPacientes({
 
         {aba === 'historico' && (
           <div className="panel detail-section" style={{ marginTop: 18 }}>
-            <h3>Histórico de presença</h3>
-            <p className="section-caption">
-              Todas as sessões registradas na agenda, inclusive canceladas no histórico.
-            </p>
-            <div className="timeline">
-              {sessoesPaciente.length > 0 ? (
-                sessoesPaciente.map((s) => {
-                  const dataLocal = extrairDataCivilLocal(s.startsAt, s.timeZone);
-                  const consumoVinculado = pacoteAtivo?.consumptions.find(
-                    (c) => c.sessionId === s.id,
-                  );
-                  return (
-                    <div key={s.id} className="timeline-item">
-                      <div className="timeline-date">
-                        {formatarDataLegivel(dataLocal)}
-                        <br />
-                        {formatarIntervaloHorario(s.startsAt, s.endsAt, s.timeZone)}
-                      </div>
-                      <div className="timeline-main">
-                        <b>Atendimento agendado</b>
-                        <p>
-                          Fuso: {s.timeZone}
-                          {consumoVinculado
-                            ? ` · Abateu 1 sessão (${
-                                consumoVinculado.reason === 'COMPLETED_ATTENDANCE'
-                                  ? 'presença'
-                                  : 'falta convênio'
-                              })`
-                            : s.status === 'CANCELLED'
-                              ? ' · Desmarcação prévia (não abateu pacote)'
-                              : ''}
-                        </p>
-                        <IndicadorStatus status={s.status} />
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="empty">Nenhum atendimento registrado para este paciente.</div>
-              )}
+            <div className="section-title">
+              <div>
+                <h3>Histórico de presença para atestado</h3>
+                <p className="section-caption">
+                  Inclui presenças antigas sem janela fixa de 90 dias. No modo atestado, faltas e
+                  desmarcações ficam fora da lista.
+                </p>
+              </div>
+              <div className="inline-actions">
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={modoAtestado ? 'active' : ''}
+                    onClick={() => definirModoAtestado(true)}
+                  >
+                    Atestado (somente presenças)
+                  </button>
+                  <button
+                    type="button"
+                    className={!modoAtestado ? 'active' : ''}
+                    onClick={() => definirModoAtestado(false)}
+                  >
+                    Todos os registros
+                  </button>
+                </div>
+                <Botao onClick={() => window.print()}>↓ Imprimir atestado</Botao>
+              </div>
             </div>
+
+            {modoAtestado ? (
+              <>
+                <div className="timeline">
+                  {carregandoPresenca ? (
+                    <div className="empty">Carregando datas de comparecimento...</div>
+                  ) : historicoPresencaApi ? (
+                    historicoPresencaApi.items.length > 0 ? (
+                      historicoPresencaApi.items.map((item) => (
+                        <div key={item.sessionId} className="timeline-item">
+                          <div className="timeline-date">
+                            {formatarDataLegivel(item.attendanceDate)}
+                            <br />
+                            {formatarIntervaloHorario(item.startsAt, item.endsAt, item.timeZone)}
+                          </div>
+                          <div className="timeline-main">
+                            <b>Comparecimento confirmado · {item.professional.name}</b>
+                            <p>Apto para emissão de atestado de presença</p>
+                            <IndicadorStatus status="COMPLETED" />
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="empty">
+                        Nenhuma presença realizada registrada para este paciente.
+                      </div>
+                    )
+                  ) : (
+                    (() => {
+                      const somenteRealizadas = sessoesPaciente.filter(
+                        (s) => s.status === 'COMPLETED',
+                      );
+                      return somenteRealizadas.length > 0 ? (
+                        somenteRealizadas.map((s) => {
+                          const dataLocal = extrairDataCivilLocal(s.startsAt, s.timeZone);
+                          return (
+                            <div key={s.id} className="timeline-item">
+                              <div className="timeline-date">
+                                {formatarDataLegivel(dataLocal)}
+                                <br />
+                                {formatarIntervaloHorario(s.startsAt, s.endsAt, s.timeZone)}
+                              </div>
+                              <div className="timeline-main">
+                                <b>Comparecimento confirmado</b>
+                                <p>Apto para emissão de atestado de presença</p>
+                                <IndicadorStatus status="COMPLETED" />
+                              </div>
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <div className="empty">
+                          Nenhuma presença realizada registrada para este paciente.
+                        </div>
+                      );
+                    })()
+                  )}
+                </div>
+
+                {historicoPresencaApi && (
+                  <div
+                    className="section-title"
+                    style={{ marginTop: 14, marginBottom: 0, paddingTop: 12, borderTop: '1px solid #edf2f4' }}
+                  >
+                    <small style={{ color: '#8297a1' }}>
+                      Total de comparecimentos registrados: <b>{historicoPresencaApi.totalCompleted}</b> · Página{' '}
+                      {historicoPresencaApi.page}
+                    </small>
+                    <div className="inline-actions">
+                      <Botao
+                        disabled={paginaPresenca <= 1 || carregandoPresenca}
+                        onClick={() => definirPaginaPresenca((p) => Math.max(1, p - 1))}
+                      >
+                        ← Página anterior
+                      </Botao>
+                      <Botao
+                        disabled={!historicoPresencaApi.hasMore || carregandoPresenca}
+                        onClick={() => definirPaginaPresenca((p) => p + 1)}
+                      >
+                        Próxima página →
+                      </Botao>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="timeline">
+                {sessoesPaciente.length > 0 ? (
+                  sessoesPaciente.map((s) => {
+                    const dataLocal = extrairDataCivilLocal(s.startsAt, s.timeZone);
+                    const consumoVinculado = pacoteAtivo?.consumptions.find(
+                      (c) => c.sessionId === s.id,
+                    );
+                    return (
+                      <div key={s.id} className="timeline-item">
+                        <div className="timeline-date">
+                          {formatarDataLegivel(dataLocal)}
+                          <br />
+                          {formatarIntervaloHorario(s.startsAt, s.endsAt, s.timeZone)}
+                        </div>
+                        <div className="timeline-main">
+                          <b>Atendimento agendado</b>
+                          <p>
+                            Fuso: {s.timeZone}
+                            {consumoVinculado
+                              ? ` · Abateu 1 sessão (${
+                                  consumoVinculado.reason === 'COMPLETED_ATTENDANCE'
+                                    ? 'presença'
+                                    : 'falta convênio'
+                                })`
+                              : s.status === 'CANCELLED'
+                                ? ' · Desmarcação prévia (não abateu pacote)'
+                                : ''}
+                          </p>
+                          <IndicadorStatus status={s.status} />
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="empty">Nenhum atendimento registrado para este paciente.</div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

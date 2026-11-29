@@ -36,6 +36,70 @@ export interface PacoteApi {
   consumptions: ConsumoPacoteApi[];
 }
 
+export interface ItemPresencaPacienteApi {
+  sessionId: string;
+  patientId: string;
+  attendanceDate: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  status: 'COMPLETED';
+  professional: {
+    id: string;
+    name: string;
+  };
+  packageId: string | null;
+}
+
+export interface RespostaHistoricoPresencaApi {
+  patientId: string;
+  patientName: string;
+  totalCompleted: number;
+  items: ItemPresencaPacienteApi[];
+  page: number;
+  limit: number;
+  hasMore: boolean;
+}
+
+export interface ResumoSemanalOperacionalApi {
+  weekStart: string;
+  weekEnd: string;
+  timeZone: string;
+  scope: {
+    role: Perfil;
+    professionalId: string | null;
+  };
+  totals: {
+    completed: number;
+    missed: number;
+    cancelled: number;
+    confirmed: number;
+    totalScheduled: number;
+  };
+  absentPatients: {
+    patientId: string;
+    patientName: string;
+    missedCount: number;
+    cancelledCount: number;
+  }[];
+}
+
+export interface ResumoMensalOperacionalApi {
+  month: string;
+  timeZone: string;
+  scope: {
+    role: Perfil;
+    professionalId: string | null;
+  };
+  totals: {
+    completed: number;
+    missed: number;
+    cancelled: number;
+    confirmed: number;
+    totalScheduled: number;
+  };
+}
+
 export interface ProfissionalAutenticado {
   id: string;
   name: string;

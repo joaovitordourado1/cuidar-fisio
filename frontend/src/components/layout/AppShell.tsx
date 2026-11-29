@@ -58,7 +58,7 @@ export function EstruturaAplicacao({
   children,
 }: PropriedadesEstruturaAplicacao) {
   const secoesVisiveis = TODAS_SECOES.filter(
-    (secao) => perfilUsuario === 'ADMIN' || !['Financeiro', 'Relatórios'].includes(secao),
+    (secao) => perfilUsuario === 'ADMIN' || secao !== 'Financeiro',
   );
   const iniciais = obterIniciais(nomeUsuario);
   const rotuloPerfil = perfilUsuario === 'ADMIN' ? 'Administradora' : 'Fisioterapeuta parceira';
