@@ -355,7 +355,7 @@ export function AreaPacientes({
 
             {modoAtestado && (
               <div
-                className="inline-actions"
+                className="inline-actions no-print"
                 style={{
                   marginBottom: 16,
                   padding: '12px 14px',
