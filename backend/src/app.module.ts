@@ -7,6 +7,7 @@ import { ControladorFinanceiro } from './finance/finance.controller';
 import { ModuloPacientes } from './patients/patients.module';
 import { ModuloAvaliacoes } from './assessments/assessments.module';
 import { ModuloPacotes } from './pacotes/pacotes.module';
+import { ModuloRelatoriosOperacionais } from './relatorios/relatorios.module';
 
-@Module({ imports: [ModuloPrisma, ModuloAcesso, ModuloPacientes, ModuloAvaliacoes, ModuloPacotes, ModuloAgenda], controllers: [ControladorSaude, ControladorFinanceiro] })
+@Module({ imports: [ModuloPrisma, ModuloAcesso, ModuloPacientes, ModuloAvaliacoes, ModuloPacotes, ModuloAgenda, ModuloRelatoriosOperacionais], controllers: [ControladorSaude, ControladorFinanceiro] })
 export class ModuloAplicacao {}
