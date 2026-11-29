@@ -10,6 +10,12 @@ testar('validação de histórico paginado e filtros de relatórios operacionais
   await teste.test('interpreta paginação padrão e rejeita parâmetros fora da faixa', () => {
     verificar.deepEqual(interpretarPaginacao({}), { page: 1, limit: 20 });
     verificar.deepEqual(interpretarPaginacao({ page: '2', limit: '15' }), { page: 2, limit: 15 });
+    const filtroData = interpretarPaginacao({
+      fromDate: '2026-05-15',
+      timeZone: 'America/Fortaleza',
+    });
+    verificar.equal(filtroData.fromDate, '2026-05-15');
+    verificar.equal(filtroData.fromInstant.toISOString(), '2026-05-15T03:00:00.000Z');
     verificar.throws(
       () => interpretarPaginacao({ page: '0' }),
       (erro) => {

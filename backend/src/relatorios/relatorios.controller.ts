@@ -14,10 +14,13 @@ export class ControladorRelatoriosOperacionais {
 
   @ApiOperation({
     summary:
-      'Consultar histórico paginado de datas de comparecimento (COMPLETED) do paciente para atestado, sem limite de 90 dias',
+      'Consultar histórico paginado de datas de comparecimento (COMPLETED) do paciente para atestado, com filtro opcional a partir de uma data (fromDate) ou dia específico (date)',
   })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'fromDate', required: false, type: String, description: 'Data inicial YYYY-MM-DD (a partir deste dia)' })
+  @ApiQuery({ name: 'toDate', required: false, type: String, description: 'Data final YYYY-MM-DD' })
+  @ApiQuery({ name: 'date', required: false, type: String, description: 'Dia único YYYY-MM-DD' })
   @Get('patients/:patientId/attendance-history')
   @Header('Cache-Control', 'no-store')
   listarHistoricoPresenca(

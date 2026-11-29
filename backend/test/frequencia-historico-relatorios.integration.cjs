@@ -215,6 +215,27 @@ testar('frequência: histórico paginado para atestado (US12), resumo semanal (U
       verificar.equal(pagina2.data.items[0].attendanceDate, '2024-05-10');
       verificar.equal(pagina2.data.items[0].status, 'COMPLETED');
 
+      // Filtro a partir de um dia selecionado (fromDate=2026-05-15) -> retorna apenas as presenças de 15/05/2026 em diante (2 presenças)
+      const aPartirDeData = await requisitar(
+        `/patients/${idPacientePrincipal}/attendance-history?fromDate=2026-05-15`,
+        { token: tokenAdministradora },
+      );
+      verificar.equal(aPartirDeData.status, 200);
+      verificar.equal(aPartirDeData.data.totalCompleted, 2);
+      verificar.deepEqual(
+        aPartirDeData.data.items.map((item) => item.attendanceDate),
+        ['2027-03-09', '2026-05-15'],
+      );
+
+      // Filtro de um único dia específico (date=2027-03-09) -> retorna apenas a presença daquele dia
+      const diaUnico = await requisitar(
+        `/patients/${idPacientePrincipal}/attendance-history?date=2027-03-09`,
+        { token: tokenAdministradora },
+      );
+      verificar.equal(diaUnico.status, 200);
+      verificar.equal(diaUnico.data.totalCompleted, 1);
+      verificar.equal(diaUnico.data.items[0].attendanceDate, '2027-03-09');
+
       // Parceira com vínculo ativo com o paciente principal pode consultar o histórico de presença para atestado
       const consultaParceiraVinculada = await requisitar(
         `/patients/${idPacientePrincipal}/attendance-history`,

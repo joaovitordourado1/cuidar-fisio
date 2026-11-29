@@ -14,8 +14,15 @@ const PADRAO_COMPETENCIA_MES = /^(\d{4})-(\d{2})$/;
 
 export function interpretarPaginacao(
   consulta: Record<string, unknown>,
-  chavesExtrasPermitidas: string[] = [],
-): { page: number; limit: number } {
+  chavesExtrasPermitidas: string[] = ['fromDate', 'toDate', 'date', 'timeZone'],
+): {
+  page: number;
+  limit: number;
+  fromInstant?: Date;
+  toInstant?: Date;
+  fromDate?: string;
+  toDate?: string;
+} {
   const permitidas = new Set(['page', 'limit', ...chavesExtrasPermitidas]);
   for (const chave of Object.keys(consulta)) {
     if (!permitidas.has(chave)) {
@@ -48,11 +55,66 @@ export function interpretarPaginacao(
     }
   }
 
+  let timeZone = FUSO_PADRAO;
+  if (consulta.timeZone !== undefined && consulta.timeZone !== '') {
+    if (!fusoValido(consulta.timeZone)) {
+      detalhes.push({ field: 'timeZone', message: 'Fuso horário IANA inválido.' });
+    } else {
+      timeZone = consulta.timeZone;
+    }
+  }
+
+  let fromDate: string | undefined;
+  let toDate: string | undefined;
+  let fromInstant: Date | undefined;
+  let toInstant: Date | undefined;
+
+  if (consulta.date !== undefined && consulta.date !== '') {
+    if (typeof consulta.date !== 'string' || !interpretarDataCivil(consulta.date)) {
+      detalhes.push({ field: 'date', message: 'Informe uma data válida no formato YYYY-MM-DD.' });
+    } else if (detalhes.every((d) => d.field !== 'timeZone')) {
+      fromDate = consulta.date;
+      toDate = consulta.date;
+      const intervalo = resolverIntervaloDiaCivil(consulta.date, timeZone, 1)!;
+      fromInstant = intervalo.from;
+      toInstant = intervalo.to;
+    }
+  } else {
+    if (consulta.fromDate !== undefined && consulta.fromDate !== '') {
+      if (typeof consulta.fromDate !== 'string' || !interpretarDataCivil(consulta.fromDate)) {
+        detalhes.push({ field: 'fromDate', message: 'Informe uma data inicial válida no formato YYYY-MM-DD.' });
+      } else if (detalhes.every((d) => d.field !== 'timeZone')) {
+        fromDate = consulta.fromDate;
+        fromInstant = resolverIntervaloDiaCivil(consulta.fromDate, timeZone, 1)!.from;
+      }
+    }
+
+    if (consulta.toDate !== undefined && consulta.toDate !== '') {
+      if (typeof consulta.toDate !== 'string' || !interpretarDataCivil(consulta.toDate)) {
+        detalhes.push({ field: 'toDate', message: 'Informe uma data final válida no formato YYYY-MM-DD.' });
+      } else if (detalhes.every((d) => d.field !== 'timeZone')) {
+        toDate = consulta.toDate;
+        toInstant = resolverIntervaloDiaCivil(consulta.toDate, timeZone, 1)!.to;
+      }
+    }
+
+    if (fromDate && toDate && toDate < fromDate) {
+      detalhes.push({ field: 'toDate', message: 'A data final deve ser igual ou posterior à data inicial.' });
+    }
+  }
+
   if (detalhes.length > 0) {
     throw erroValidacao('Parâmetro inválido.', detalhes);
   }
 
-  return { page, limit };
+  return {
+    page,
+    limit,
+    ...(fromInstant ? { fromInstant } : {}),
+    ...(toInstant ? { toInstant } : {}),
+    ...(fromDate ? { fromDate } : {}),
+    ...(toDate ? { toDate } : {}),
+  };
 }
 
 export function interpretarConsultaResumoSemanal(consulta: Record<string, unknown>): {

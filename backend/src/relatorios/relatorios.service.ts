@@ -102,7 +102,7 @@ export class ServicoRelatoriosOperacionais {
       consultaBruta && typeof consultaBruta === 'object' && !Array.isArray(consultaBruta)
         ? (consultaBruta as Record<string, unknown>)
         : {};
-    const { page, limit } = interpretarPaginacao(consulta);
+    const { page, limit, fromInstant, toInstant } = interpretarPaginacao(consulta);
 
     const paciente = await this.prisma.patient.findFirst({
       where: {
@@ -128,6 +128,14 @@ export class ServicoRelatoriosOperacionais {
     const filtroPresenca: Prisma.SessionWhereInput = {
       patientId: idPaciente,
       status: EstadoAtendimento.COMPLETED,
+      ...(fromInstant || toInstant
+        ? {
+            startsAt: {
+              ...(fromInstant ? { gte: fromInstant } : {}),
+              ...(toInstant ? { lt: toInstant } : {}),
+            },
+          }
+        : {}),
     };
 
     const [totalCompleted, registros] = await Promise.all([
