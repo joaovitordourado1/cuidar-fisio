@@ -5,6 +5,7 @@ import type {
   ItemCatalogoPaciente,
   ItemCatalogoProfissional,
   DadosFormularioSessao,
+  PacoteApi,
   Perfil,
   EscopoEdicaoSerie,
   StatusSessao,
@@ -35,6 +36,7 @@ export interface PropriedadesVisaoAgenda {
   sessoes: SessaoApi[];
   pacientes: ItemCatalogoPaciente[];
   profissionais: ItemCatalogoProfissional[];
+  pacotes?: PacoteApi[];
   idUsuarioAtual: string;
   perfilUsuarioAtual: Perfil;
   dataSelecionada: string;
@@ -47,6 +49,7 @@ export interface PropriedadesVisaoAgenda {
     idSessao: string,
     proximoStatus: StatusSessao,
     escopo?: EscopoEdicaoSerie,
+    correcao?: boolean,
   ) => Promise<void>;
   aoCancelarSessao: (idSessao: string, escopo?: EscopoEdicaoSerie) => Promise<void>;
   aoCarregarHistoricoStatus?: (idSessao: string) => Promise<AlteracaoStatusSessaoApi[]>;
@@ -56,6 +59,7 @@ export function VisaoAgenda({
   sessoes,
   pacientes,
   profissionais,
+  pacotes = [],
   idUsuarioAtual,
   perfilUsuarioAtual,
   dataSelecionada,
@@ -94,6 +98,13 @@ export function VisaoAgenda({
 
   const obterNomePaciente = (id: string) => mapaPacientes.get(id) || 'Paciente';
   const obterNomeProfissional = (id: string) => mapaProfissionais.get(id) || 'Profissional';
+  const obterResumoPacote = (idPacote: string | null) => {
+    if (!idPacote) return undefined;
+    const pkg = pacotes.find((p) => p.id === idPacote);
+    if (!pkg) return undefined;
+    const rotuloModalidade = pkg.coverageType === 'HEALTH_PLAN' ? 'Convênio' : 'Particular';
+    return `Pacote (${rotuloModalidade}): ${pkg.usedSessions}/${pkg.totalSessions} sessões utilizadas (${pkg.remainingSessions} restantes · ${pkg.completedSessionsCount} realizadas${pkg.healthPlanBillableAbsencesCount > 0 ? ` · ${pkg.healthPlanBillableAbsencesCount} falta(s) convênio` : ''})`;
+  };
 
   const sessoesAutorizadas = useMemo(
     () =>
@@ -353,6 +364,7 @@ export function VisaoAgenda({
           dataPadrao={dataSelecionada}
           pacientes={pacientes}
           profissionais={profissionais}
+          pacotes={pacotes}
           idUsuarioAtual={idUsuarioAtual}
           perfilUsuarioAtual={perfilUsuarioAtual}
           aoFechar={() => {
@@ -377,6 +389,7 @@ export function VisaoAgenda({
               ? obterNomeProfissional(sessaoAtiva.statusUpdatedById)
               : null
           }
+          resumoPacote={obterResumoPacote(sessaoAtiva.packageId)}
           idUsuarioAtual={idUsuarioAtual}
           perfilUsuarioAtual={perfilUsuarioAtual}
           podeModificar={
@@ -389,8 +402,8 @@ export function VisaoAgenda({
             definirSessaoEmEdicao(sessao);
             definirFormularioAberto(true);
           }}
-          aoAtualizarStatus={async (idSessao, proximoStatus, escopo) => {
-            await aoAtualizarStatus(idSessao, proximoStatus, escopo);
+          aoAtualizarStatus={async (idSessao, proximoStatus, escopo, correcao) => {
+            await aoAtualizarStatus(idSessao, proximoStatus, escopo, correcao);
             definirIdSessaoAtiva(null);
           }}
           aoCancelarSessao={async (idSessao, escopo) => {

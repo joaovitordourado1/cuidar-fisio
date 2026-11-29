@@ -36,6 +36,7 @@ export interface PropriedadesModalDetalhesSessao {
     idSessao: string,
     proximoStatus: StatusSessao,
     escopo?: EscopoEdicaoSerie,
+    correcao?: boolean,
   ) => Promise<void>;
   aoCancelarSessao: (idSessao: string, escopo?: EscopoEdicaoSerie) => Promise<void>;
 }
@@ -56,12 +57,14 @@ export function ModalDetalhesSessao({
 }: PropriedadesModalDetalhesSessao) {
   const [status, definirStatus] = useState<StatusSessao>(sessao.status);
   const [escopoCancelamento, definirEscopoCancelamento] = useState<EscopoEdicaoSerie>('SINGLE');
+  const [modoCorrecao, definirModoCorrecao] = useState(false);
   const [enviando, definirEnviando] = useState(false);
   const [mensagemErro, definirMensagemErro] = useState('');
   const [historico, definirHistorico] = useState<AlteracaoStatusSessaoApi[]>([]);
 
   const pertenceASerie = Boolean(sessao.seriesId);
   const statusFinalBloqueado = sessao.status !== 'CONFIRMED';
+  const podeEditarStatus = podeModificar && (!statusFinalBloqueado || modoCorrecao);
   const dataCivil = extrairDataCivilLocal(sessao.startsAt, sessao.timeZone);
   const rotuloIntervalo = formatarIntervaloHorario(sessao.startsAt, sessao.endsAt, sessao.timeZone);
   const duracaoMinutos = obterDuracaoMinutos(sessao.startsAt, sessao.endsAt);
@@ -84,8 +87,9 @@ export function ModalDetalhesSessao({
     definirMensagemErro('');
     definirEnviando(true);
     try {
-      const escopoEfetivo = status === 'CANCELLED' && pertenceASerie ? escopoCancelamento : 'SINGLE';
-      await aoAtualizarStatus(sessao.id, status, escopoEfetivo);
+      const escopoEfetivo =
+        !modoCorrecao && status === 'CANCELLED' && pertenceASerie ? escopoCancelamento : 'SINGLE';
+      await aoAtualizarStatus(sessao.id, status, escopoEfetivo, modoCorrecao);
     } catch (erro) {
       definirMensagemErro(erro instanceof Error ? erro.message : 'Falha ao atualizar status.');
     } finally {
@@ -124,8 +128,24 @@ export function ModalDetalhesSessao({
               {enviando ? 'Salvando...' : 'Salvar status'}
             </Botao>
           </>
+        ) : modoCorrecao && perfilUsuarioAtual === 'ADMIN' ? (
+          <>
+            <Botao onClick={() => definirModoCorrecao(false)} disabled={enviando}>
+              Cancelar correção
+            </Botao>
+            <Botao variante="primary" onClick={salvarStatus} disabled={enviando}>
+              {enviando ? 'Corrigindo...' : 'Aplicar correção'}
+            </Botao>
+          </>
         ) : (
-          <Botao onClick={aoFechar}>Fechar</Botao>
+          <>
+            {statusFinalBloqueado && perfilUsuarioAtual === 'ADMIN' && (
+              <Botao onClick={() => definirModoCorrecao(true)}>
+                Corrigir status e saldo
+              </Botao>
+            )}
+            <Botao onClick={aoFechar}>Fechar</Botao>
+          </>
         )
       }
     >
@@ -154,14 +174,23 @@ export function ModalDetalhesSessao({
         )}
       </div>
 
-      {statusFinalBloqueado ? (
+      {statusFinalBloqueado && !modoCorrecao ? (
         <div className="form-note" style={{ marginBottom: 14 }}>
           Este atendimento já foi registrado como <b>{ROTULOS_STATUS[sessao.status]}</b>. Não é mais
-          possível alterar seu status, remarcar ou cancelar a sessão.
+          possível alterar seu status, remarcar ou cancelar a sessão
+          {perfilUsuarioAtual === 'ADMIN'
+            ? ' (use "Corrigir status e saldo" caso seja necessário um ajuste administrativo).'
+            : '.'}
         </div>
-      ) : podeModificar ? (
+      ) : podeEditarStatus ? (
         <>
-          <CampoFormulario rotulo="Marcar presença / status da sessão">
+          <CampoFormulario
+            rotulo={
+              modoCorrecao
+                ? 'Correção administrativa de status (ajusta o saldo do pacote)'
+                : 'Marcar presença / status da sessão'
+            }
+          >
             <SeletorRapidoStatus
               valor={status}
               aoAlterar={definirStatus}
@@ -169,7 +198,7 @@ export function ModalDetalhesSessao({
             />
           </CampoFormulario>
 
-          {pertenceASerie && perfilUsuarioAtual === 'ADMIN' && (
+          {!modoCorrecao && pertenceASerie && perfilUsuarioAtual === 'ADMIN' && (
             <CampoFormulario rotulo="Alcance do cancelamento na série" htmlFor="session-cancel-scope">
               <select
                 id="session-cancel-scope"

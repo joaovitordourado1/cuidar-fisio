@@ -70,7 +70,7 @@ export function salvarAgendamentoLocal(
       id: crypto.randomUUID(),
       patientId: dadosEnvio.patientId,
       professionalId: dadosEnvio.professionalId,
-      packageId: null,
+      packageId: dadosEnvio.packageId ?? null,
       seriesId: idSerie,
       startsAt: ocorrencia.startsAt,
       endsAt: ocorrencia.endsAt,
@@ -184,7 +184,7 @@ export function salvarAgendamentoLocal(
       id: crypto.randomUUID(),
       patientId: dadosEnvio.patientId,
       professionalId: dadosEnvio.professionalId,
-      packageId: null,
+      packageId: dadosEnvio.packageId ?? null,
       seriesId: null,
       startsAt: inicioUtc,
       endsAt: fimUtc,
@@ -202,11 +202,12 @@ export function alterarStatusLocal(
   proximoStatus: StatusSessao,
   escopo: EscopoEdicaoSerie,
   { sessoes, usuarioAtual, definirSessoes, mostrarAviso }: EstadoAgendaLocal,
+  correcao = false,
 ) {
   const destino = sessoes.find((s) => s.id === idSessao);
   if (!destino) return;
 
-  if (destino.status !== 'CONFIRMED') {
+  if (destino.status !== 'CONFIRMED' && !(correcao && usuarioAtual.role === 'ADMIN')) {
     throw new Error('Atendimento já encerrado (Realizado, Faltou ou Desmarcado) não pode mais ser alterado.');
   }
 

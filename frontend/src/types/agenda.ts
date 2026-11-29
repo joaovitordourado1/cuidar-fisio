@@ -6,6 +6,36 @@ export type EscopoEdicaoSerie = 'SINGLE' | 'THIS_AND_FUTURE' | 'ALL';
 
 export type MesesRepeticao = 0 | 1 | 2 | 3;
 
+export type ModalidadeCoberturaPacote = 'PRIVATE' | 'HEALTH_PLAN';
+
+export type MotivoConsumoPacote =
+  | 'COMPLETED_ATTENDANCE'
+  | 'UNNOTIFIED_HEALTH_PLAN_ABSENCE';
+
+export interface ConsumoPacoteApi {
+  id: string;
+  packageId: string;
+  sessionId: string;
+  sessionStatus: StatusSessao;
+  sessionStartsAt: string;
+  sessionEndsAt: string;
+  reason: MotivoConsumoPacote;
+  recordedById: string;
+  recordedAt: string;
+}
+
+export interface PacoteApi {
+  id: string;
+  patientId: string;
+  coverageType: ModalidadeCoberturaPacote;
+  totalSessions: number;
+  usedSessions: number;
+  remainingSessions: number;
+  completedSessionsCount: number;
+  healthPlanBillableAbsencesCount: number;
+  consumptions: ConsumoPacoteApi[];
+}
+
 export interface ProfissionalAutenticado {
   id: string;
   name: string;
@@ -84,6 +114,7 @@ export interface DadosFormularioSessao {
   sessionId?: string;
   patientId: string;
   professionalId: string;
+  packageId?: string | null;
   startsAt: string;
   endsAt: string;
   timeZone: string;

@@ -1,6 +1,20 @@
 import type { PacienteDemonstrativo, LancamentoDemonstrativo } from '../types/demonstracao';
-import type { ProfissionalAutenticado, ItemCatalogoProfissional, SessaoApi } from '../types/agenda';
+import type { ProfissionalAutenticado, ItemCatalogoProfissional, SessaoApi, PacoteApi } from '../types/agenda';
 import { FUSO_HORARIO_PADRAO } from '../lib/date-time';
+
+export const PACOTES_INICIAIS: PacoteApi[] = [
+  {
+    id: '44444444-4444-4444-8444-444444444444',
+    patientId: '33333333-3333-4333-8333-333333333333',
+    coverageType: 'HEALTH_PLAN',
+    totalSessions: 10,
+    usedSessions: 0,
+    remainingSessions: 10,
+    completedSessionsCount: 0,
+    healthPlanBillableAbsencesCount: 0,
+    consumptions: [],
+  },
+];
 
 export const PACIENTES_DEMONSTRATIVOS_INICIAIS: PacienteDemonstrativo[] = [
   {

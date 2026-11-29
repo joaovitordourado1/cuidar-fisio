@@ -1,8 +1,24 @@
 import { useState } from 'react';
-import type { Perfil, SessaoApi } from '../../types/agenda';
-import type { PacienteDemonstrativo, EvolucaoDemonstrativa, AvaliacaoDemonstrativa } from '../../types/demonstracao';
-import { extrairDataCivilLocal, formatarDataLegivel, formatarIntervaloHorario, obterIniciais } from '../../lib/date-time';
+import type {
+  ModalidadeCoberturaPacote,
+  PacoteApi,
+  Perfil,
+  SessaoApi,
+} from '../../types/agenda';
+import type {
+  PacienteDemonstrativo,
+  EvolucaoDemonstrativa,
+  AvaliacaoDemonstrativa,
+} from '../../types/demonstracao';
+import {
+  extrairDataCivilLocal,
+  formatarDataLegivel,
+  formatarIntervaloHorario,
+  obterIniciais,
+} from '../../lib/date-time';
 import { Botao } from '../ui/Button';
+import { CampoFormulario } from '../ui/FormField';
+import { JanelaModal } from '../ui/ModalDialog';
 import { CabecalhoPagina } from '../ui/PageHeader';
 import { Painel } from '../ui/Panel';
 import { IndicadorStatus } from '../ui/StatusPill';
@@ -11,10 +27,16 @@ import { ModalFormularioPaciente } from './ModalFormularioPaciente';
 export interface PropriedadesAreaPacientes {
   pacientes: PacienteDemonstrativo[];
   sessoes: SessaoApi[];
+  pacotes: PacoteApi[];
   avaliacoes: Record<string, AvaliacaoDemonstrativa>;
   evolucoes: EvolucaoDemonstrativa[];
   perfilUsuario: Perfil;
   aoSalvarPaciente: (paciente: PacienteDemonstrativo) => void;
+  aoCriarPacote: (dados: {
+    patientId: string;
+    totalSessions: number;
+    coverageType: ModalidadeCoberturaPacote;
+  }) => Promise<void>;
   aoSalvarAvaliacao: (idPaciente: string, avaliacao: AvaliacaoDemonstrativa) => void;
   aoSalvarEvolucao: (evolucao: EvolucaoDemonstrativa) => void;
 }
@@ -22,10 +44,12 @@ export interface PropriedadesAreaPacientes {
 export function AreaPacientes({
   pacientes,
   sessoes,
+  pacotes,
   avaliacoes,
   evolucoes,
   perfilUsuario,
   aoSalvarPaciente,
+  aoCriarPacote,
   aoSalvarAvaliacao,
   aoSalvarEvolucao,
 }: PropriedadesAreaPacientes) {
@@ -34,18 +58,59 @@ export function AreaPacientes({
   const [aba, definirAba] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>('visao');
   const [pacienteEmEdicao, definirPacienteEmEdicao] = useState<PacienteDemonstrativo | null>(null);
   const [modalPacienteAberto, definirModalPacienteAberto] = useState(false);
+  const [modalPacoteAberto, definirModalPacoteAberto] = useState(false);
+  const [totalNovoPacote, definirTotalNovoPacote] = useState<number>(10);
+  const [modalidadeNovoPacote, definirModalidadeNovoPacote] =
+    useState<ModalidadeCoberturaPacote>('HEALTH_PLAN');
+  const [erroNovoPacote, definirErroNovoPacote] = useState('');
+  const [salvandoPacote, definirSalvandoPacote] = useState(false);
 
   const pacienteSelecionado = pacientes.find((p) => p.id === idPacienteSelecionado) || null;
   const filtrado = pacientes.filter((p) => p.name.toLowerCase().includes(consulta.toLowerCase()));
+
+  const obterPacotePrincipal = (idPaciente: string): PacoteApi | undefined =>
+    pacotes.find((pkg) => pkg.patientId === idPaciente);
 
   if (pacienteSelecionado) {
     const sessoesPaciente = sessoes
       .filter((s) => s.patientId === pacienteSelecionado.id)
       .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+    const pacotesPaciente = pacotes.filter((pkg) => pkg.patientId === pacienteSelecionado.id);
+    const pacoteAtivo = pacotesPaciente[0];
     const evolucoesPaciente = evolucoes
       .filter((ev) => ev.pid === pacienteSelecionado.id)
       .sort((a, b) => b.date.localeCompare(a.date));
     const avaliacao = avaliacoes[pacienteSelecionado.id];
+
+    const usadasExibicao = pacoteAtivo ? pacoteAtivo.usedSessions : pacienteSelecionado.used;
+    const totalExibicao = pacoteAtivo ? pacoteAtivo.totalSessions : pacienteSelecionado.total;
+    const restantesExibicao = pacoteAtivo
+      ? pacoteAtivo.remainingSessions
+      : Math.max(0, totalExibicao - usadasExibicao);
+    const modalidadeExibicao = pacoteAtivo
+      ? pacoteAtivo.coverageType === 'HEALTH_PLAN'
+        ? 'Convênio'
+        : 'Particular'
+      : pacienteSelecionado.plan;
+
+    const salvarNovoPacote = async () => {
+      definirErroNovoPacote('');
+      definirSalvandoPacote(true);
+      try {
+        await aoCriarPacote({
+          patientId: pacienteSelecionado.id,
+          totalSessions: totalNovoPacote,
+          coverageType: modalidadeNovoPacote,
+        });
+        definirModalPacoteAberto(false);
+      } catch (erro) {
+        definirErroNovoPacote(
+          erro instanceof Error ? erro.message : 'Não foi possível criar o pacote.',
+        );
+      } finally {
+        definirSalvandoPacote(false);
+      }
+    };
 
     return (
       <>
@@ -64,11 +129,26 @@ export function AreaPacientes({
               <div className="eyebrow">FICHA DO PACIENTE</div>
               <h2>{pacienteSelecionado.name}</h2>
               <p>
-                {pacienteSelecionado.plan} · Responsável:{' '}
+                {modalidadeExibicao} · Responsável:{' '}
                 {pacienteSelecionado.responsible || 'não informado'}
               </p>
             </div>
             <div className="inline-actions">
+              {perfilUsuario === 'ADMIN' && (
+                <Botao
+                  variante="primary"
+                  onClick={() => {
+                    definirModalidadeNovoPacote(
+                      pacienteSelecionado.plan === 'Convênio' ? 'HEALTH_PLAN' : 'PRIVATE',
+                    );
+                    definirTotalNovoPacote(10);
+                    definirErroNovoPacote('');
+                    definirModalPacoteAberto(true);
+                  }}
+                >
+                  ＋ Novo pacote
+                </Botao>
+              )}
               <Botao
                 onClick={() => {
                   definirPacienteEmEdicao(pacienteSelecionado);
@@ -129,29 +209,70 @@ export function AreaPacientes({
             </div>
 
             <div className="panel detail-section">
-              <h3>Pacote atual</h3>
-              <p className="section-caption">Acompanhamento das sessões.</p>
+              <h3>Pacote e consumo de sessões</h3>
+              <p className="section-caption">
+                Saldo operacional de sessões (independente de quitação financeira).
+              </p>
               <div className="balance-box">
-                Sessões utilizadas
+                Sessões consumidas ({modalidadeExibicao})
                 <strong>
-                  {pacienteSelecionado.used} <small>de {pacienteSelecionado.total}</small>
+                  {usadasExibicao} <small>de {totalExibicao}</small>
                 </strong>
                 <div className="bar">
                   <i
                     style={{
-                      width: `${Math.min(100, (pacienteSelecionado.used / pacienteSelecionado.total) * 100)}%`,
+                      width: `${Math.min(100, (usadasExibicao / Math.max(1, totalExibicao)) * 100)}%`,
                     }}
                   />
                 </div>
-                <small>
-                  {Math.max(0, pacienteSelecionado.total - pacienteSelecionado.used)} sessões restantes
-                  {perfilUsuario === 'ADMIN'
-                    ? pacienteSelecionado.paid
-                      ? ' · Pago'
-                      : ' · Pagamento pendente'
-                    : ''}
-                </small>
+                <small>{restantesExibicao} sessões restantes no pacote</small>
               </div>
+
+              {pacoteAtivo && (
+                <div style={{ marginTop: 14 }}>
+                  <div className="detail-row">
+                    <span>Atendimentos realizados (presença)</span>
+                    <b>{pacoteAtivo.completedSessionsCount}</b>
+                  </div>
+                  <div className="detail-row">
+                    <span>Faltas contabilizadas no convênio (RN02)</span>
+                    <b>{pacoteAtivo.healthPlanBillableAbsencesCount}</b>
+                  </div>
+                  {pacoteAtivo.consumptions.length > 0 && (
+                    <div className="status-history-box" style={{ marginTop: 12, marginBottom: 0 }}>
+                      <b>Registros que abateram deste pacote</b>
+                      <div className="status-history-list">
+                        {pacoteAtivo.consumptions.map((consumo) => {
+                          const dataSessao = formatarDataLegivel(
+                            extrairDataCivilLocal(consumo.sessionStartsAt),
+                          );
+                          const intervalo = formatarIntervaloHorario(
+                            consumo.sessionStartsAt,
+                            consumo.sessionEndsAt,
+                          );
+                          return (
+                            <div key={consumo.id} className="status-history-row">
+                              <span>
+                                {dataSessao} · {intervalo}
+                              </span>
+                              <small>
+                                {consumo.reason === 'COMPLETED_ATTENDANCE'
+                                  ? 'Presença realizada'
+                                  : 'Falta sem aviso (convênio)'}
+                              </small>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <p className="form-note" style={{ marginTop: 12, marginBottom: 0 }}>
+                Atendimentos realizados abatem 1 sessão. Em convênio, faltas sem aviso contam no
+                pacote sem serem marcadas como presença; desmarcações prévias não contam.
+              </p>
             </div>
           </div>
         )}
@@ -166,6 +287,9 @@ export function AreaPacientes({
               {sessoesPaciente.length > 0 ? (
                 sessoesPaciente.map((s) => {
                   const dataLocal = extrairDataCivilLocal(s.startsAt, s.timeZone);
+                  const consumoVinculado = pacoteAtivo?.consumptions.find(
+                    (c) => c.sessionId === s.id,
+                  );
                   return (
                     <div key={s.id} className="timeline-item">
                       <div className="timeline-date">
@@ -175,7 +299,18 @@ export function AreaPacientes({
                       </div>
                       <div className="timeline-main">
                         <b>Atendimento agendado</b>
-                        <p>Fuso: {s.timeZone}</p>
+                        <p>
+                          Fuso: {s.timeZone}
+                          {consumoVinculado
+                            ? ` · Abateu 1 sessão (${
+                                consumoVinculado.reason === 'COMPLETED_ATTENDANCE'
+                                  ? 'presença'
+                                  : 'falta convênio'
+                              })`
+                            : s.status === 'CANCELLED'
+                              ? ' · Desmarcação prévia (não abateu pacote)'
+                              : ''}
+                        </p>
                         <IndicadorStatus status={s.status} />
                       </div>
                     </div>
@@ -276,6 +411,55 @@ export function AreaPacientes({
             )}
           </div>
         )}
+
+        {modalPacoteAberto && (
+          <JanelaModal
+            titulo={`Novo pacote · ${pacienteSelecionado.name}`}
+            aoFechar={() => definirModalPacoteAberto(false)}
+            acoes={
+              <>
+                <Botao onClick={() => definirModalPacoteAberto(false)} disabled={salvandoPacote}>
+                  Cancelar
+                </Botao>
+                <Botao variante="primary" onClick={salvarNovoPacote} disabled={salvandoPacote}>
+                  {salvandoPacote ? 'Criando...' : 'Criar pacote'}
+                </Botao>
+              </>
+            }
+          >
+            <div className="form-grid">
+              <CampoFormulario rotulo="Modalidade de cobertura" htmlFor="pkg-coverage">
+                <select
+                  id="pkg-coverage"
+                  value={modalidadeNovoPacote}
+                  onChange={(e) =>
+                    definirModalidadeNovoPacote(e.target.value as ModalidadeCoberturaPacote)
+                  }
+                >
+                  <option value="HEALTH_PLAN">Convênio (plano de saúde)</option>
+                  <option value="PRIVATE">Particular</option>
+                </select>
+              </CampoFormulario>
+
+              <CampoFormulario rotulo="Total de sessões" htmlFor="pkg-total">
+                <input
+                  id="pkg-total"
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={totalNovoPacote}
+                  onChange={(e) => definirTotalNovoPacote(Number(e.target.value))}
+                />
+              </CampoFormulario>
+            </div>
+            <div className="form-note">
+              Em pacotes de <b>Convênio</b>, faltas sem aviso abatem 1 sessão do pacote sem serem
+              registradas como presença. O controle de pacote mede apenas o saldo de sessões, sem
+              representar quitação financeira.
+            </div>
+            <div className="error">{erroNovoPacote}</div>
+          </JanelaModal>
+        )}
       </>
     );
   }
@@ -314,24 +498,34 @@ export function AreaPacientes({
       >
         <div className="simple-list">
           {filtrado.length > 0 ? (
-            filtrado.map((p) => (
-              <div key={p.id} className="list-row">
-                <div className="avatar">{obterIniciais(p.name)}</div>
-                <div className="grow">
-                  <b>{p.name}</b>
-                  <p>
-                    {p.responsible || 'Sem responsável informado'} · {p.plan}
-                  </p>
-                  <div className="progress" style={{ maxWidth: 200 }}>
-                    <i style={{ width: `${Math.min(100, (p.used / p.total) * 100)}%` }} />
+            filtrado.map((p) => {
+              const pkg = obterPacotePrincipal(p.id);
+              const usadas = pkg ? pkg.usedSessions : p.used;
+              const total = pkg ? pkg.totalSessions : p.total;
+              const modalidade = pkg
+                ? pkg.coverageType === 'HEALTH_PLAN'
+                  ? 'Convênio'
+                  : 'Particular'
+                : p.plan;
+              return (
+                <div key={p.id} className="list-row">
+                  <div className="avatar">{obterIniciais(p.name)}</div>
+                  <div className="grow">
+                    <b>{p.name}</b>
+                    <p>
+                      {p.responsible || 'Sem responsável informado'} · {modalidade}
+                    </p>
+                    <div className="progress" style={{ maxWidth: 200 }}>
+                      <i style={{ width: `${Math.min(100, (usadas / Math.max(1, total)) * 100)}%` }} />
+                    </div>
                   </div>
+                  <IndicadorStatus rotulo={`${usadas}/${total} sessões`} tom="blue" />
+                  <Botao variante="link" onClick={() => definirIdPacienteSelecionado(p.id)}>
+                    Ver ficha →
+                  </Botao>
                 </div>
-                <IndicadorStatus rotulo={`${p.used}/${p.total} sessões`} tom="blue" />
-                <Botao variante="link" onClick={() => definirIdPacienteSelecionado(p.id)}>
-                  Ver ficha →
-                </Botao>
-              </div>
-            ))
+              );
+            })
           ) : (
             <div className="empty">Nenhum paciente encontrado.</div>
           )}
