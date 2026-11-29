@@ -24,16 +24,27 @@ enum AssessmentType {
   MOTOR
 }
 
+enum PackageCoverageType {
+  PRIVATE
+  HEALTH_PLAN
+}
+
+enum PackageConsumptionReason {
+  COMPLETED_ATTENDANCE
+  UNNOTIFIED_HEALTH_PLAN_ABSENCE
+}
+
 model Professional {
-  id                  String                @id @default(uuid()) @db.Uuid
-  name                String
-  role                Role
-  sessions            Session[]             @relation("SessionProfessional")
-  statusUpdatedSessions Session[]           @relation("SessionStatusUpdatedBy")
-  statusChanges       SessionStatusChange[]
-  series              SessionSeries[]
-  account             Account?
-  assessments         Assessment[]
+  id                    String               @id @default(uuid()) @db.Uuid
+  name                  String
+  role                  Role
+  sessions              Session[]            @relation("SessionProfessional")
+  statusUpdatedSessions Session[]            @relation("SessionStatusUpdatedBy")
+  statusChanges         SessionStatusChange[]
+  packageConsumptions   PackageConsumption[]
+  series                SessionSeries[]
+  account               Account?
+  assessments           Assessment[]
 }
 
 model Account {
@@ -92,14 +103,32 @@ model Assessment {
 }
 
 model Package {
-  id            String          @id @default(uuid()) @db.Uuid
-  patientId     String          @db.Uuid
+  id            String               @id @default(uuid()) @db.Uuid
+  patientId     String               @db.Uuid
   totalSessions Int
-  patient       Patient         @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  coverageType  PackageCoverageType  @default(PRIVATE)
+  createdAt     DateTime             @default(now()) @db.Timestamptz(3)
+  patient       Patient              @relation(fields: [patientId], references: [id], onDelete: Restrict)
   sessions      Session[]
   series        SessionSeries[]
+  consumptions  PackageConsumption[]
 
   @@unique([id, patientId])
+}
+
+model PackageConsumption {
+  id          String                   @id @default(uuid()) @db.Uuid
+  packageId   String                   @db.Uuid
+  sessionId   String                   @unique @db.Uuid
+  reason      PackageConsumptionReason
+  recordedById String                  @db.Uuid
+  createdAt   DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                 @default(now()) @db.Timestamptz(3)
+  package     Package                  @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  session     Session                  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  recordedBy  Professional             @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([packageId, createdAt])
 }
 
 model SessionSeries {
@@ -135,6 +164,7 @@ model Session {
   package           Package?              @relation(fields: [packageId, patientId], references: [id, patientId], onDelete: Restrict)
   series            SessionSeries?        @relation(fields: [seriesId], references: [id], onDelete: Restrict)
   statusChanges     SessionStatusChange[]
+  consumption       PackageConsumption?
 
   @@index([professionalId, startsAt])
   @@index([seriesId, startsAt])
