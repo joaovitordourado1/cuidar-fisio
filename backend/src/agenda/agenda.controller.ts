@@ -59,7 +59,7 @@ export class ControladorAgenda {
     return this.atendimentos.remarcarAtendimento(requisicao.user, idAtendimento, corpo);
   }
 
-  @ApiBody({ description: 'Status válidos são CONFIRMED, COMPLETED, MISSED e CANCELLED.', schema: { type: 'object', example: { status: 'COMPLETED' } } })
+  @ApiBody({ description: 'Status válidos são CONFIRMED, COMPLETED, MISSED e CANCELLED. Administradora pode enviar correction: true para corrigir status e ajustar o consumo do pacote.', schema: { type: 'object', example: { status: 'COMPLETED' } } })
   @Patch(':sessionId/status')
   alterarStatus(
     @Req() requisicao: RequisicaoAutenticada,
@@ -67,6 +67,22 @@ export class ControladorAgenda {
     @Body() corpo: unknown,
   ) {
     return this.frequencia.alterarStatus(requisicao.user, idAtendimento, corpo);
+  }
+
+  @Perfis(Perfil.ADMIN)
+  @ApiOperation({ summary: 'Corrigir status de sessão encerrada e ajustar consumo do pacote em transação' })
+  @ApiBody({ schema: { type: 'object', example: { status: 'CANCELLED' } } })
+  @Patch(':sessionId/status/correction')
+  corrigirStatus(
+    @Req() requisicao: RequisicaoAutenticada,
+    @Param('sessionId') idAtendimento: string,
+    @Body() corpo: unknown,
+  ) {
+    const entrada =
+      corpo && typeof corpo === 'object' && !Array.isArray(corpo)
+        ? { ...(corpo as Record<string, unknown>), correction: true }
+        : corpo;
+    return this.frequencia.alterarStatus(requisicao.user, idAtendimento, entrada);
   }
 
   @Get(':sessionId/status-history')

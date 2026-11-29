@@ -14,7 +14,11 @@ export async function salvarAgendamentoNaApi(token: string, dados: DadosFormular
     return { sessao, mensagem };
   }
 
-  const atendimento = { ...horario, patientId: dados.patientId };
+  const atendimento = {
+    ...horario,
+    patientId: dados.patientId,
+    ...(dados.packageId !== undefined ? { packageId: dados.packageId } : {}),
+  };
   if (dados.repeatMonths) {
     const serie = await apiAgenda.criarSerie(token, { ...atendimento, repeatMonths: dados.repeatMonths });
     return { sessao: serie.items[0], mensagem: `Série semanal criada com ${serie.items.length} ocorrências.` };

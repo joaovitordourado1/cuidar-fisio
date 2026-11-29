@@ -10,6 +10,8 @@ import type {
   ItemCatalogoProfissional,
   EscopoEdicaoSerie,
   StatusSessao,
+  PacoteApi,
+  ModalidadeCoberturaPacote,
 } from '../types/agenda';
 
 const URL_BASE_API = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3333/api/v1').replace(/\/$/, '');
@@ -91,6 +93,31 @@ export const apiAgenda = {
 
   listarProfissionais(token: string): Promise<{ items: ItemCatalogoProfissional[] }> {
     return requisitarJson<{ items: ItemCatalogoProfissional[] }>('/professionals', { token });
+  },
+
+  listarPacotes(
+    token: string,
+    idPaciente?: string,
+  ): Promise<{ items: PacoteApi[] }> {
+    const parametros = new URLSearchParams();
+    if (idPaciente) parametros.set('patientId', idPaciente);
+    const sufixo = parametros.toString() ? `?${parametros.toString()}` : '';
+    return requisitarJson<{ items: PacoteApi[] }>(`/packages${sufixo}`, { token });
+  },
+
+  criarPacote(
+    token: string,
+    dadosEnvio: {
+      patientId: string;
+      totalSessions: number;
+      coverageType: ModalidadeCoberturaPacote;
+    },
+  ): Promise<PacoteApi> {
+    return requisitarJson<PacoteApi>('/packages', {
+      method: 'POST',
+      token,
+      body: dadosEnvio,
+    });
   },
 
   listarSessoesPorSemana(
@@ -175,13 +202,14 @@ export const apiAgenda = {
     idSessao: string,
     status: StatusSessao,
     escopo: EscopoEdicaoSerie = 'SINGLE',
+    correcao = false,
   ): Promise<SessaoApi & { updatedItems?: SessaoApi[] }> {
     return requisitarJson<SessaoApi & { updatedItems?: SessaoApi[] }>(
       `/sessions/${idSessao}/status`,
       {
         method: 'PATCH',
         token,
-        body: { status, scope: escopo },
+        body: { status, scope: escopo, ...(correcao ? { correction: true } : {}) },
       },
     );
   },

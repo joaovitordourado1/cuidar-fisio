@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { PacienteDemonstrativo } from '../../types/demonstracao';
+import { gerarIdLocal } from '../../lib/date-time';
 import { Botao } from '../ui/Button';
 import { CampoFormulario } from '../ui/FormField';
 import { JanelaModal } from '../ui/ModalDialog';
@@ -29,7 +30,7 @@ export function ModalFormularioPaciente({
       return;
     }
     aoSalvar({
-      id: inicial?.id || crypto.randomUUID(),
+      id: inicial?.id || gerarIdLocal(),
       name: nome.trim(),
       birth: nascimento,
       cpf,

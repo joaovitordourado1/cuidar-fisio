@@ -7,6 +7,8 @@ import type {
   ProfissionalAutenticado,
   ItemCatalogoPaciente,
   ItemCatalogoProfissional,
+  ModalidadeCoberturaPacote,
+  PacoteApi,
   Perfil,
   EscopoEdicaoSerie,
   StatusSessao,
@@ -17,6 +19,7 @@ import { apiAgenda } from '../lib/api';
 import {
   FUSO_HORARIO_PADRAO,
   extrairDataCivilLocal,
+  gerarIdLocal,
   obterSegundaFeira,
   paraDataIso,
 } from '../lib/date-time';
@@ -34,6 +37,7 @@ import {
   PARCEIRA_DEMONSTRATIVA,
   PROFISSIONAIS_INICIAIS,
   SESSOES_INICIAIS,
+  PACOTES_INICIAIS,
   LANCAMENTOS_INICIAIS,
   PACIENTES_DEMONSTRATIVOS_INICIAIS,
 } from '../demonstracao/dados';
@@ -57,6 +61,7 @@ export function CuidarApp() {
   const [filtroProfissional, definirFiltroProfissional] = useState<string>('');
 
   const [sessoes, definirSessoes] = useState<SessaoApi[]>(SESSOES_INICIAIS);
+  const [pacotes, definirPacotes] = useState<PacoteApi[]>(PACOTES_INICIAIS);
   const [pacientes, definirPacientes] = useState<PacienteDemonstrativo[]>(PACIENTES_DEMONSTRATIVOS_INICIAIS);
   const [pacientesDaApi, definirPacientesDaApi] = useState<ItemCatalogoPaciente[]>([]);
   const [profissionais, definirProfissionais] =
@@ -102,11 +107,13 @@ export function CuidarApp() {
         definirSecaoAtiva('Agenda');
       }
 
-      const [respostaPacientes, respostaProfissionais] = await Promise.all([
+      const [respostaPacientes, respostaProfissionais, respostaPacotes] = await Promise.all([
         apiAgenda.listarPacientes(respostaLogin.accessToken),
         apiAgenda.listarProfissionais(respostaLogin.accessToken),
+        apiAgenda.listarPacotes(respostaLogin.accessToken).catch(() => ({ items: [] })),
       ]);
       definirPacientesDaApi(respostaPacientes.items);
+      definirPacotes(respostaPacotes.items);
       definirToken(respostaLogin.accessToken);
       definirUsuarioAtual(respostaLogin.professional);
       definirApiOnline(true);
@@ -189,22 +196,39 @@ export function CuidarApp() {
     idSessao: string,
     proximoStatus: StatusSessao,
     escopo: EscopoEdicaoSerie = 'SINGLE',
+    correcao = false,
   ) => {
     if (token && apiOnline) {
-      const resposta = await apiAgenda.atualizarStatusSessao(token, idSessao, proximoStatus, escopo);
-      await buscarSemanaNaApi(
+      const resposta = await apiAgenda.atualizarStatusSessao(
         token,
-        dataSelecionada,
-        usuarioAtual.role === 'PARTNER' ? '' : filtroProfissional,
+        idSessao,
+        proximoStatus,
+        escopo,
+        correcao,
       );
+      await Promise.all([
+        buscarSemanaNaApi(
+          token,
+          dataSelecionada,
+          usuarioAtual.role === 'PARTNER' ? '' : filtroProfissional,
+        ),
+        apiAgenda
+          .listarPacotes(token)
+          .then((res) => definirPacotes(res.items))
+          .catch(() => undefined),
+      ]);
       const quantidade = resposta.updatedItems?.length || 1;
       mostrarAviso(
-        quantidade > 1 ? `${quantidade} ocorrências da série atualizadas.` : 'Status atualizado.',
+        correcao
+          ? 'Status corrigido e saldo do pacote atualizado.'
+          : quantidade > 1
+            ? `${quantidade} ocorrências da série atualizadas.`
+            : 'Status atualizado.',
       );
       return;
     }
 
-    alterarStatusLocal(idSessao, proximoStatus, escopo, estadoAgendaLocal);
+    alterarStatusLocal(idSessao, proximoStatus, escopo, estadoAgendaLocal, correcao);
   };
 
   const cancelarSessao = async (
@@ -264,6 +288,7 @@ export function CuidarApp() {
             sessoes={sessoes}
             pacientes={apiOnline ? pacientesDaApi : catalogoPacientes}
             profissionais={apiOnline ? profissionais : PROFISSIONAIS_INICIAIS}
+            pacotes={pacotes}
             idUsuarioAtual={usuarioAtual.id}
             perfilUsuarioAtual={usuarioAtual.role}
             dataSelecionada={dataSelecionada}
@@ -288,6 +313,7 @@ export function CuidarApp() {
           <AreaPacientes
             pacientes={pacientes}
             sessoes={sessoes}
+            pacotes={pacotes}
             avaliacoes={avaliacoes}
             evolucoes={evolucoes}
             perfilUsuario={usuarioAtual.role}
@@ -299,6 +325,27 @@ export function CuidarApp() {
                   : [...anterior, paciente];
               });
               mostrarAviso('Paciente salvo.');
+            }}
+            aoCriarPacote={async (dadosPacote) => {
+              if (token && apiOnline) {
+                const novo = await apiAgenda.criarPacote(token, dadosPacote);
+                definirPacotes((anterior) => [novo, ...anterior]);
+                mostrarAviso('Pacote de sessões criado.');
+                return;
+              }
+              const novoLocal: PacoteApi = {
+                id: gerarIdLocal(),
+                patientId: dadosPacote.patientId,
+                coverageType: dadosPacote.coverageType,
+                totalSessions: dadosPacote.totalSessions,
+                usedSessions: 0,
+                remainingSessions: dadosPacote.totalSessions,
+                completedSessionsCount: 0,
+                healthPlanBillableAbsencesCount: 0,
+                consumptions: [],
+              };
+              definirPacotes((anterior) => [novoLocal, ...anterior]);
+              mostrarAviso('Pacote criado em modo demonstração.');
             }}
             aoSalvarAvaliacao={(idPaciente, avaliacao) => {
               definirAvaliacoes((anterior) => ({ ...anterior, [idPaciente]: avaliacao }));

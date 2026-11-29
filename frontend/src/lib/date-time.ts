@@ -109,6 +109,17 @@ export function temSobreposicaoIntervalos(
   return inicioA < fimB && fimA > inicioB;
 }
 
+export function gerarIdLocal(): string {
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (caractere) => {
+    const aleatorio = Math.floor(Math.random() * 16);
+    const valor = caractere === 'x' ? aleatorio : (aleatorio & 0x3) | 0x8;
+    return valor.toString(16);
+  });
+}
+
 export function obterIniciais(nome: string): string {
   return (nome || 'P')
     .trim()

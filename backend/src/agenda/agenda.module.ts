@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ModuloPacotes } from '../pacotes/pacotes.module';
 import { ServicoAtendimentosAgenda } from './agenda-atendimentos.service';
 import { ControladorCatalogoAgenda } from './agenda-catalogo.controller';
 import { ServicoConflitosAgenda } from './agenda-conflitos.service';
@@ -8,6 +9,7 @@ import { ServicoRegrasAgenda } from './agenda-regras.service';
 import { ControladorAgenda } from './agenda.controller';
 
 @Module({
+  imports: [ModuloPacotes],
   controllers: [ControladorAgenda, ControladorCatalogoAgenda],
   providers: [
     ServicoAtendimentosAgenda,
