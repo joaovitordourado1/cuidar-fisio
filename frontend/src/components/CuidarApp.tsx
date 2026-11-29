@@ -347,9 +347,15 @@ export function CuidarApp() {
               definirPacotes((anterior) => [novoLocal, ...anterior]);
               mostrarAviso('Pacote criado em modo demonstração.');
             }}
-            aoCarregarHistoricoPresenca={async (idPaciente, pagina) => {
+            aoCarregarHistoricoPresenca={async (idPaciente, pagina, aPartirDeData) => {
               if (token && apiOnline) {
-                return apiAgenda.listarHistoricoPresencaPaciente(token, idPaciente, pagina, 10);
+                return apiAgenda.listarHistoricoPresencaPaciente(
+                  token,
+                  idPaciente,
+                  pagina,
+                  10,
+                  aPartirDeData,
+                );
               }
               return null;
             }}

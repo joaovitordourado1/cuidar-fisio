@@ -232,11 +232,15 @@ export const apiAgenda = {
     idPaciente: string,
     pagina = 1,
     limite = 10,
+    aPartirDeData?: string,
   ): Promise<RespostaHistoricoPresencaApi> {
     const parametros = new URLSearchParams({
       page: String(pagina),
       limit: String(limite),
     });
+    if (aPartirDeData) {
+      parametros.set('fromDate', aPartirDeData);
+    }
     return requisitarJson<RespostaHistoricoPresencaApi>(
       `/patients/${idPaciente}/attendance-history?${parametros.toString()}`,
       { token },

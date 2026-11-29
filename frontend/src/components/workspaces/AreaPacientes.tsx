@@ -41,6 +41,7 @@ export interface PropriedadesAreaPacientes {
   aoCarregarHistoricoPresenca?: (
     idPaciente: string,
     pagina: number,
+    aPartirDeData?: string,
   ) => Promise<RespostaHistoricoPresencaApi | null>;
   aoSalvarAvaliacao: (idPaciente: string, avaliacao: AvaliacaoDemonstrativa) => void;
   aoSalvarEvolucao: (evolucao: EvolucaoDemonstrativa) => void;
@@ -63,6 +64,7 @@ export function AreaPacientes({
   const [idPacienteSelecionado, definirIdPacienteSelecionado] = useState<string | null>(null);
   const [aba, definirAba] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>('visao');
   const [modoAtestado, definirModoAtestado] = useState(true);
+  const [dataInicioAtestado, definirDataInicioAtestado] = useState('');
   const [paginaPresenca, definirPaginaPresenca] = useState(1);
   const [historicoPresencaApi, definirHistoricoPresencaApi] =
     useState<RespostaHistoricoPresencaApi | null>(null);
@@ -89,7 +91,11 @@ export function AreaPacientes({
       return;
     }
     definirCarregandoPresenca(true);
-    aoCarregarHistoricoPresenca(idPacienteSelecionado, paginaPresenca)
+    aoCarregarHistoricoPresenca(
+      idPacienteSelecionado,
+      paginaPresenca,
+      dataInicioAtestado || undefined,
+    )
       .then((res) => {
         if (ativo) definirHistoricoPresencaApi(res);
       })
@@ -102,7 +108,13 @@ export function AreaPacientes({
     return () => {
       ativo = false;
     };
-  }, [idPacienteSelecionado, aba, paginaPresenca, aoCarregarHistoricoPresenca]);
+  }, [
+    idPacienteSelecionado,
+    aba,
+    paginaPresenca,
+    dataInicioAtestado,
+    aoCarregarHistoricoPresenca,
+  ]);
 
   if (pacienteSelecionado) {
     const sessoesPaciente = sessoes
@@ -341,6 +353,57 @@ export function AreaPacientes({
               </div>
             </div>
 
+            {modoAtestado && (
+              <div
+                className="inline-actions"
+                style={{
+                  marginBottom: 16,
+                  padding: '12px 14px',
+                  borderRadius: 12,
+                  background: '#f5f9fa',
+                  border: '1px solid #dfeaee',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                }}
+              >
+                <div className="inline-actions" style={{ gap: 10, flexWrap: 'wrap' }}>
+                  <label
+                    htmlFor="filtro-data-atestado"
+                    style={{ fontSize: 13, fontWeight: 600, color: '#2b4c5b' }}
+                  >
+                    Emitir atestado a partir do dia:
+                  </label>
+                  <input
+                    id="filtro-data-atestado"
+                    type="date"
+                    className="input"
+                    style={{ width: 'auto', minWidth: 165, padding: '6px 10px' }}
+                    value={dataInicioAtestado}
+                    onChange={(evento) => {
+                      definirDataInicioAtestado(evento.target.value);
+                      definirPaginaPresenca(1);
+                    }}
+                  />
+                  {dataInicioAtestado && (
+                    <Botao
+                      onClick={() => {
+                        definirDataInicioAtestado('');
+                        definirPaginaPresenca(1);
+                      }}
+                    >
+                      Limpar filtro de data
+                    </Botao>
+                  )}
+                </div>
+                <small style={{ color: '#53717f' }}>
+                  {dataInicioAtestado
+                    ? `Exibindo comparecimentos realizados a partir de ${formatarDataLegivel(dataInicioAtestado)}.`
+                    : 'Você também pode clicar em "Atestado a partir deste dia" em qualquer presença abaixo.'}
+                </small>
+              </div>
+            )}
+
             {modoAtestado ? (
               <>
                 <div className="timeline">
@@ -348,33 +411,62 @@ export function AreaPacientes({
                     <div className="empty">Carregando datas de comparecimento...</div>
                   ) : historicoPresencaApi ? (
                     historicoPresencaApi.items.length > 0 ? (
-                      historicoPresencaApi.items.map((item) => (
-                        <div key={item.sessionId} className="timeline-item">
-                          <div className="timeline-date">
-                            {formatarDataLegivel(item.attendanceDate)}
-                            <br />
-                            {formatarIntervaloHorario(item.startsAt, item.endsAt, item.timeZone)}
+                      historicoPresencaApi.items.map((item) => {
+                        const ehDataInicial = dataInicioAtestado === item.attendanceDate;
+                        return (
+                          <div key={item.sessionId} className="timeline-item">
+                            <div className="timeline-date">
+                              {formatarDataLegivel(item.attendanceDate)}
+                              <br />
+                              {formatarIntervaloHorario(item.startsAt, item.endsAt, item.timeZone)}
+                            </div>
+                            <div className="timeline-main">
+                              <b>Comparecimento confirmado · {item.professional.name}</b>
+                              <p>
+                                Apto para emissão de atestado de presença
+                                {dataInicioAtestado
+                                  ? ` (período a partir de ${formatarDataLegivel(dataInicioAtestado)})`
+                                  : ''}
+                              </p>
+                              <div className="inline-actions" style={{ marginTop: 6, gap: 8 }}>
+                                <IndicadorStatus status="COMPLETED" />
+                                <Botao
+                                  variante="link"
+                                  onClick={() => {
+                                    definirDataInicioAtestado(
+                                      ehDataInicial ? '' : item.attendanceDate,
+                                    );
+                                    definirPaginaPresenca(1);
+                                  }}
+                                >
+                                  {ehDataInicial
+                                    ? '✓ Data inicial do atestado (remover filtro)'
+                                    : 'Atestado a partir deste dia'}
+                                </Botao>
+                              </div>
+                            </div>
                           </div>
-                          <div className="timeline-main">
-                            <b>Comparecimento confirmado · {item.professional.name}</b>
-                            <p>Apto para emissão de atestado de presença</p>
-                            <IndicadorStatus status="COMPLETED" />
-                          </div>
-                        </div>
-                      ))
+                        );
+                      })
                     ) : (
                       <div className="empty">
-                        Nenhuma presença realizada registrada para este paciente.
+                        {dataInicioAtestado
+                          ? `Nenhuma presença realizada a partir de ${formatarDataLegivel(dataInicioAtestado)}.`
+                          : 'Nenhuma presença realizada registrada para este paciente.'}
                       </div>
                     )
                   ) : (
                     (() => {
-                      const somenteRealizadas = sessoesPaciente.filter(
-                        (s) => s.status === 'COMPLETED',
-                      );
+                      const somenteRealizadas = sessoesPaciente.filter((s) => {
+                        if (s.status !== 'COMPLETED') return false;
+                        if (!dataInicioAtestado) return true;
+                        const dataLocal = extrairDataCivilLocal(s.startsAt, s.timeZone);
+                        return dataLocal >= dataInicioAtestado;
+                      });
                       return somenteRealizadas.length > 0 ? (
                         somenteRealizadas.map((s) => {
                           const dataLocal = extrairDataCivilLocal(s.startsAt, s.timeZone);
+                          const ehDataInicial = dataInicioAtestado === dataLocal;
                           return (
                             <div key={s.id} className="timeline-item">
                               <div className="timeline-date">
@@ -384,15 +476,35 @@ export function AreaPacientes({
                               </div>
                               <div className="timeline-main">
                                 <b>Comparecimento confirmado</b>
-                                <p>Apto para emissão de atestado de presença</p>
-                                <IndicadorStatus status="COMPLETED" />
+                                <p>
+                                  Apto para emissão de atestado de presença
+                                  {dataInicioAtestado
+                                    ? ` (período a partir de ${formatarDataLegivel(dataInicioAtestado)})`
+                                    : ''}
+                                </p>
+                                <div className="inline-actions" style={{ marginTop: 6, gap: 8 }}>
+                                  <IndicadorStatus status="COMPLETED" />
+                                  <Botao
+                                    variante="link"
+                                    onClick={() => {
+                                      definirDataInicioAtestado(ehDataInicial ? '' : dataLocal);
+                                      definirPaginaPresenca(1);
+                                    }}
+                                  >
+                                    {ehDataInicial
+                                      ? '✓ Data inicial do atestado (remover filtro)'
+                                      : 'Atestado a partir deste dia'}
+                                  </Botao>
+                                </div>
                               </div>
                             </div>
                           );
                         })
                       ) : (
                         <div className="empty">
-                          Nenhuma presença realizada registrada para este paciente.
+                          {dataInicioAtestado
+                            ? `Nenhuma presença realizada a partir de ${formatarDataLegivel(dataInicioAtestado)}.`
+                            : 'Nenhuma presença realizada registrada para este paciente.'}
                         </div>
                       );
                     })()
@@ -664,7 +776,14 @@ export function AreaPacientes({
                     </div>
                   </div>
                   <IndicadorStatus rotulo={`${usadas}/${total} sessões`} tom="blue" />
-                  <Botao variante="link" onClick={() => definirIdPacienteSelecionado(p.id)}>
+                  <Botao
+                    variante="link"
+                    onClick={() => {
+                      definirIdPacienteSelecionado(p.id);
+                      definirDataInicioAtestado('');
+                      definirPaginaPresenca(1);
+                    }}
+                  >
                     Ver ficha →
                   </Botao>
                 </div>
