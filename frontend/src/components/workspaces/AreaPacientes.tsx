@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type {
   ModalidadeCoberturaPacote,
   PacoteApi,
   Perfil,
+  RespostaHistoricoPresencaApi,
   SessaoApi,
 } from '../../types/agenda';
 import type {
@@ -37,6 +38,11 @@ export interface PropriedadesAreaPacientes {
     totalSessions: number;
     coverageType: ModalidadeCoberturaPacote;
   }) => Promise<void>;
+  aoCarregarHistoricoPresenca?: (
+    idPaciente: string,
+    pagina: number,
+    aPartirDeData?: string,
+  ) => Promise<RespostaHistoricoPresencaApi | null>;
   aoSalvarAvaliacao: (idPaciente: string, avaliacao: AvaliacaoDemonstrativa) => void;
   aoSalvarEvolucao: (evolucao: EvolucaoDemonstrativa) => void;
 }
@@ -50,12 +56,19 @@ export function AreaPacientes({
   perfilUsuario,
   aoSalvarPaciente,
   aoCriarPacote,
+  aoCarregarHistoricoPresenca,
   aoSalvarAvaliacao,
   aoSalvarEvolucao,
 }: PropriedadesAreaPacientes) {
   const [consulta, definirConsulta] = useState('');
   const [idPacienteSelecionado, definirIdPacienteSelecionado] = useState<string | null>(null);
   const [aba, definirAba] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>('visao');
+  const [modoAtestado, definirModoAtestado] = useState(true);
+  const [dataInicioAtestado, definirDataInicioAtestado] = useState('');
+  const [paginaPresenca, definirPaginaPresenca] = useState(1);
+  const [historicoPresencaApi, definirHistoricoPresencaApi] =
+    useState<RespostaHistoricoPresencaApi | null>(null);
+  const [carregandoPresenca, definirCarregandoPresenca] = useState(false);
   const [pacienteEmEdicao, definirPacienteEmEdicao] = useState<PacienteDemonstrativo | null>(null);
   const [modalPacienteAberto, definirModalPacienteAberto] = useState(false);
   const [modalPacoteAberto, definirModalPacoteAberto] = useState(false);
@@ -70,6 +83,38 @@ export function AreaPacientes({
 
   const obterPacotePrincipal = (idPaciente: string): PacoteApi | undefined =>
     pacotes.find((pkg) => pkg.patientId === idPaciente);
+
+  useEffect(() => {
+    let ativo = true;
+    if (!idPacienteSelecionado || aba !== 'historico' || !aoCarregarHistoricoPresenca) {
+      definirHistoricoPresencaApi(null);
+      return;
+    }
+    definirCarregandoPresenca(true);
+    aoCarregarHistoricoPresenca(
+      idPacienteSelecionado,
+      paginaPresenca,
+      dataInicioAtestado || undefined,
+    )
+      .then((res) => {
+        if (ativo) definirHistoricoPresencaApi(res);
+      })
+      .catch(() => {
+        if (ativo) definirHistoricoPresencaApi(null);
+      })
+      .finally(() => {
+        if (ativo) definirCarregandoPresenca(false);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [
+    idPacienteSelecionado,
+    aba,
+    paginaPresenca,
+    dataInicioAtestado,
+    aoCarregarHistoricoPresenca,
+  ]);
 
   if (pacienteSelecionado) {
     const sessoesPaciente = sessoes
@@ -279,47 +324,258 @@ export function AreaPacientes({
 
         {aba === 'historico' && (
           <div className="panel detail-section" style={{ marginTop: 18 }}>
-            <h3>Histórico de presença</h3>
-            <p className="section-caption">
-              Todas as sessões registradas na agenda, inclusive canceladas no histórico.
-            </p>
-            <div className="timeline">
-              {sessoesPaciente.length > 0 ? (
-                sessoesPaciente.map((s) => {
-                  const dataLocal = extrairDataCivilLocal(s.startsAt, s.timeZone);
-                  const consumoVinculado = pacoteAtivo?.consumptions.find(
-                    (c) => c.sessionId === s.id,
-                  );
-                  return (
-                    <div key={s.id} className="timeline-item">
-                      <div className="timeline-date">
-                        {formatarDataLegivel(dataLocal)}
-                        <br />
-                        {formatarIntervaloHorario(s.startsAt, s.endsAt, s.timeZone)}
-                      </div>
-                      <div className="timeline-main">
-                        <b>Atendimento agendado</b>
-                        <p>
-                          Fuso: {s.timeZone}
-                          {consumoVinculado
-                            ? ` · Abateu 1 sessão (${
-                                consumoVinculado.reason === 'COMPLETED_ATTENDANCE'
-                                  ? 'presença'
-                                  : 'falta convênio'
-                              })`
-                            : s.status === 'CANCELLED'
-                              ? ' · Desmarcação prévia (não abateu pacote)'
-                              : ''}
-                        </p>
-                        <IndicadorStatus status={s.status} />
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="empty">Nenhum atendimento registrado para este paciente.</div>
-              )}
+            <div className="section-title">
+              <div>
+                <h3>Histórico de presença para atestado</h3>
+                <p className="section-caption">
+                  Inclui presenças antigas sem janela fixa de 90 dias. No modo atestado, faltas e
+                  desmarcações ficam fora da lista.
+                </p>
+              </div>
+              <div className="inline-actions">
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={modoAtestado ? 'active' : ''}
+                    onClick={() => definirModoAtestado(true)}
+                  >
+                    Atestado (somente presenças)
+                  </button>
+                  <button
+                    type="button"
+                    className={!modoAtestado ? 'active' : ''}
+                    onClick={() => definirModoAtestado(false)}
+                  >
+                    Todos os registros
+                  </button>
+                </div>
+                <Botao onClick={() => window.print()}>↓ Imprimir atestado</Botao>
+              </div>
             </div>
+
+            {modoAtestado && (
+              <div
+                className="inline-actions no-print"
+                style={{
+                  marginBottom: 16,
+                  padding: '12px 14px',
+                  borderRadius: 12,
+                  background: '#f5f9fa',
+                  border: '1px solid #dfeaee',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                }}
+              >
+                <div className="inline-actions" style={{ gap: 10, flexWrap: 'wrap' }}>
+                  <label
+                    htmlFor="filtro-data-atestado"
+                    style={{ fontSize: 13, fontWeight: 600, color: '#2b4c5b' }}
+                  >
+                    Emitir atestado a partir do dia:
+                  </label>
+                  <input
+                    id="filtro-data-atestado"
+                    type="date"
+                    className="input"
+                    style={{ width: 'auto', minWidth: 165, padding: '6px 10px' }}
+                    value={dataInicioAtestado}
+                    onChange={(evento) => {
+                      definirDataInicioAtestado(evento.target.value);
+                      definirPaginaPresenca(1);
+                    }}
+                  />
+                  {dataInicioAtestado && (
+                    <Botao
+                      onClick={() => {
+                        definirDataInicioAtestado('');
+                        definirPaginaPresenca(1);
+                      }}
+                    >
+                      Limpar filtro de data
+                    </Botao>
+                  )}
+                </div>
+                <small style={{ color: '#53717f' }}>
+                  {dataInicioAtestado
+                    ? `Exibindo comparecimentos realizados a partir de ${formatarDataLegivel(dataInicioAtestado)}.`
+                    : 'Você também pode clicar em "Atestado a partir deste dia" em qualquer presença abaixo.'}
+                </small>
+              </div>
+            )}
+
+            {modoAtestado ? (
+              <>
+                <div className="timeline">
+                  {carregandoPresenca ? (
+                    <div className="empty">Carregando datas de comparecimento...</div>
+                  ) : historicoPresencaApi ? (
+                    historicoPresencaApi.items.length > 0 ? (
+                      historicoPresencaApi.items.map((item) => {
+                        const ehDataInicial = dataInicioAtestado === item.attendanceDate;
+                        return (
+                          <div key={item.sessionId} className="timeline-item">
+                            <div className="timeline-date">
+                              {formatarDataLegivel(item.attendanceDate)}
+                              <br />
+                              {formatarIntervaloHorario(item.startsAt, item.endsAt, item.timeZone)}
+                            </div>
+                            <div className="timeline-main">
+                              <b>Comparecimento confirmado · {item.professional.name}</b>
+                              <p>
+                                Apto para emissão de atestado de presença
+                                {dataInicioAtestado
+                                  ? ` (período a partir de ${formatarDataLegivel(dataInicioAtestado)})`
+                                  : ''}
+                              </p>
+                              <div className="inline-actions" style={{ marginTop: 6, gap: 8 }}>
+                                <IndicadorStatus status="COMPLETED" />
+                                <Botao
+                                  variante="link"
+                                  onClick={() => {
+                                    definirDataInicioAtestado(
+                                      ehDataInicial ? '' : item.attendanceDate,
+                                    );
+                                    definirPaginaPresenca(1);
+                                  }}
+                                >
+                                  {ehDataInicial
+                                    ? '✓ Data inicial do atestado (remover filtro)'
+                                    : 'Atestado a partir deste dia'}
+                                </Botao>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="empty">
+                        {dataInicioAtestado
+                          ? `Nenhuma presença realizada a partir de ${formatarDataLegivel(dataInicioAtestado)}.`
+                          : 'Nenhuma presença realizada registrada para este paciente.'}
+                      </div>
+                    )
+                  ) : (
+                    (() => {
+                      const somenteRealizadas = sessoesPaciente.filter((s) => {
+                        if (s.status !== 'COMPLETED') return false;
+                        if (!dataInicioAtestado) return true;
+                        const dataLocal = extrairDataCivilLocal(s.startsAt, s.timeZone);
+                        return dataLocal >= dataInicioAtestado;
+                      });
+                      return somenteRealizadas.length > 0 ? (
+                        somenteRealizadas.map((s) => {
+                          const dataLocal = extrairDataCivilLocal(s.startsAt, s.timeZone);
+                          const ehDataInicial = dataInicioAtestado === dataLocal;
+                          return (
+                            <div key={s.id} className="timeline-item">
+                              <div className="timeline-date">
+                                {formatarDataLegivel(dataLocal)}
+                                <br />
+                                {formatarIntervaloHorario(s.startsAt, s.endsAt, s.timeZone)}
+                              </div>
+                              <div className="timeline-main">
+                                <b>Comparecimento confirmado</b>
+                                <p>
+                                  Apto para emissão de atestado de presença
+                                  {dataInicioAtestado
+                                    ? ` (período a partir de ${formatarDataLegivel(dataInicioAtestado)})`
+                                    : ''}
+                                </p>
+                                <div className="inline-actions" style={{ marginTop: 6, gap: 8 }}>
+                                  <IndicadorStatus status="COMPLETED" />
+                                  <Botao
+                                    variante="link"
+                                    onClick={() => {
+                                      definirDataInicioAtestado(ehDataInicial ? '' : dataLocal);
+                                      definirPaginaPresenca(1);
+                                    }}
+                                  >
+                                    {ehDataInicial
+                                      ? '✓ Data inicial do atestado (remover filtro)'
+                                      : 'Atestado a partir deste dia'}
+                                  </Botao>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <div className="empty">
+                          {dataInicioAtestado
+                            ? `Nenhuma presença realizada a partir de ${formatarDataLegivel(dataInicioAtestado)}.`
+                            : 'Nenhuma presença realizada registrada para este paciente.'}
+                        </div>
+                      );
+                    })()
+                  )}
+                </div>
+
+                {historicoPresencaApi && (
+                  <div
+                    className="section-title"
+                    style={{ marginTop: 14, marginBottom: 0, paddingTop: 12, borderTop: '1px solid #edf2f4' }}
+                  >
+                    <small style={{ color: '#8297a1' }}>
+                      Total de comparecimentos registrados: <b>{historicoPresencaApi.totalCompleted}</b> · Página{' '}
+                      {historicoPresencaApi.page}
+                    </small>
+                    <div className="inline-actions">
+                      <Botao
+                        disabled={paginaPresenca <= 1 || carregandoPresenca}
+                        onClick={() => definirPaginaPresenca((p) => Math.max(1, p - 1))}
+                      >
+                        ← Página anterior
+                      </Botao>
+                      <Botao
+                        disabled={!historicoPresencaApi.hasMore || carregandoPresenca}
+                        onClick={() => definirPaginaPresenca((p) => p + 1)}
+                      >
+                        Próxima página →
+                      </Botao>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="timeline">
+                {sessoesPaciente.length > 0 ? (
+                  sessoesPaciente.map((s) => {
+                    const dataLocal = extrairDataCivilLocal(s.startsAt, s.timeZone);
+                    const consumoVinculado = pacoteAtivo?.consumptions.find(
+                      (c) => c.sessionId === s.id,
+                    );
+                    return (
+                      <div key={s.id} className="timeline-item">
+                        <div className="timeline-date">
+                          {formatarDataLegivel(dataLocal)}
+                          <br />
+                          {formatarIntervaloHorario(s.startsAt, s.endsAt, s.timeZone)}
+                        </div>
+                        <div className="timeline-main">
+                          <b>Atendimento agendado</b>
+                          <p>
+                            Fuso: {s.timeZone}
+                            {consumoVinculado
+                              ? ` · Abateu 1 sessão (${
+                                  consumoVinculado.reason === 'COMPLETED_ATTENDANCE'
+                                    ? 'presença'
+                                    : 'falta convênio'
+                                })`
+                              : s.status === 'CANCELLED'
+                                ? ' · Desmarcação prévia (não abateu pacote)'
+                                : ''}
+                          </p>
+                          <IndicadorStatus status={s.status} />
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="empty">Nenhum atendimento registrado para este paciente.</div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -520,7 +776,14 @@ export function AreaPacientes({
                     </div>
                   </div>
                   <IndicadorStatus rotulo={`${usadas}/${total} sessões`} tom="blue" />
-                  <Botao variante="link" onClick={() => definirIdPacienteSelecionado(p.id)}>
+                  <Botao
+                    variante="link"
+                    onClick={() => {
+                      definirIdPacienteSelecionado(p.id);
+                      definirDataInicioAtestado('');
+                      definirPaginaPresenca(1);
+                    }}
+                  >
                     Ver ficha →
                   </Botao>
                 </div>

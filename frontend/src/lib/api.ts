@@ -12,6 +12,9 @@ import type {
   StatusSessao,
   PacoteApi,
   ModalidadeCoberturaPacote,
+  RespostaHistoricoPresencaApi,
+  ResumoSemanalOperacionalApi,
+  ResumoMensalOperacionalApi,
 } from '../types/agenda';
 
 const URL_BASE_API = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3333/api/v1').replace(/\/$/, '');
@@ -220,6 +223,60 @@ export const apiAgenda = {
   ): Promise<{ items: AlteracaoStatusSessaoApi[] }> {
     return requisitarJson<{ items: AlteracaoStatusSessaoApi[] }>(
       `/sessions/${idSessao}/status-history`,
+      { token },
+    );
+  },
+
+  listarHistoricoPresencaPaciente(
+    token: string,
+    idPaciente: string,
+    pagina = 1,
+    limite = 10,
+    aPartirDeData?: string,
+  ): Promise<RespostaHistoricoPresencaApi> {
+    const parametros = new URLSearchParams({
+      page: String(pagina),
+      limit: String(limite),
+    });
+    if (aPartirDeData) {
+      parametros.set('fromDate', aPartirDeData);
+    }
+    return requisitarJson<RespostaHistoricoPresencaApi>(
+      `/patients/${idPaciente}/attendance-history?${parametros.toString()}`,
+      { token },
+    );
+  },
+
+  obterResumoSemanal(
+    token: string,
+    dataReferenciaSemana: string,
+    fusoHorario = 'America/Fortaleza',
+    idProfissional?: string,
+  ): Promise<ResumoSemanalOperacionalApi> {
+    const parametros = new URLSearchParams({
+      week: dataReferenciaSemana,
+      timeZone: fusoHorario,
+    });
+    if (idProfissional) parametros.set('professionalId', idProfissional);
+    return requisitarJson<ResumoSemanalOperacionalApi>(
+      `/reports/weekly-summary?${parametros.toString()}`,
+      { token },
+    );
+  },
+
+  obterResumoMensal(
+    token: string,
+    mesReferencia: string,
+    fusoHorario = 'America/Fortaleza',
+    idProfissional?: string,
+  ): Promise<ResumoMensalOperacionalApi> {
+    const parametros = new URLSearchParams({
+      month: mesReferencia,
+      timeZone: fusoHorario,
+    });
+    if (idProfissional) parametros.set('professionalId', idProfissional);
+    return requisitarJson<ResumoMensalOperacionalApi>(
+      `/reports/monthly-summary?${parametros.toString()}`,
       { token },
     );
   },

@@ -102,7 +102,7 @@ export function CuidarApp() {
       const respostaLogin = await apiAgenda.entrar(email, senha);
       if (
         respostaLogin.professional.role === 'PARTNER' &&
-        ['Financeiro', 'Relatórios'].includes(secaoAtiva)
+        secaoAtiva === 'Financeiro'
       ) {
         definirSecaoAtiva('Agenda');
       }
@@ -243,7 +243,7 @@ export function CuidarApp() {
     definirUsuarioAtual(proximoUsuario);
     if (perfil === 'PARTNER') {
       definirFiltroProfissional('');
-      if (['Financeiro', 'Relatórios'].includes(secaoAtiva)) {
+      if (secaoAtiva === 'Financeiro') {
         definirSecaoAtiva('Agenda');
       }
     }
@@ -347,6 +347,18 @@ export function CuidarApp() {
               definirPacotes((anterior) => [novoLocal, ...anterior]);
               mostrarAviso('Pacote criado em modo demonstração.');
             }}
+            aoCarregarHistoricoPresenca={async (idPaciente, pagina, aPartirDeData) => {
+              if (token && apiOnline) {
+                return apiAgenda.listarHistoricoPresencaPaciente(
+                  token,
+                  idPaciente,
+                  pagina,
+                  10,
+                  aPartirDeData,
+                );
+              }
+              return null;
+            }}
             aoSalvarAvaliacao={(idPaciente, avaliacao) => {
               definirAvaliacoes((anterior) => ({ ...anterior, [idPaciente]: avaliacao }));
               mostrarAviso('Avaliação registrada.');
@@ -370,8 +382,37 @@ export function CuidarApp() {
           <AreaFinanceira ledger={LANCAMENTOS_INICIAIS} patients={pacientes} />
         )}
 
-        {secaoAtiva === 'Relatórios' && usuarioAtual.role === 'ADMIN' && (
-          <AreaRelatorios sessions={sessoes} />
+        {secaoAtiva === 'Relatórios' && (
+          <AreaRelatorios
+            sessions={sessoes}
+            patients={pacientes}
+            professionals={apiOnline ? profissionais : PROFISSIONAIS_INICIAIS}
+            userRole={usuarioAtual.role}
+            currentUserId={usuarioAtual.id}
+            selectedWeekDate={dataSelecionada}
+            onLoadWeeklySummary={
+              token && apiOnline
+                ? (dataSemana, idProfissional) =>
+                    apiAgenda.obterResumoSemanal(
+                      token,
+                      dataSemana,
+                      FUSO_HORARIO_PADRAO,
+                      idProfissional,
+                    )
+                : undefined
+            }
+            onLoadMonthlySummary={
+              token && apiOnline
+                ? (mes, idProfissional) =>
+                    apiAgenda.obterResumoMensal(
+                      token,
+                      mes,
+                      FUSO_HORARIO_PADRAO,
+                      idProfissional,
+                    )
+                : undefined
+            }
+          />
         )}
 
         {secaoAtiva === 'Configurações' && (
