@@ -6,6 +6,7 @@ import type {
   ItemCatalogoPaciente,
   ItemCatalogoProfissional,
   MesesRepeticao,
+  PacoteApi,
   Perfil,
   EscopoEdicaoSerie,
 } from '../../types/agenda';
@@ -28,6 +29,7 @@ export interface PropriedadesModalFormularioSessao {
   dataPadrao: string;
   pacientes: ItemCatalogoPaciente[];
   profissionais: ItemCatalogoProfissional[];
+  pacotes?: PacoteApi[];
   idUsuarioAtual: string;
   perfilUsuarioAtual: Perfil;
   aoFechar: () => void;
@@ -47,6 +49,7 @@ export function ModalFormularioSessao({
   dataPadrao,
   pacientes,
   profissionais,
+  pacotes = [],
   idUsuarioAtual,
   perfilUsuarioAtual,
   aoFechar,
@@ -69,6 +72,10 @@ export function ModalFormularioSessao({
 
   const [idPaciente, definirIdPaciente] = useState<string>(
     sessaoInicial?.patientId || pacientes[0]?.id || '',
+  );
+  const pacotesDoPaciente = pacotes.filter((pkg) => pkg.patientId === idPaciente);
+  const [idPacote, definirIdPacote] = useState<string>(
+    sessaoInicial?.packageId || pacotesDoPaciente[0]?.id || '',
   );
   const [idProfissional, definirIdProfissional] = useState<string>(
     sessaoInicial?.professionalId ||
@@ -124,6 +131,7 @@ export function ModalFormularioSessao({
         sessionId: sessaoInicial?.id,
         patientId: idPaciente,
         professionalId: idProfissional,
+        ...(!estaEditando ? { packageId: idPacote || null } : {}),
         startsAt: inicio,
         endsAt: fim,
         timeZone: FUSO_HORARIO_PADRAO,
@@ -175,7 +183,12 @@ export function ModalFormularioSessao({
             id="session-patient"
             value={idPaciente}
             disabled={estaEditando}
-            onChange={(e) => definirIdPaciente(e.target.value)}
+            onChange={(e) => {
+              const novoId = e.target.value;
+              definirIdPaciente(novoId);
+              const primeiroPacote = pacotes.find((pkg) => pkg.patientId === novoId);
+              definirIdPacote(primeiroPacote?.id || '');
+            }}
           >
             {pacientes.map((p) => (
               <option key={p.id} value={p.id}>
@@ -184,6 +197,25 @@ export function ModalFormularioSessao({
             ))}
           </select>
         </CampoFormulario>
+
+        {!estaEditando && (
+          <CampoFormulario rotulo="Pacote de sessões (opcional)" htmlFor="session-package" larguraTotal>
+            <select
+              id="session-package"
+              value={idPacote}
+              onChange={(e) => definirIdPacote(e.target.value)}
+            >
+              <option value="">Sem pacote vinculado (sessão avulsa)</option>
+              {pacotesDoPaciente.map((pkg) => (
+                <option key={pkg.id} value={pkg.id}>
+                  {pkg.coverageType === 'HEALTH_PLAN' ? 'Convênio' : 'Particular'} ·{' '}
+                  {pkg.usedSessions}/{pkg.totalSessions} utilizadas ({pkg.remainingSessions}{' '}
+                  restantes)
+                </option>
+              ))}
+            </select>
+          </CampoFormulario>
+        )}
 
         <CampoFormulario rotulo="Data" htmlFor="session-date">
           <input

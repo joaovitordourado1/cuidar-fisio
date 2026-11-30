@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { DadosFormularioSessao, DetalheErroApi, EscopoEdicaoSerie, ProfissionalAutenticado, SessaoApi, StatusSessao } from '../types/agenda';
 import { ErroClienteApi } from '../lib/api';
-import { extrairDataCivilLocal, extrairHorarioLocal, montarOcorrenciasSemanaisLocais, temSobreposicaoIntervalos } from '../lib/date-time';
+import { extrairDataCivilLocal, extrairHorarioLocal, gerarIdLocal, montarOcorrenciasSemanaisLocais, temSobreposicaoIntervalos } from '../lib/date-time';
 
 interface EstadoAgendaLocal {
   sessoes: SessaoApi[];
@@ -65,12 +65,12 @@ export function salvarAgendamentoLocal(
       });
     }
 
-    const idSerie = crypto.randomUUID();
+    const idSerie = gerarIdLocal();
     const listaCriada: SessaoApi[] = ocorrencias.map((ocorrencia) => ({
-      id: crypto.randomUUID(),
+      id: gerarIdLocal(),
       patientId: dadosEnvio.patientId,
       professionalId: dadosEnvio.professionalId,
-      packageId: null,
+      packageId: dadosEnvio.packageId ?? null,
       seriesId: idSerie,
       startsAt: ocorrencia.startsAt,
       endsAt: ocorrencia.endsAt,
@@ -181,10 +181,10 @@ export function salvarAgendamentoLocal(
     mostrarAviso('Horário remarcado.');
   } else {
     const criado: SessaoApi = {
-      id: crypto.randomUUID(),
+      id: gerarIdLocal(),
       patientId: dadosEnvio.patientId,
       professionalId: dadosEnvio.professionalId,
-      packageId: null,
+      packageId: dadosEnvio.packageId ?? null,
       seriesId: null,
       startsAt: inicioUtc,
       endsAt: fimUtc,
@@ -202,11 +202,12 @@ export function alterarStatusLocal(
   proximoStatus: StatusSessao,
   escopo: EscopoEdicaoSerie,
   { sessoes, usuarioAtual, definirSessoes, mostrarAviso }: EstadoAgendaLocal,
+  correcao = false,
 ) {
   const destino = sessoes.find((s) => s.id === idSessao);
   if (!destino) return;
 
-  if (destino.status !== 'CONFIRMED') {
+  if (destino.status !== 'CONFIRMED' && !(correcao && usuarioAtual.role === 'ADMIN')) {
     throw new Error('Atendimento já encerrado (Realizado, Faltou ou Desmarcado) não pode mais ser alterado.');
   }
 
