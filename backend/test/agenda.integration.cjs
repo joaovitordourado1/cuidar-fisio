@@ -34,7 +34,7 @@ test('agenda: consulta por semana e data, agendamento com duração variável, c
   const idPackageA = generateUuid();
   const idPackageB = generateUuid();
 
-  const addressEmail = (role) => `${role}-agenda-${suffix}@example.test`;
+  const username = (role) => `${role}_agenda_${suffix.slice(0, 12)}`;
   const request = async (path, { method: method = 'GET', token, body: body } = {}) => {
     const response = await fetch(addressBase + path, {
       method: method,
@@ -61,8 +61,8 @@ test('agenda: consulta por semana e data, agendamento com duração variável, c
     });
     await prisma.account.createMany({
       data: [
-        { email: addressEmail('admin'), passwordHash: hashPassword, professionalId: adminId },
-        { email: addressEmail('parceira'), passwordHash: hashPassword, professionalId: idPartner },
+        { username: username('admin'), passwordHash: hashPassword, professionalId: adminId },
+        { username: username('parceira'), passwordHash: hashPassword, professionalId: idPartner },
       ],
     });
     await prisma.patient.createMany({
@@ -78,8 +78,8 @@ test('agenda: consulta por semana e data, agendamento com duração variável, c
       ],
     });
 
-    const adminLogin = await request('/auth/login', { method: 'POST', body: { email: addressEmail('admin'), password: password } });
-    const loginPartner = await request('/auth/login', { method: 'POST', body: { email: addressEmail('parceira'), password: password } });
+    const adminLogin = await request('/auth/login', { method: 'POST', body: { username: username('admin'), password: password } });
+    const loginPartner = await request('/auth/login', { method: 'POST', body: { username: username('parceira'), password: password } });
     check.equal(adminLogin.status, 200);
     check.equal(loginPartner.status, 200);
     adminToken = adminLogin.data.accessToken;

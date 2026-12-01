@@ -44,7 +44,7 @@ test('pacientes persistem e só são acessíveis aos perfis permitidos', async (
   const suffix = randomUUID();
   const nameSuffix = suffix.replace(/-/g, '').replace(/\d/g, (digit) => 'abcdefghij'[Number(digit)]);
   const password = 'SenhaFicticia123!';
-  const credentials = (who) => ({ email: `${who}-${suffix}@example.test`, password });
+  const credentials = (who) => ({ username: `${who}_pat_${suffix.slice(0, 12)}`, password });
   let adminToken, partnerToken, patientId;
 
   async function start() {
@@ -70,8 +70,8 @@ test('pacientes persistem e só são acessíveis aos perfis permitidos', async (
       { id: ids[1], name: 'Parceira Fictícia', role: 'PARTNER' },
     ] });
     await prisma.account.createMany({ data: [
-      { email: credentials('admin').email, passwordHash, professionalId: ids[0] },
-      { email: credentials('partner').email, passwordHash, professionalId: ids[1] },
+      { username: credentials('admin').username, passwordHash, professionalId: ids[0] },
+      { username: credentials('partner').username, passwordHash, professionalId: ids[1] },
     ] });
     adminToken = await login('admin');
     partnerToken = await login('partner');

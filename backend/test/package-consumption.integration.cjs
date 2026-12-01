@@ -31,7 +31,7 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
   const healthPlanPatientId = generateUuid();
   const privatePatientId = generateUuid();
 
-  const addressEmail = (role) => `${role}-pacotes-${suffix}@example.test`;
+  const username = (role) => `${role}_pkg_${suffix.slice(0, 12)}`;
   const request = async (path, { method: method = 'GET', token, body: body } = {}) => {
     const response = await fetch(addressBase + path, {
       method: method,
@@ -58,8 +58,8 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
     });
     await prisma.account.createMany({
       data: [
-        { email: addressEmail('admin'), passwordHash: hashPassword, professionalId: adminId },
-        { email: addressEmail('parceira'), passwordHash: hashPassword, professionalId: idPartner },
+        { username: username('admin'), passwordHash: hashPassword, professionalId: adminId },
+        { username: username('parceira'), passwordHash: hashPassword, professionalId: idPartner },
       ],
     });
     await prisma.patient.createMany({
@@ -72,13 +72,13 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
     adminToken = (
       await request('/auth/login', {
         method: 'POST',
-        body: { email: addressEmail('admin'), password: password },
+        body: { username: username('admin'), password: password },
       })
     ).data.accessToken;
     tokenPartner = (
       await request('/auth/login', {
         method: 'POST',
-        body: { email: addressEmail('parceira'), password: password },
+        body: { username: username('parceira'), password: password },
       })
     ).data.accessToken;
 

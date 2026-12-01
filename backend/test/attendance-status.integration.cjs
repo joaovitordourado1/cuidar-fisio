@@ -34,7 +34,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
   const patientId = generateUuid();
   const futureDate = (day, timeHHMM) => `${new Date().getUTCFullYear() + 2}-12-${day}T${timeHHMM}:00-03:00`;
 
-  const addressEmail = (role) => `${role}-status-${suffix}@example.test`;
+  const username = (role) => `${role}_st_${suffix.slice(0, 12)}`;
   const request = async (path, { method: method = 'GET', token, body: body } = {}) => {
     const response = await fetch(addressBase + path, {
       method: method,
@@ -63,18 +63,18 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
     });
     await prisma.account.createMany({
       data: [
-        { email: addressEmail('admin'), passwordHash: hashPassword, professionalId: adminId },
-        { email: addressEmail('parceira-a'), passwordHash: hashPassword, professionalId: idPartnerA },
-        { email: addressEmail('parceira-b'), passwordHash: hashPassword, professionalId: idPartnerB },
+        { username: username('admin'), passwordHash: hashPassword, professionalId: adminId },
+        { username: username('parceira_a'), passwordHash: hashPassword, professionalId: idPartnerA },
+        { username: username('parceira_b'), passwordHash: hashPassword, professionalId: idPartnerB },
       ],
     });
     await prisma.patient.create({
       data: { id: patientId, name: 'Paciente Frequência' },
     });
 
-    adminToken = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('admin'), password: password } })).data.accessToken;
-    tokenPartnerA = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('parceira-a'), password: password } })).data.accessToken;
-    tokenPartnerB = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('parceira-b'), password: password } })).data.accessToken;
+    adminToken = (await request('/auth/login', { method: 'POST', body: { username: username('admin'), password: password } })).data.accessToken;
+    tokenPartnerA = (await request('/auth/login', { method: 'POST', body: { username: username('parceira_a'), password: password } })).data.accessToken;
+    tokenPartnerB = (await request('/auth/login', { method: 'POST', body: { username: username('parceira_b'), password: password } })).data.accessToken;
 
     await t.test('cria sessões iniciando como CONFIRMED com registro de quem criou', async () => {
       const appointmentPartner = await request('/sessions', {

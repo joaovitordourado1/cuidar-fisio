@@ -32,7 +32,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
   const idPatientB = generateUuid();
   const idPackageA = generateUuid();
 
-  const addressEmail = (role) => `${role}-recorrencia-${suffix}@example.test`;
+  const username = (role) => `${role}_rec_${suffix.slice(0, 12)}`;
   const request = async (path, { method: method = 'GET', token, body: body } = {}) => {
     const response = await fetch(addressBase + path, {
       method: method,
@@ -58,8 +58,8 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
     });
     await prisma.account.createMany({
       data: [
-        { email: addressEmail('admin'), passwordHash: hashPassword, professionalId: adminId },
-        { email: addressEmail('parceira'), passwordHash: hashPassword, professionalId: idPartner },
+        { username: username('admin'), passwordHash: hashPassword, professionalId: adminId },
+        { username: username('parceira'), passwordHash: hashPassword, professionalId: idPartner },
       ],
     });
     await prisma.patient.createMany({
@@ -72,8 +72,8 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
       data: { id: idPackageA, patientId: idPatientA, totalSessions: 10 },
     });
 
-    adminToken = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('admin'), password: password } })).data.accessToken;
-    tokenPartner = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('parceira'), password: password } })).data.accessToken;
+    adminToken = (await request('/auth/login', { method: 'POST', body: { username: username('admin'), password: password } })).data.accessToken;
+    tokenPartner = (await request('/auth/login', { method: 'POST', body: { username: username('parceira'), password: password } })).data.accessToken;
 
     await t.test('cria série semanal de 1 mês mantendo minuto de início (17h20) e duração (30m) em todas as ocorrências', async () => {
       // Parceira não pode criar série recorrente (apenas administradora, conforme US05)

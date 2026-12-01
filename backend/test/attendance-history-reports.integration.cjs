@@ -32,7 +32,7 @@ test('frequência: histórico paginado para atestado (US12), resumo semanal (US2
   const idPatientPrimary = generateUuid();
   const secondaryPatientId = generateUuid();
 
-  const addressEmail = (role) => `${role}-relatorios-${suffix}@example.test`;
+  const username = (role) => `${role}_rel_${suffix.slice(0, 12)}`;
   const request = async (path, { method: method = 'GET', token, body: body } = {}) => {
     const response = await fetch(addressBase + path, {
       method: method,
@@ -59,9 +59,9 @@ test('frequência: histórico paginado para atestado (US12), resumo semanal (US2
     });
     await prisma.account.createMany({
       data: [
-        { email: addressEmail('admin'), passwordHash: hashPassword, professionalId: adminId },
-        { email: addressEmail('parceira'), passwordHash: hashPassword, professionalId: idPartner },
-        { email: addressEmail('outra-parceira'), passwordHash: hashPassword, professionalId: otherPartnerId },
+        { username: username('admin'), passwordHash: hashPassword, professionalId: adminId },
+        { username: username('parceira'), passwordHash: hashPassword, professionalId: idPartner },
+        { username: username('outra_parceira'), passwordHash: hashPassword, professionalId: otherPartnerId },
       ],
     });
     await prisma.patient.createMany({
@@ -74,19 +74,19 @@ test('frequência: histórico paginado para atestado (US12), resumo semanal (US2
     adminToken = (
       await request('/auth/login', {
         method: 'POST',
-        body: { email: addressEmail('admin'), password: password },
+        body: { username: username('admin'), password: password },
       })
     ).data.accessToken;
     tokenPartner = (
       await request('/auth/login', {
         method: 'POST',
-        body: { email: addressEmail('parceira'), password: password },
+        body: { username: username('parceira'), password: password },
       })
     ).data.accessToken;
     otherPartnerToken = (
       await request('/auth/login', {
         method: 'POST',
-        body: { email: addressEmail('outra-parceira'), password: password },
+        body: { username: username('outra_parceira'), password: password },
       })
     ).data.accessToken;
 
