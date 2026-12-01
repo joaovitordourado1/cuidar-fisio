@@ -1,16 +1,16 @@
 import React from 'react';
 
-export interface PropriedadesCampoFormulario {
-  rotulo: string;
+export interface FormFieldProps {
+  label: string;
   htmlFor?: string;
-  larguraTotal?: boolean;
+  fullWidth?: boolean;
   children: React.ReactNode;
 }
 
-export function CampoFormulario({ rotulo: rotulo, htmlFor, larguraTotal: larguraTotal = false, children }: PropriedadesCampoFormulario) {
+export function FormField({ label: label, htmlFor, fullWidth: fullWidth = false, children }: FormFieldProps) {
   return (
-    <div className={`field ${larguraTotal ? 'full' : ''}`.trim()}>
-      <label htmlFor={htmlFor}>{rotulo}</label>
+    <div className={`field ${fullWidth ? 'full' : ''}`.trim()}>
+      <label htmlFor={htmlFor}>{label}</label>
       {children}
     </div>
   );

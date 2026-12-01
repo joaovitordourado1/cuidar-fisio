@@ -1,8 +1,8 @@
 import React from 'react';
-import type { Perfil } from '../../types/agenda';
-import { obterIniciais } from '../../lib/date-time';
+import type { Role } from '../../types/agenda';
+import { getInitials } from '../../lib/date-time';
 
-export type SecaoNavegacao =
+export type SectionNavigation =
   | 'Agenda'
   | 'Pacientes'
   | 'Prontuários'
@@ -10,16 +10,16 @@ export type SecaoNavegacao =
   | 'Relatórios'
   | 'Configurações';
 
-const ICONES_NAVEGACAO: Record<SecaoNavegacao, string> = {
+const NAVIGATION_ICONS: Record<SectionNavigation, string> = {
   Agenda: '▦',
-  Pacientes: '♧',
+  'Pacientes': '♧',
   Prontuários: '▤',
-  Financeiro: '◫',
+  'Financeiro': '◫',
   Relatórios: '▥',
   Configurações: '⚙',
 };
 
-const TODAS_SECOES: SecaoNavegacao[] = [
+const ALL_SECTIONS: SectionNavigation[] = [
   'Agenda',
   'Pacientes',
   'Prontuários',
@@ -28,44 +28,44 @@ const TODAS_SECOES: SecaoNavegacao[] = [
   'Configurações',
 ];
 
-export interface PropriedadesEstruturaAplicacao {
-  secaoAtiva: SecaoNavegacao;
-  textoNavegacao?: string;
-  aoSelecionarSecao: (secao: SecaoNavegacao) => void;
-  nomeUsuario: string;
-  perfilUsuario: Perfil;
-  rotuloConexao: string;
-  menuLateralAberto: boolean;
-  aoAlternarMenuLateral: () => void;
-  aoFecharMenuLateral: () => void;
-  aoAbrirModalAutenticacao: () => void;
-  aoRestaurarDemonstracao?: () => void;
+export interface AppShellProps {
+  sectionActive: SectionNavigation;
+  textNavigation?: string;
+  onSelectSection: (section: SectionNavigation) => void;
+  nameUser: string;
+  roleUser: Role;
+  labelConnection: string;
+  menuSidebarOpen: boolean;
+  onToggleMenuSidebar: () => void;
+  onCloseMenuSidebar: () => void;
+  onOpenModalAuth: () => void;
+  onResetDemo?: () => void;
   children: React.ReactNode;
 }
 
-export function EstruturaAplicacao({
-  secaoAtiva: secaoAtiva,
-  textoNavegacao: textoNavegacao,
-  aoSelecionarSecao: aoSelecionarSecao,
-  nomeUsuario: nomeUsuario,
-  perfilUsuario: perfilUsuario,
-  rotuloConexao: rotuloConexao,
-  menuLateralAberto: menuLateralAberto,
-  aoAlternarMenuLateral: aoAlternarMenuLateral,
-  aoFecharMenuLateral: aoFecharMenuLateral,
-  aoAbrirModalAutenticacao: aoAbrirModalAutenticacao,
-  aoRestaurarDemonstracao: aoRestaurarDemonstracao,
+export function AppShell({
+  sectionActive: sectionActive,
+  textNavigation: textNavigation,
+  onSelectSection: onSelectSection,
+  nameUser: nameUser,
+  roleUser: roleUser,
+  labelConnection: labelConnection,
+  menuSidebarOpen: menuSidebarOpen,
+  onToggleMenuSidebar: onToggleMenuSidebar,
+  onCloseMenuSidebar: onCloseMenuSidebar,
+  onOpenModalAuth: onOpenModalAuth,
+  onResetDemo: onResetDemo,
   children,
-}: PropriedadesEstruturaAplicacao) {
-  const secoesVisiveis = TODAS_SECOES.filter(
-    (secao) => perfilUsuario === 'ADMIN' || secao !== 'Financeiro',
+}: AppShellProps) {
+  const sectionsVisible = ALL_SECTIONS.filter(
+    (section) => roleUser === 'ADMIN' || section !== 'Financeiro',
   );
-  const iniciais = obterIniciais(nomeUsuario);
-  const rotuloPerfil = perfilUsuario === 'ADMIN' ? 'Administradora' : 'Fisioterapeuta parceira';
+  const initials = getInitials(nameUser);
+  const labelRole = roleUser === 'ADMIN' ? 'Administradora' : 'Fisioterapeuta parceira';
 
   return (
     <div className="app">
-      <aside className={`sidebar ${menuLateralAberto ? 'open' : ''}`.trim()}>
+      <aside className={`sidebar ${menuSidebarOpen ? 'open' : ''}`.trim()}>
         <div className="brand">
           <span className="brandmark">✳</span>
           <span>
@@ -87,18 +87,18 @@ export function EstruturaAplicacao({
 
         <div className="nav-label">ESPAÇO DE TRABALHO</div>
         <nav>
-          {secoesVisiveis.map((secao) => (
+          {sectionsVisible.map((section) => (
             <button
-              key={secao}
+              key={section}
               type="button"
-              className={`nav-item ${secao === secaoAtiva ? 'active' : ''}`.trim()}
+              className={`nav-item ${section === sectionActive ? 'active' : ''}`.trim()}
               onClick={() => {
-                aoSelecionarSecao(secao);
-                aoFecharMenuLateral();
+                onSelectSection(section);
+                onCloseMenuSidebar();
               }}
             >
-              <span className="ico">{ICONES_NAVEGACAO[secao]}</span>
-              {secao}
+              <span className="ico">{NAVIGATION_ICONS[section]}</span>
+              {section}
             </button>
           ))}
         </nav>
@@ -115,13 +115,13 @@ export function EstruturaAplicacao({
           <button
             type="button"
             className="profile profile-btn"
-            onClick={aoAbrirModalAutenticacao}
+            onClick={onOpenModalAuth}
             title="Alternar conta ou autenticar na API"
           >
-            <div className="avatar">{iniciais}</div>
+            <div className="avatar">{initials}</div>
             <div className="grow">
-              <b>{nomeUsuario}</b>
-              <small>{rotuloPerfil}</small>
+              <b>{nameUser}</b>
+              <small>{labelRole}</small>
             </div>
             <span>⌄</span>
           </button>
@@ -133,7 +133,7 @@ export function EstruturaAplicacao({
           <button
             type="button"
             className="menu-toggle icon-btn"
-            onClick={aoAlternarMenuLateral}
+            onClick={onToggleMenuSidebar}
             aria-label="Abrir menu"
           >
             ☰
@@ -141,23 +141,23 @@ export function EstruturaAplicacao({
 
           <div className="breadcrumb">
             Meu espaço <span> / </span>
-            <b>{textoNavegacao || secaoAtiva}</b>
+            <b>{textNavigation || sectionActive}</b>
           </div>
 
           <div className="top-actions">
             <button
               type="button"
               className="demo-label demo-label-btn"
-              onClick={aoAbrirModalAutenticacao}
+              onClick={onOpenModalAuth}
               title="Gerenciar conexão e perfil de acesso"
             >
-              <i /> {rotuloConexao}
+              <i /> {labelConnection}
             </button>
-            {aoRestaurarDemonstracao && (
+            {onResetDemo && (
               <button
                 type="button"
                 className="icon-btn"
-                onClick={aoRestaurarDemonstracao}
+                onClick={onResetDemo}
                 title="Restaurar/recarregar dados"
                 aria-label="Restaurar dados"
               >
@@ -167,10 +167,10 @@ export function EstruturaAplicacao({
             <button
               type="button"
               className="avatar small avatar-btn"
-              onClick={aoAbrirModalAutenticacao}
-              aria-label="Perfil de acesso"
+              onClick={onOpenModalAuth}
+              aria-label="Role de acesso"
             >
-              {iniciais}
+              {initials}
             </button>
           </div>
         </header>

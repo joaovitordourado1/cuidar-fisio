@@ -1,0 +1,365 @@
+const { test: test } = require('node:test');
+const check = require('node:assert/strict');
+const { randomUUID: generateUuid } = require('node:crypto');
+require('reflect-metadata');
+const argon2 = require('argon2');
+
+const testDatabaseUrl = process.env.DATABASE_URL_TEST;
+if (!testDatabaseUrl) throw new Error('Defina DATABASE_URL_TEST para o banco local isolado cuidar_test.');
+const addressDatabase = new URL(testDatabaseUrl);
+if (!['localhost', '127.0.0.1', '[::1]'].includes(addressDatabase.hostname) || addressDatabase.pathname !== '/cuidar_test') {
+  throw new Error('Os testes exigem o banco local isolado cuidar_test.');
+}
+process.env.DATABASE_URL = testDatabaseUrl;
+
+const { NestFactory } = require('@nestjs/core');
+const { AppModule } = require('../dist/app.module');
+const { PrismaService } = require('../dist/prisma/prisma.service');
+
+test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, desmarcação, idempotência, correção e separação financeira', async (t) => {
+  const app = await NestFactory.create(AppModule, { logger: false });
+  app.setGlobalPrefix('api/v1');
+  await app.listen(0, '127.0.0.1');
+  const prisma = app.get(PrismaService);
+  const addressBase = `http://127.0.0.1:${app.getHttpServer().address().port}/api/v1`;
+
+  const suffix = generateUuid();
+  const password = 'SenhaFicticia123!';
+  const hashPassword = await argon2.hash(password, { type: argon2.argon2id });
+  const adminId = generateUuid();
+  const idPartner = generateUuid();
+  const healthPlanPatientId = generateUuid();
+  const privatePatientId = generateUuid();
+
+  const addressEmail = (role) => `${role}-pacotes-${suffix}@example.test`;
+  const request = async (path, { method: method = 'GET', token, body: body } = {}) => {
+    const response = await fetch(addressBase + path, {
+      method: method,
+      headers: {
+        ...(body ? { 'content-type': 'application/json' } : {}),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: response.status, data: response.status === 204 ? null : await response.json() };
+  };
+
+  let adminToken;
+  let tokenPartner;
+  let healthPlanPackage;
+  let privatePackage;
+
+  try {
+    await prisma.professional.createMany({
+      data: [
+        { id: adminId, name: 'Paula Administradora', role: 'ADMIN' },
+        { id: idPartner, name: 'Beatriz Parceira', role: 'PARTNER' },
+      ],
+    });
+    await prisma.account.createMany({
+      data: [
+        { email: addressEmail('admin'), passwordHash: hashPassword, professionalId: adminId },
+        { email: addressEmail('parceira'), passwordHash: hashPassword, professionalId: idPartner },
+      ],
+    });
+    await prisma.patient.createMany({
+      data: [
+        { id: healthPlanPatientId, name: 'Helena Convênio' },
+        { id: privatePatientId, name: 'Miguel Particular' },
+      ],
+    });
+
+    adminToken = (
+      await request('/auth/login', {
+        method: 'POST',
+        body: { email: addressEmail('admin'), password: password },
+      })
+    ).data.accessToken;
+    tokenPartner = (
+      await request('/auth/login', {
+        method: 'POST',
+        body: { email: addressEmail('parceira'), password: password },
+      })
+    ).data.accessToken;
+
+    await t.test('cria pacotes (convênio e particular) e garante que saldo de sessões não inclui estado financeiro', async () => {
+      // Parceira não pode criar pacote
+      const forbiddenPartner = await request('/packages', {
+        method: 'POST',
+        token: tokenPartner,
+        body: {
+          patientId: healthPlanPatientId,
+          totalSessions: 10,
+          coverageType: 'HEALTH_PLAN',
+        },
+      });
+      check.equal(forbiddenPartner.status, 403);
+
+      // Rejeita campos financeiros (paid, amount, price, etc.)
+      const withFieldFinance = await request('/packages', {
+        method: 'POST',
+        token: adminToken,
+        body: {
+          patientId: healthPlanPatientId,
+          totalSessions: 10,
+          coverageType: 'HEALTH_PLAN',
+          paid: true,
+        },
+      });
+      check.equal(withFieldFinance.status, 400);
+      check.equal(withFieldFinance.data.error.code, 'VALIDATION_ERROR');
+
+      const createdHealthPlan = await request('/packages', {
+        method: 'POST',
+        token: adminToken,
+        body: {
+          patientId: healthPlanPatientId,
+          totalSessions: 10,
+          coverageType: 'HEALTH_PLAN',
+        },
+      });
+      check.equal(createdHealthPlan.status, 201);
+      check.equal(createdHealthPlan.data.totalSessions, 10);
+      check.equal(createdHealthPlan.data.usedSessions, 0);
+      check.equal(createdHealthPlan.data.remainingSessions, 10);
+      check.equal(createdHealthPlan.data.coverageType, 'HEALTH_PLAN');
+      check.equal('paid' in createdHealthPlan.data, false);
+      healthPlanPackage = createdHealthPlan.data;
+
+      const createdPrivate = await request('/packages', {
+        method: 'POST',
+        token: adminToken,
+        body: {
+          patientId: privatePatientId,
+          totalSessions: 10,
+          coverageType: 'PRIVATE',
+        },
+      });
+      check.equal(createdPrivate.status, 201);
+      check.equal(createdPrivate.data.coverageType, 'PRIVATE');
+      privatePackage = createdPrivate.data;
+    });
+
+    await t.test('atendimento realizado abate 1 sessão; falta em convênio abate sem virar presença; desmarcação prévia não conta', async () => {
+      // Cria 3 sessões no pacote de Convênio (10 sessões)
+      const s1 = (
+        await request('/sessions', {
+          method: 'POST',
+          token: adminToken,
+          body: {
+            patientId: healthPlanPatientId,
+            professionalId: adminId,
+            packageId: healthPlanPackage.id,
+            startsAt: '2026-12-14T08:00:00-03:00',
+            endsAt: '2026-12-14T08:40:00-03:00',
+            timeZone: 'America/Fortaleza',
+          },
+        })
+      ).data;
+
+      const s2 = (
+        await request('/sessions', {
+          method: 'POST',
+          token: adminToken,
+          body: {
+            patientId: healthPlanPatientId,
+            professionalId: adminId,
+            packageId: healthPlanPackage.id,
+            startsAt: '2026-12-15T08:00:00-03:00',
+            endsAt: '2026-12-15T08:40:00-03:00',
+            timeZone: 'America/Fortaleza',
+          },
+        })
+      ).data;
+
+      const s3 = (
+        await request('/sessions', {
+          method: 'POST',
+          token: adminToken,
+          body: {
+            patientId: healthPlanPatientId,
+            professionalId: adminId,
+            packageId: healthPlanPackage.id,
+            startsAt: '2026-12-16T08:00:00-03:00',
+            endsAt: '2026-12-16T08:40:00-03:00',
+            timeZone: 'America/Fortaleza',
+          },
+        })
+      ).data;
+
+      // 1) s1 marcada como COMPLETED (Realizado) -> abate 1 sessão por presença
+      const r1 = await request(`/sessions/${s1.id}/status`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { status: 'COMPLETED' },
+      });
+      check.equal(r1.status, 200);
+      check.equal(r1.data.status, 'COMPLETED');
+
+      // 2) s2 marcada como MISSED (Faltou) em Convênio -> abate 1 sessão como falta faturável no convênio, MAS o status da sessão permanece MISSED (não vira presença!)
+      const r2 = await request(`/sessions/${s2.id}/status`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { status: 'MISSED' },
+      });
+      check.equal(r2.status, 200);
+      check.equal(r2.data.status, 'MISSED');
+
+      // 3) s3 marcada como CANCELLED (Desmarcação prévia) -> NÃO abate sessão
+      const r3 = await request(`/sessions/${s3.id}/status`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { status: 'CANCELLED' },
+      });
+      check.equal(r3.status, 200);
+      check.equal(r3.data.status, 'CANCELLED');
+
+      // Consulta o pacote de Convênio: 2 sessões consumidas (1 presença + 1 falta convênio), 8 restantes
+      const healthPlanSummary = await request(`/packages/${healthPlanPackage.id}`, {
+        token: adminToken,
+      });
+      check.equal(healthPlanSummary.status, 200);
+      check.equal(healthPlanSummary.data.totalSessions, 10);
+      check.equal(healthPlanSummary.data.usedSessions, 2);
+      check.equal(healthPlanSummary.data.remainingSessions, 8);
+      check.equal(healthPlanSummary.data.completedSessionsCount, 1);
+      check.equal(healthPlanSummary.data.healthPlanBillableAbsencesCount, 1);
+      check.deepEqual(
+        healthPlanSummary.data.consumptions.map((c) => [c.sessionId, c.sessionStatus, c.reason]),
+        [
+          [s1.id, 'COMPLETED', 'COMPLETED_ATTENDANCE'],
+          [s2.id, 'MISSED', 'UNNOTIFIED_HEALTH_PLAN_ABSENCE'],
+        ],
+      );
+
+      // Em pacote Particular, falta (MISSED) não consome sessão automaticamente
+      const sp1 = (
+        await request('/sessions', {
+          method: 'POST',
+          token: adminToken,
+          body: {
+            patientId: privatePatientId,
+            professionalId: adminId,
+            packageId: privatePackage.id,
+            startsAt: '2026-12-14T10:00:00-03:00',
+            endsAt: '2026-12-14T10:40:00-03:00',
+            timeZone: 'America/Fortaleza',
+          },
+        })
+      ).data;
+      await request(`/sessions/${sp1.id}/status`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { status: 'MISSED' },
+      });
+      const privateSummary = await request(`/packages/${privatePackage.id}`, {
+        token: adminToken,
+      });
+      check.equal(privateSummary.data.usedSessions, 0);
+      check.equal(privateSummary.data.remainingSessions, 10);
+    });
+
+    await t.test('salvar o mesmo status não duplica o débito e correção administrativa aplica o ajuste uma única vez mantendo o saldo consistente', async () => {
+      // Cria uma nova sessão no pacote de convênio (que atualmente tem usedSessions = 2)
+      const session = (
+        await request('/sessions', {
+          method: 'POST',
+          token: adminToken,
+          body: {
+            patientId: healthPlanPatientId,
+            professionalId: adminId,
+            packageId: healthPlanPackage.id,
+            startsAt: '2026-12-17T08:00:00-03:00',
+            endsAt: '2026-12-17T08:40:00-03:00',
+            timeZone: 'America/Fortaleza',
+          },
+        })
+      ).data;
+
+      // Salvar CONFIRMED novamente sobre uma sessão CONFIRMED não gera débito
+      const confirmAgain = await request(`/sessions/${session.id}/status`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { status: 'CONFIRMED' },
+      });
+      check.equal(confirmAgain.status, 200);
+
+      // Dispara 2 requisições concorrentes marcando COMPLETED na mesma sessão -> apenas 1 débito pode existir
+      const concurrentRequests = await Promise.all([
+        request(`/sessions/${session.id}/status`, {
+          method: 'PATCH',
+          token: adminToken,
+          body: { status: 'COMPLETED' },
+        }),
+        request(`/sessions/${session.id}/status`, {
+          method: 'PATCH',
+          token: adminToken,
+          body: { status: 'COMPLETED' },
+        }),
+      ]);
+      check.ok(concurrentRequests.some((r) => r.status === 200));
+
+      // Salvar o mesmo status COMPLETED via rota de correção (idempotência) -> retorna 200 e mantém usedSessions = 3
+      const repeatSameStatus = await request(`/sessions/${session.id}/status/correction`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { status: 'COMPLETED' },
+      });
+      check.equal(repeatSameStatus.status, 200);
+
+      let packageCurrent = (await request(`/packages/${healthPlanPackage.id}`, { token: adminToken })).data;
+      check.equal(packageCurrent.usedSessions, 3);
+      check.equal(packageCurrent.completedSessionsCount, 2);
+      check.equal(packageCurrent.healthPlanBillableAbsencesCount, 1);
+
+      // Correção 1: Administradora corrige de COMPLETED para MISSED no convênio -> continua consumindo 1 sessão, mas muda o motivo para falta faturável
+      const correctToMissed = await request(`/sessions/${session.id}/status/correction`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { status: 'MISSED' },
+      });
+      check.equal(correctToMissed.status, 200);
+      check.equal(correctToMissed.data.status, 'MISSED');
+
+      packageCurrent = (await request(`/packages/${healthPlanPackage.id}`, { token: adminToken })).data;
+      check.equal(packageCurrent.usedSessions, 3);
+      check.equal(packageCurrent.completedSessionsCount, 1);
+      check.equal(packageCurrent.healthPlanBillableAbsencesCount, 2);
+
+      // Correção 2: Administradora corrige de MISSED para CANCELLED (desmarcação prévia avisada) -> estorna o débito, voltando usedSessions para 2 e remainingSessions para 8
+      const correctToCancelled = await request(`/sessions/${session.id}/status/correction`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { status: 'CANCELLED' },
+      });
+      check.equal(correctToCancelled.status, 200);
+      check.equal(correctToCancelled.data.status, 'CANCELLED');
+
+      packageCurrent = (await request(`/packages/${healthPlanPackage.id}`, { token: adminToken })).data;
+      check.equal(packageCurrent.usedSessions, 2);
+      check.equal(packageCurrent.remainingSessions, 8);
+      check.equal(packageCurrent.completedSessionsCount, 1);
+      check.equal(packageCurrent.healthPlanBillableAbsencesCount, 1);
+    });
+  } finally {
+    await prisma.packageConsumption.deleteMany({
+      where: { package: { patientId: { in: [healthPlanPatientId, privatePatientId] } } },
+    });
+    await prisma.session.deleteMany({
+      where: { professionalId: { in: [adminId, idPartner] } },
+    });
+    await prisma.package.deleteMany({
+      where: { patientId: { in: [healthPlanPatientId, privatePatientId] } },
+    });
+    await prisma.patient.deleteMany({
+      where: { id: { in: [healthPlanPatientId, privatePatientId] } },
+    });
+    await prisma.account.deleteMany({
+      where: { professionalId: { in: [adminId, idPartner] } },
+    });
+    await prisma.professional.deleteMany({
+      where: { id: { in: [adminId, idPartner] } },
+    });
+    await app.close();
+  }
+});

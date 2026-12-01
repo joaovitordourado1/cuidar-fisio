@@ -2,6 +2,16 @@
 
 **Situação: demo Web II com frontend Next.js, API NestJS e PostgreSQL.** O sistema apoia a rotina de uma fisioterapeuta que atende em clínica e a domicílio, com participação de uma profissional parceira. O protótipo estático é uma referência separada e não faz parte do fluxo integrado.
 
+## Rodar na sua máquina
+
+Com Node.js 22.12+ da série 22, npm, Bash 4.3+, curl e Docker Compose instalados, execute na raiz:
+
+```bash
+./subir
+```
+
+O comando prepara as dependências, o PostgreSQL local, as migrações e os dados fictícios e abre os servidores da [aplicação](http://localhost:3000) e do [Swagger](http://127.0.0.1:3333/api/docs). Se os serviços já estiverem rodando, ele reutiliza os processos. Use Ctrl+C para encerrar os servidores iniciados pelo comando. O banco continua disponível para a próxima execução.
+
 ## Problema e objetivo
 
 A operação utiliza fichas em papel, controles manuais e um sistema da clínica. O Cuidar pretende concentrar agenda, pacientes, registros clínicos e acompanhamento financeiro em uma interface adequada ao celular. A primeira prioridade funcional proposta é **agenda e frequência**.

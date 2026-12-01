@@ -1,30 +1,30 @@
 import React from 'react';
-import type { StatusSessao } from '../../types/agenda';
-import { CLASSES_STATUS, ROTULOS_STATUS, ORDEM_STATUS } from '../../lib/status';
+import type { SessionStatus } from '../../types/agenda';
+import { STATUS_CLASSES, STATUS_LABELS, STATUS_ORDER } from '../../lib/status';
 
-export interface PropriedadesSeletorRapidoStatus {
-  valor: StatusSessao;
-  aoAlterar: (proximoStatus: StatusSessao) => void;
-  desabilitado?: boolean;
+export interface StatusQuickSelectorProps {
+  value: SessionStatus;
+  onChange: (nextStatus: SessionStatus) => void;
+  disabled?: boolean;
 }
 
-const CLASSES_PONTO: Record<StatusSessao, string> = {
+const DOT_CLASSES: Record<SessionStatus, string> = {
   CONFIRMED: 'dot',
   COMPLETED: 'dot green',
   MISSED: 'dot orange',
   CANCELLED: 'dot red',
 };
 
-export function SeletorRapidoStatus({
-  valor: valor,
-  aoAlterar: aoAlterar,
-  desabilitado: disabled = false,
-}: PropriedadesSeletorRapidoStatus) {
+export function StatusQuickSelector({
+  value: value,
+  onChange: onChange,
+  disabled: disabled = false,
+}: StatusQuickSelectorProps) {
   return (
     <div className="status-selector-grid" role="radiogroup" aria-label="Status da sessão">
-      {ORDEM_STATUS.map((status) => {
-        const active = valor === status;
-        const classeStatus = CLASSES_STATUS[status];
+      {STATUS_ORDER.map((status) => {
+        const active = value === status;
+        const statusClass = STATUS_CLASSES[status];
         return (
           <button
             key={status}
@@ -32,11 +32,11 @@ export function SeletorRapidoStatus({
             role="radio"
             aria-checked={active}
             disabled={disabled}
-            className={`status-option ${classeStatus} ${active ? 'active' : ''}`.trim()}
-            onClick={() => aoAlterar(status)}
+            className={`status-option ${statusClass} ${active ? 'active' : ''}`.trim()}
+            onClick={() => onChange(status)}
           >
-            <i className={CLASSES_PONTO[status]} />
-            <span>{ROTULOS_STATUS[status]}</span>
+            <i className={DOT_CLASSES[status]} />
+            <span>{STATUS_LABELS[status]}</span>
           </button>
         );
       })}

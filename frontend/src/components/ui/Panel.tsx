@@ -1,21 +1,21 @@
 import React from 'react';
 
-export interface PropriedadesPainel {
-  titulo?: string;
-  subtitulo?: string;
-  acoes?: React.ReactNode;
+export interface PanelProps {
+  title?: string;
+  subtitle?: string;
+  actions?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
 }
 
-export function Painel({ titulo: titulo, subtitulo: subtitulo, acoes: actions, className = '', children }: PropriedadesPainel) {
+export function Panel({ title: title, subtitle: subtitle, actions: actions, className = '', children }: PanelProps) {
   return (
     <section className={`panel ${className}`.trim()}>
-      {(titulo || subtitulo || actions) && (
+      {(title || subtitle || actions) && (
         <div className="panel-head">
           <div>
-            {titulo && <h2 className="panel-title">{titulo}</h2>}
-            {subtitulo && <div className="panel-sub">{subtitulo}</div>}
+            {title && <h2 className="panel-title">{title}</h2>}
+            {subtitle && <div className="panel-sub">{subtitle}</div>}
           </div>
           {actions}
         </div>

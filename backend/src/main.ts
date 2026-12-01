@@ -2,20 +2,20 @@ import 'reflect-metadata';
 import 'dotenv/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { NestFactory } from '@nestjs/core';
-import { ModuloAplicacao } from './app.module';
+import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(ModuloAplicacao);
+  const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api/v1');
   app.enableCors({ origin: process.env.FRONTEND_ORIGIN || 'http://localhost:3000' });
   if (process.env.NODE_ENV !== 'production') {
-    const configuracao = new DocumentBuilder()
+    const configuration = new DocumentBuilder()
       .setTitle('Cuidar Fisio')
       .setDescription('Execute o login e cole o accessToken em Authorize para testar as rotas privadas.')
       .setVersion('1')
       .addBearerAuth()
       .build();
-    SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, configuracao), {
+    SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, configuration), {
       jsonDocumentUrl: 'api/docs-json',
       swaggerOptions: { validatorUrl: null },
     });

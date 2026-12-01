@@ -1,22 +1,22 @@
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery, ApiBody } from '@nestjs/swagger';
-import { atendimento, horario } from '../documentacao/exemplos';
+import { appointment, timeHHMM } from '../documentation/examples';
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
-import { Role as Perfil } from '@prisma/client';
-import { Perfis } from '../access/access.decorators';
-import { RequisicaoAutenticada } from '../access/access.types';
-import { ServicoAtendimentosAgenda } from './agenda-atendimentos.service';
-import { ServicoFrequenciaAgenda } from './agenda-frequencia.service';
-import { ServicoRecorrenciasAgenda } from './agenda-recorrencias.service';
+import { Role as Role } from '@prisma/client';
+import { Roles } from '../access/access.decorators';
+import { AuthenticatedRequest } from '../access/access.types';
+import { AgendaAppointmentsService } from './agenda-appointments.service';
+import { AgendaAttendanceService } from './agenda-attendance.service';
+import { AgendaRecurrenceService } from './agenda-recurrence.service';
 
-@Perfis(Perfil.ADMIN, Perfil.PARTNER)
+@Roles(Role.ADMIN, Role.PARTNER)
 @ApiTags('Agenda')
 @ApiBearerAuth()
 @Controller('sessions')
-export class ControladorAgenda {
+export class AgendaController {
   constructor(
-    private readonly atendimentos: ServicoAtendimentosAgenda,
-    private readonly recorrencias: ServicoRecorrenciasAgenda,
-    private readonly frequencia: ServicoFrequenciaAgenda,
+    private readonly appointments: AgendaAppointmentsService,
+    private readonly recurrences: AgendaRecurrenceService,
+    private readonly attendance: AgendaAttendanceService,
   ) {}
 
   @ApiOperation({ summary: 'Consultar por semana, data ou intervalo de início e fim' })
@@ -30,77 +30,77 @@ export class ControladorAgenda {
   @ApiQuery({ name: 'seriesId', required: false, type: String })
   @ApiQuery({ name: 'status', required: false, type: String })
   @Get()
-  listar(@Req() requisicao: RequisicaoAutenticada, @Query() consulta: unknown) {
-    return this.atendimentos.listarAtendimentos(requisicao.user, consulta);
+  list(@Req() request: AuthenticatedRequest, @Query() query: unknown) {
+    return this.appointments.listAppointments(request.user, query);
   }
 
-  @ApiBody({ description: 'Escolha um horário futuro livre. packageId é opcional.', schema: { type: 'object', example: atendimento } })
+  @ApiBody({ description: 'Escolha um horário futuro livre. packageId é opcional.', schema: { type: 'object', example: appointment } })
   @Post()
   @HttpCode(201)
-  criar(@Req() requisicao: RequisicaoAutenticada, @Body() corpo: unknown) {
-    return this.atendimentos.criarAtendimento(requisicao.user, corpo);
+  create(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+    return this.appointments.createAppointment(request.user, body);
   }
 
-  @Perfis(Perfil.ADMIN)
-  @ApiBody({ description: 'Série semanal de 1 a 3 meses. Requer perfil ADMIN.', schema: { type: 'object', example: { ...atendimento, repeatMonths: 1 } } })
+  @Roles(Role.ADMIN)
+  @ApiBody({ description: 'Série semanal de 1 a 3 meses. Requer perfil ADMIN.', schema: { type: 'object', example: { ...appointment, repeatMonths: 1 } } })
   @Post('series')
   @HttpCode(201)
-  criarSerie(@Req() requisicao: RequisicaoAutenticada, @Body() corpo: unknown) {
-    return this.recorrencias.criarSerieRecorrente(requisicao.user, corpo);
+  createSeries(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+    return this.recurrences.createSeriesRecurring(request.user, body);
   }
 
-  @ApiBody({ description: 'Use SINGLE, THIS_AND_FUTURE ou ALL.', schema: { type: 'object', example: { ...horario, scope: 'SINGLE' } } })
+  @ApiBody({ description: 'Use SINGLE, THIS_AND_FUTURE ou ALL.', schema: { type: 'object', example: { ...timeHHMM, scope: 'SINGLE' } } })
   @Patch(':sessionId')
-  remarcar(
-    @Req() requisicao: RequisicaoAutenticada,
-    @Param('sessionId') idAtendimento: string,
-    @Body() corpo: unknown,
+  reschedule(
+    @Req() request: AuthenticatedRequest,
+    @Param('sessionId') appointmentId: string,
+    @Body() body: unknown,
   ) {
-    return this.atendimentos.remarcarAtendimento(requisicao.user, idAtendimento, corpo);
+    return this.appointments.rescheduleAppointment(request.user, appointmentId, body);
   }
 
   @ApiBody({ description: 'Status válidos são CONFIRMED, COMPLETED, MISSED e CANCELLED. Administradora pode enviar correction: true para corrigir status e ajustar o consumo do pacote.', schema: { type: 'object', example: { status: 'COMPLETED' } } })
   @Patch(':sessionId/status')
-  alterarStatus(
-    @Req() requisicao: RequisicaoAutenticada,
-    @Param('sessionId') idAtendimento: string,
-    @Body() corpo: unknown,
+  changeStatus(
+    @Req() request: AuthenticatedRequest,
+    @Param('sessionId') appointmentId: string,
+    @Body() body: unknown,
   ) {
-    return this.frequencia.alterarStatus(requisicao.user, idAtendimento, corpo);
+    return this.attendance.changeStatus(request.user, appointmentId, body);
   }
 
-  @Perfis(Perfil.ADMIN)
+  @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'Corrigir status de sessão encerrada e ajustar consumo do pacote em transação' })
   @ApiBody({ schema: { type: 'object', example: { status: 'CANCELLED' } } })
   @Patch(':sessionId/status/correction')
-  corrigirStatus(
-    @Req() requisicao: RequisicaoAutenticada,
-    @Param('sessionId') idAtendimento: string,
-    @Body() corpo: unknown,
+  correctStatus(
+    @Req() request: AuthenticatedRequest,
+    @Param('sessionId') appointmentId: string,
+    @Body() body: unknown,
   ) {
-    const entrada =
-      corpo && typeof corpo === 'object' && !Array.isArray(corpo)
-        ? { ...(corpo as Record<string, unknown>), correction: true }
-        : corpo;
-    return this.frequencia.alterarStatus(requisicao.user, idAtendimento, entrada);
+    const input =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? { ...(body as Record<string, unknown>), correction: true }
+        : body;
+    return this.attendance.changeStatus(request.user, appointmentId, input);
   }
 
   @Get(':sessionId/status-history')
-  listarHistoricoStatus(
-    @Req() requisicao: RequisicaoAutenticada,
-    @Param('sessionId') idAtendimento: string,
+  listHistoryStatus(
+    @Req() request: AuthenticatedRequest,
+    @Param('sessionId') appointmentId: string,
   ) {
-    return this.frequencia.listarHistoricoStatus(requisicao.user, idAtendimento);
+    return this.attendance.listHistoryStatus(request.user, appointmentId);
   }
 
   @ApiBody({ required: false, schema: { type: 'object', example: { scope: 'SINGLE' } } })
   @Post(':sessionId/cancel')
   @HttpCode(200)
-  cancelar(
-    @Req() requisicao: RequisicaoAutenticada,
-    @Param('sessionId') idAtendimento: string,
-    @Body() corpo?: unknown,
+  cancel(
+    @Req() request: AuthenticatedRequest,
+    @Param('sessionId') appointmentId: string,
+    @Body() body?: unknown,
   ) {
-    return this.frequencia.cancelarAtendimento(requisicao.user, idAtendimento, corpo);
+    return this.attendance.cancelAppointment(request.user, appointmentId, body);
   }
 }

@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+
+api=http://127.0.0.1:3333
+site=http://localhost:3000
+
+api_pronta() {
+  curl -fsS --max-time 3 "$api/api/v1/health" 2>/dev/null | grep -F '"database":"ok"' >/dev/null
+}
+
+site_pronto() {
+  curl -fsS --max-time 30 "$site" 2>/dev/null | grep -F '<title>Cuidar |' >/dev/null
+}
+
+verificar_porta_livre() {
+  if ( : > "/dev/tcp/127.0.0.1/$1" ) 2>/dev/null; then
+    echo "A porta $1 está em uso, mas o Cuidar ainda não respondeu. Confira o outro terminal." >&2
+    exit 1
+  fi
+}
+
+preparar_dependencias() (
+  cd "$1"
+  if [[ ! -x node_modules/.bin/$2 || ! node_modules/.package-lock.json -nt package-lock.json || package.json -nt node_modules/.package-lock.json ]]; then
+    npm ci --no-audit --no-fund
+  fi
+)
+
+aguardar() {
+  local pid=$1 verificar=$2
+  for ((tentativa=0; tentativa<90; tentativa++)); do
+    if "$verificar"; then return 0; fi
+    if ! kill -0 "$pid" 2>/dev/null; then break; fi
+    sleep 1
+  done
+  echo "O serviço não iniciou. Confira as mensagens acima." >&2
+  return 1
+}
+
+docker compose up -d --wait db
+
+# Cada servidor fica em um grupo próprio, incluindo os filhos do npm.
+set -m
+processos=()
+encerrar() {
+  for pid in "${processos[@]}"; do
+    kill -TERM -- "-$pid" 2>/dev/null || true
+  done
+}
+trap encerrar EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if ! api_pronta; then
+  verificar_porta_livre 3333
+  [[ -f backend/.env ]] || cp backend/.env.example backend/.env
+  (
+    cd backend
+    node --env-file=.env -e '
+      const banco = new URL(process.env.DATABASE_URL);
+      if (process.env.NODE_ENV === "production" || !["localhost", "127.0.0.1", "[::1]"].includes(banco.hostname) || banco.pathname !== "/cuidar_demo") {
+        throw new Error("O comando subir usa o banco local cuidar_demo. Confira backend/.env.");
+      }'
+  )
+  preparar_dependencias backend nest
+  (cd backend && npm run db:generate && npm run db:migrate && npm run db:seed)
+  (cd backend && PORT=3333 FRONTEND_ORIGIN="$site" exec npm run dev) &
+  processos+=("$!")
+  aguardar "$!" api_pronta
+fi
+
+if ! site_pronto; then
+  verificar_porta_livre 3000
+  preparar_dependencias frontend next
+  (cd frontend && NEXT_PUBLIC_API_URL="$api/api/v1" exec npm run dev -- --hostname 127.0.0.1) &
+  processos+=("$!")
+  aguardar "$!" site_pronto
+fi
+
+printf '\nCuidar está pronto.\n  Aplicação  %s\n  Swagger    %s/api/docs\n\n' "$site" "$api"
+if (( ${#processos[@]} )); then
+  echo "Ctrl+C encerra os servidores iniciados neste terminal."
+  wait -n
+fi

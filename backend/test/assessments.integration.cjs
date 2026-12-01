@@ -12,8 +12,8 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) || parsed.pat
 }
 process.env.DATABASE_URL = testUrl;
 const { NestFactory } = require('@nestjs/core');
-const { ModuloAplicacao } = require('../dist/app.module');
-const { ServicoPrisma } = require('../dist/prisma/prisma.service');
+const { AppModule } = require('../dist/app.module');
+const { PrismaService } = require('../dist/prisma/prisma.service');
 
 test('avaliações persistem e são autorizadas por paciente', async (t) => {
   let app, prisma;
@@ -28,10 +28,10 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
   const motor = { type: 'MOTOR', assessmentDate: '2026-01-10', complaint: 'Queixa motora fictícia', specific: { movement: 'Movimento fictício', balance: 'Equilíbrio fictício' } };
 
   async function start() {
-    app = await NestFactory.create(ModuloAplicacao, { logger: false });
+    app = await NestFactory.create(AppModule, { logger: false });
     app.setGlobalPrefix('api/v1');
     await app.listen(0, '127.0.0.1');
-    prisma = app.get(ServicoPrisma);
+    prisma = app.get(PrismaService);
   }
   async function call(patientId, { method = 'GET', token, body, query = '', resource = 'assessments' } = {}) {
     const base = `http://127.0.0.1:${app.getHttpServer().address().port}/api/v1`;
@@ -144,29 +144,29 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       await prisma.session.update({ where: { id: visitIds[0] }, data: { status: 'MISSED' } });
       assert.equal((await call(patientIds[0], { token: partnerToken })).status, 200);
     });
-    const evolucao = { sessionId: visitIds[0], evolutionDate: '2026-02-01', notes: 'Evolução clínica fictícia' };
+    const evolution = { sessionId: visitIds[0], evolutionDate: '2026-02-01', notes: 'Evolução clínica fictícia' };
     await t.test('evolução exige autorização, valida o vínculo e não aceita autoria informada', async () => {
       assert.equal((await callEvolution(patientIds[0])).status, 401);
       assert.equal((await callEvolution(patientIds[2], { token: partnerToken })).status, 404);
       const write = (id, token, body) => callEvolution(id, { method: 'POST', token, body });
-      assert.equal((await write(patientIds[0], partnerToken, { ...evolucao, notes: ' ' })).status, 400);
-      assert.equal((await write(patientIds[0], partnerToken, { ...evolucao, authorId: professionalIds[0] })).status, 400);
-      assert.equal((await write(patientIds[0], adminToken, { ...evolucao, sessionId: visitIds[2] })).status, 404);
-      assert.equal((await write(patientIds[0], partnerToken, { ...evolucao, sessionId: visitIds[3] })).status, 404);
-      assert.equal((await write(patientIds[1], adminToken, { ...evolucao, sessionId: visitIds[1] })).status, 404);
-      const sessoes = await callEvolution(patientIds[0], { token: partnerToken, resource: 'evolutions/sessions' });
-      assert.equal(sessoes.status, 200);
-      assert.deepEqual(sessoes.data.items.map((item) => item.id), [visitIds[0]]);
-      const criada = await write(patientIds[0], partnerToken, evolucao);
-      assert.equal(criada.status, 201);
-      assert.equal(criada.data.author.id, professionalIds[1]);
-      assert.equal(criada.data.sessionId, visitIds[0]);
-      assert.equal(criada.data.patientId, patientIds[0]);
-      assert.equal(criada.cache, 'no-store');
-      assert.equal((await write(patientIds[0], adminToken, { ...evolucao, evolutionDate: '2026-02-03' })).status, 201);
-      const pagina = await callEvolution(patientIds[0], { token: adminToken, query: '?limit=1' });
-      assert.equal(pagina.data.hasMore, true);
-      assert.equal(pagina.data.items[0].evolutionDate, '2026-02-03');
+      assert.equal((await write(patientIds[0], partnerToken, { ...evolution, notes: ' ' })).status, 400);
+      assert.equal((await write(patientIds[0], partnerToken, { ...evolution, authorId: professionalIds[0] })).status, 400);
+      assert.equal((await write(patientIds[0], adminToken, { ...evolution, sessionId: visitIds[2] })).status, 404);
+      assert.equal((await write(patientIds[0], partnerToken, { ...evolution, sessionId: visitIds[3] })).status, 404);
+      assert.equal((await write(patientIds[1], adminToken, { ...evolution, sessionId: visitIds[1] })).status, 404);
+      const sessions = await callEvolution(patientIds[0], { token: partnerToken, resource: 'evolutions/sessions' });
+      assert.equal(sessions.status, 200);
+      assert.deepEqual(sessions.data.items.map((item) => item.id), [visitIds[0]]);
+      const createdItem = await write(patientIds[0], partnerToken, evolution);
+      assert.equal(createdItem.status, 201);
+      assert.equal(createdItem.data.author.id, professionalIds[1]);
+      assert.equal(createdItem.data.sessionId, visitIds[0]);
+      assert.equal(createdItem.data.patientId, patientIds[0]);
+      assert.equal(createdItem.cache, 'no-store');
+      assert.equal((await write(patientIds[0], adminToken, { ...evolution, evolutionDate: '2026-02-03' })).status, 201);
+      const pageNumber = await callEvolution(patientIds[0], { token: adminToken, query: '?limit=1' });
+      assert.equal(pageNumber.data.hasMore, true);
+      assert.equal(pageNumber.data.items[0].evolutionDate, '2026-02-03');
       await prisma.session.update({ where: { id: visitIds[0] }, data: { status: 'CANCELLED' } });
       assert.equal((await callEvolution(patientIds[0], { token: partnerToken })).status, 404);
       await prisma.session.update({ where: { id: visitIds[0] }, data: { status: 'MISSED' } });
@@ -178,10 +178,10 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       assert.equal(result.status, 200);
       assert.equal(result.data.items.length, 3);
       assert.equal(result.data.items[0].complaint, respiratory.complaint);
-      const evolucoes = await callEvolution(patientIds[0], { token: partnerToken });
-      assert.equal(evolucoes.status, 200);
-      assert.deepEqual(evolucoes.data.items.map((item) => item.evolutionDate), ['2026-02-03', '2026-02-01']);
-      assert.equal(evolucoes.data.items[1].notes, evolucao.notes);
+      const evolutions = await callEvolution(patientIds[0], { token: partnerToken });
+      assert.equal(evolutions.status, 200);
+      assert.deepEqual(evolutions.data.items.map((item) => item.evolutionDate), ['2026-02-03', '2026-02-01']);
+      assert.equal(evolutions.data.items[1].notes, evolution.notes);
     });
   } finally {
     if (prisma) {

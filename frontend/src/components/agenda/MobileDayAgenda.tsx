@@ -1,45 +1,45 @@
 import React from 'react';
-import type { SessaoApi } from '../../types/agenda';
+import type { ApiSession } from '../../types/agenda';
 import {
-  formatarIntervaloHorario,
-  obterNomeCurtoDia,
-  obterDuracaoMinutos,
-  paraDataIso,
+  formatTimeInterval,
+  getDayShortLabel,
+  getDurationMinutes,
+  toIsoDate,
 } from '../../lib/date-time';
-import { CLASSES_STATUS, ROTULOS_STATUS } from '../../lib/status';
+import { STATUS_CLASSES, STATUS_LABELS } from '../../lib/status';
 
-export interface PropriedadesAgendaDiariaMovel {
-  datasSemana: Date[];
-  dataSelecionada: string;
-  aoSelecionarData: (dataIso: string) => void;
-  sessoesDoDia: SessaoApi[];
-  obterNomePaciente: (idPaciente: string) => string;
-  obterNomeProfissional: (idProfissional: string) => string;
-  aoSelecionarSessao: (sessao: SessaoApi) => void;
+export interface MobileDayAgendaProps {
+  weekDates: Date[];
+  dataSelected: string;
+  onSelectData: (isoDate: string) => void;
+  daySessions: ApiSession[];
+  getPatientName: (patientId: string) => string;
+  getProfessionalName: (professionalId: string) => string;
+  onSelectSession: (session: ApiSession) => void;
 }
 
-export function AgendaDiariaMovel({
-  datasSemana: datasSemana,
-  dataSelecionada: dataSelecionada,
-  aoSelecionarData: aoSelecionarData,
-  sessoesDoDia: sessoesDoDia,
-  obterNomePaciente: obterNomePaciente,
-  obterNomeProfissional: obterNomeProfissional,
-  aoSelecionarSessao: aoSelecionarSessao,
-}: PropriedadesAgendaDiariaMovel) {
+export function MobileDayAgenda({
+  weekDates: weekDates,
+  dataSelected: dataSelected,
+  onSelectData: onSelectData,
+  daySessions: daySessions,
+  getPatientName: getPatientName,
+  getProfessionalName: getProfessionalName,
+  onSelectSession: onSelectSession,
+}: MobileDayAgendaProps) {
   return (
     <>
       <div className="mobile-days">
-        {datasSemana.map((d) => {
-          const diaIso = paraDataIso(d);
+        {weekDates.map((d) => {
+          const dayIso = toIsoDate(d);
           return (
             <button
-              key={diaIso}
+              key={dayIso}
               type="button"
-              className={`mobile-day ${dataSelecionada === diaIso ? 'active' : ''}`.trim()}
-              onClick={() => aoSelecionarData(diaIso)}
+              className={`mobile-day ${dataSelected === dayIso ? 'active' : ''}`.trim()}
+              onClick={() => onSelectData(dayIso)}
             >
-              {obterNomeCurtoDia(d).toUpperCase()}
+              {getDayShortLabel(d).toUpperCase()}
               <strong>{d.getDate()}</strong>
             </button>
           );
@@ -47,25 +47,25 @@ export function AgendaDiariaMovel({
       </div>
 
       <div className="mobile-events">
-        {sessoesDoDia.length > 0 ? (
-          sessoesDoDia.map((sessao) => {
-            const duracao = obterDuracaoMinutos(sessao.startsAt, sessao.endsAt);
+        {daySessions.length > 0 ? (
+          daySessions.map((session) => {
+            const duration = getDurationMinutes(session.startsAt, session.endsAt);
             return (
               <button
-                key={sessao.id}
+                key={session.id}
                 type="button"
-                className={`mobile-event ${CLASSES_STATUS[sessao.status]}`}
-                onClick={() => aoSelecionarSessao(sessao)}
+                className={`mobile-event ${STATUS_CLASSES[session.status]}`}
+                onClick={() => onSelectSession(session)}
               >
-                <time>{formatarIntervaloHorario(sessao.startsAt, sessao.endsAt, sessao.timeZone)}</time>
+                <time>{formatTimeInterval(session.startsAt, session.endsAt, session.timeZone)}</time>
                 <span>
                   <b>
-                    {obterNomePaciente(sessao.patientId)}
-                    {sessao.seriesId ? ' ↻' : ''}
+                    {getPatientName(session.patientId)}
+                    {session.seriesId ? ' ↻' : ''}
                   </b>
                   <small>
-                    {duracao} min · {obterNomeProfissional(sessao.professionalId)} ·{' '}
-                    {ROTULOS_STATUS[sessao.status]}
+                    {duration} min · {getProfessionalName(session.professionalId)} ·{' '}
+                    {STATUS_LABELS[session.status]}
                   </small>
                 </span>
               </button>

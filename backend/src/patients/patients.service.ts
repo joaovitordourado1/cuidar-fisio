@@ -1,102 +1,102 @@
-import { temFormatoUuid, inteiroPositivo } from '../validacao/campos';
+import { hasUuidFormat, positiveInteger } from '../validation/fields';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { ServicoPrisma } from '../prisma/prisma.service';
-import { interpretarCorpoPaciente, validarPaciente } from './patient.validation';
+import { PrismaService } from '../prisma/prisma.service';
+import { parsePatientBody, validatePatient } from './patient.validation';
 
 const patientSelect = { id: true, name: true, birthDate: true, cpf: true, phone: true, address: true, guardian: true } satisfies Prisma.PatientSelect;
 type PatientRecord = Prisma.PatientGetPayload<{ select: typeof patientSelect }>;
 
-function present(paciente: PatientRecord) {
-  return { ...paciente, birthDate: paciente.birthDate?.toISOString().slice(0, 10) ?? null };
+function present(patient: PatientRecord) {
+  return { ...patient, birthDate: patient.birthDate?.toISOString().slice(0, 10) ?? null };
 }
 function notFound(): never {
   throw new NotFoundException({ error: { code: 'NOT_FOUND', message: 'Paciente não encontrado.', details: [] } });
 }
-function validateId(id: string) { if (!temFormatoUuid(id)) notFound(); }
-function pagination(valor: unknown, fallback: number, max: number, campo: string): number {
-  if (valor === undefined) return fallback;
-  const texto = typeof valor === 'number' ? String(valor) : valor;
-  const numero = typeof texto === 'string' ? inteiroPositivo(texto, max) : null;
-  if (numero === null) {
-    throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Parâmetro inválido.', details: [{ field: campo, message: `Informe um inteiro entre 1 e ${max}.` }] } });
+function validateId(id: string) { if (!hasUuidFormat(id)) notFound(); }
+function pagination(value: unknown, fallback: number, max: number, field: string): number {
+  if (value === undefined) return fallback;
+  const text = typeof value === 'number' ? String(value) : value;
+  const numberValue = typeof text === 'string' ? positiveInteger(text, max) : null;
+  if (numberValue === null) {
+    throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Parâmetro inválido.', details: [{ field: field, message: `Informe um inteiro entre 1 e ${max}.` }] } });
   }
-  return numero;
+  return numberValue;
 }
 
 @Injectable()
-export class ServicoPacientes {
-  constructor(private readonly prisma: ServicoPrisma) {}
+export class PatientsService {
+  constructor(private readonly prisma: PrismaService) {}
 
-  async listar(consulta: Record<string, unknown>) {
-    if (Object.keys(consulta).some((chave) => !['page', 'limit'].includes(chave))) {
+  async list(query: Record<string, unknown>) {
+    if (Object.keys(query).some((key) => !['page', 'limit'].includes(key))) {
       throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Parâmetro inválido.', details: [] } });
     }
-    return this.encontrar(consulta);
+    return this.findPatients(query);
   }
 
-  async buscar(corpo: unknown) {
-    if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) {
+  async find(body: unknown) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
       throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Dados de busca inválidos.', details: [] } });
     }
-    const consulta = corpo as Record<string, unknown>;
-    if (typeof consulta.q !== 'string' || !consulta.q.trim()) {
+    const query = body as Record<string, unknown>;
+    if (typeof query.q !== 'string' || !query.q.trim()) {
       throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Informe um nome para a busca.', details: [] } });
     }
-    return this.encontrar(consulta);
+    return this.findPatients(query);
   }
 
-  private async encontrar(consulta: Record<string, unknown>) {
-    if (Object.keys(consulta).some((chave) => !['q', 'page', 'limit'].includes(chave)) ||
-        (consulta.q !== undefined && (typeof consulta.q !== 'string' || consulta.q.length > 100 || /[\x00-\x1f\x7f]/.test(consulta.q)))) {
+  private async findPatients(query: Record<string, unknown>) {
+    if (Object.keys(query).some((key) => !['q', 'page', 'limit'].includes(key)) ||
+        (query.q !== undefined && (typeof query.q !== 'string' || query.q.length > 100 || /[\x00-\x1f\x7f]/.test(query.q)))) {
       throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Parâmetro de busca inválido.', details: [] } });
     }
     // LIKE trata %, _ e barra invertida como caracteres especiais; busque-os literalmente.
-    const q = typeof consulta.q === 'string' ? consulta.q.trim().replace(/[\\%_]/g, '\\$&') : '';
-    const page = pagination(consulta.page, 1, 10000, 'page');
-    const limite = pagination(consulta.limit, 20, 50, 'limit');
+    const q = typeof query.q === 'string' ? query.q.trim().replace(/[\\%_]/g, '\\$&') : '';
+    const page = pagination(query.page, 1, 10000, 'page');
+    const limit = pagination(query.limit, 20, 50, 'limit');
     const found = await this.prisma.patient.findMany({
       where: q ? { name: { contains: q, mode: 'insensitive' } } : undefined,
-      select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: (page - 1) * limite, take: limite + 1,
+      select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: (page - 1) * limit, take: limit + 1,
     });
-    return { items: found.slice(0, limite), page, limit: limite, hasMore: found.length > limite };
+    return { items: found.slice(0, limit), page, limit: limit, hasMore: found.length > limit };
   }
 
-  async obter(id: string) {
+  async get(id: string) {
     validateId(id);
-    const paciente = await this.prisma.patient.findUnique({ where: { id }, select: patientSelect });
-    if (!paciente) return notFound();
-    return present(paciente);
+    const patient = await this.prisma.patient.findUnique({ where: { id }, select: patientSelect });
+    if (!patient) return notFound();
+    return present(patient);
   }
 
-  async criar(corpo: unknown) {
-    const dados = validarPaciente(interpretarCorpoPaciente(corpo, false));
-    try { return present(await this.prisma.patient.create({ data: dados, select: patientSelect })); }
-    catch (erro) { return this.tratarErroBanco(erro); }
+  async create(body: unknown) {
+    const data = validatePatient(parsePatientBody(body, false));
+    try { return present(await this.prisma.patient.create({ data: data, select: patientSelect })); }
+    catch (error) { return this.handleErrorDatabase(error); }
   }
 
-  async atualizar(id: string, corpo: unknown) {
+  async update(id: string, body: unknown) {
     validateId(id);
-    const changes = interpretarCorpoPaciente(corpo, true);
+    const changes = parsePatientBody(body, true);
     try {
-      const resultado = await this.prisma.$transaction(async (transacao) => {
-        const previous = await transacao.patient.findUnique({ where: { id }, select: patientSelect });
+      const result = await this.prisma.$transaction(async (tx) => {
+        const previous = await tx.patient.findUnique({ where: { id }, select: patientSelect });
         if (!previous) return notFound();
-        const atual = present(previous);
-        const dados = validarPaciente({ ...atual, ...changes });
-        return transacao.patient.update({ where: { id }, data: dados, select: patientSelect });
+        const current = present(previous);
+        const data = validatePatient({ ...current, ...changes });
+        return tx.patient.update({ where: { id }, data: data, select: patientSelect });
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-      return present(resultado);
-    } catch (erro) { return this.tratarErroBanco(erro); }
+      return present(result);
+    } catch (error) { return this.handleErrorDatabase(error); }
   }
 
-  private tratarErroBanco(erro: unknown): never {
-    if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === 'P2002') {
+  private handleErrorDatabase(error: unknown): never {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       throw new ConflictException({ error: { code: 'PATIENT_CONFLICT', message: 'Já existe um cadastro com este CPF.', details: [] } });
     }
-    if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === 'P2034') {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
       throw new ConflictException({ error: { code: 'CONFLICT', message: 'O cadastro foi alterado. Tente novamente.', details: [] } });
     }
-    throw erro;
+    throw error;
   }
 }

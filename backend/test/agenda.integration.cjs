@@ -1,401 +1,401 @@
-const { test: testar } = require('node:test');
-const verificar = require('node:assert/strict');
-const { randomUUID: gerarUuid } = require('node:crypto');
+const { test: test } = require('node:test');
+const check = require('node:assert/strict');
+const { randomUUID: generateUuid } = require('node:crypto');
 require('reflect-metadata');
 const argon2 = require('argon2');
 
-const urlBancoTeste = process.env.DATABASE_URL_TEST;
-if (!urlBancoTeste) throw new Error('Defina DATABASE_URL_TEST para o banco local isolado cuidar_test.');
-const enderecoBanco = new URL(urlBancoTeste);
-if (!['localhost', '127.0.0.1', '[::1]'].includes(enderecoBanco.hostname) || enderecoBanco.pathname !== '/cuidar_test') {
+const testDatabaseUrl = process.env.DATABASE_URL_TEST;
+if (!testDatabaseUrl) throw new Error('Defina DATABASE_URL_TEST para o banco local isolado cuidar_test.');
+const addressDatabase = new URL(testDatabaseUrl);
+if (!['localhost', '127.0.0.1', '[::1]'].includes(addressDatabase.hostname) || addressDatabase.pathname !== '/cuidar_test') {
   throw new Error('Os testes exigem o banco local isolado cuidar_test.');
 }
-process.env.DATABASE_URL = urlBancoTeste;
+process.env.DATABASE_URL = testDatabaseUrl;
 
 const { NestFactory } = require('@nestjs/core');
-const { ModuloAplicacao } = require('../dist/app.module');
-const { ServicoPrisma } = require('../dist/prisma/prisma.service');
+const { AppModule } = require('../dist/app.module');
+const { PrismaService } = require('../dist/prisma/prisma.service');
 
-testar('agenda: consulta por semana e data, agendamento com duração variável, conflitos concorrentes e cancelamento', async (teste) => {
-  const aplicacao = await NestFactory.create(ModuloAplicacao, { logger: false });
-  aplicacao.setGlobalPrefix('api/v1');
-  await aplicacao.listen(0, '127.0.0.1');
-  const prisma = aplicacao.get(ServicoPrisma);
-  const enderecoBase = `http://127.0.0.1:${aplicacao.getHttpServer().address().port}/api/v1`;
+test('agenda: consulta por semana e data, agendamento com duração variável, conflitos concorrentes e cancelamento', async (t) => {
+  const app = await NestFactory.create(AppModule, { logger: false });
+  app.setGlobalPrefix('api/v1');
+  await app.listen(0, '127.0.0.1');
+  const prisma = app.get(PrismaService);
+  const addressBase = `http://127.0.0.1:${app.getHttpServer().address().port}/api/v1`;
 
-  const sufixo = gerarUuid();
-  const senha = 'SenhaFicticia123!';
-  const hashSenha = await argon2.hash(senha, { type: argon2.argon2id });
-  const idAdministradora = gerarUuid();
-  const idParceira = gerarUuid();
-  const idOutraParceira = gerarUuid();
-  const idPacienteA = gerarUuid();
-  const idPacienteB = gerarUuid();
-  const idPacoteA = gerarUuid();
-  const idPacoteB = gerarUuid();
+  const suffix = generateUuid();
+  const password = 'SenhaFicticia123!';
+  const hashPassword = await argon2.hash(password, { type: argon2.argon2id });
+  const adminId = generateUuid();
+  const idPartner = generateUuid();
+  const otherPartnerId = generateUuid();
+  const idPatientA = generateUuid();
+  const idPatientB = generateUuid();
+  const idPackageA = generateUuid();
+  const idPackageB = generateUuid();
 
-  const enderecoEmail = (perfil) => `${perfil}-agenda-${sufixo}@example.test`;
-  const requisitar = async (caminho, { method: metodo = 'GET', token, body: corpo } = {}) => {
-    const resposta = await fetch(enderecoBase + caminho, {
-      method: metodo,
+  const addressEmail = (role) => `${role}-agenda-${suffix}@example.test`;
+  const request = async (path, { method: method = 'GET', token, body: body } = {}) => {
+    const response = await fetch(addressBase + path, {
+      method: method,
       headers: {
-        ...(corpo ? { 'content-type': 'application/json' } : {}),
+        ...(body ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
-      ...(corpo ? { body: JSON.stringify(corpo) } : {}),
+      ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    return { status: resposta.status, data: resposta.status === 204 ? null : await resposta.json() };
+    return { status: response.status, data: response.status === 204 ? null : await response.json() };
   };
 
-  let tokenAdministradora;
-  let tokenParceira;
-  let idAtendimentoPrincipal;
+  let adminToken;
+  let tokenPartner;
+  let idAppointmentPrimary;
 
   try {
     await prisma.professional.createMany({
       data: [
-        { id: idAdministradora, name: 'Paula Administradora', role: 'ADMIN' },
-        { id: idParceira, name: 'Beatriz Parceira', role: 'PARTNER' },
-        { id: idOutraParceira, name: 'Outra Parceira', role: 'PARTNER' },
+        { id: adminId, name: 'Paula Administradora', role: 'ADMIN' },
+        { id: idPartner, name: 'Beatriz Parceira', role: 'PARTNER' },
+        { id: otherPartnerId, name: 'Outra Parceira', role: 'PARTNER' },
       ],
     });
     await prisma.account.createMany({
       data: [
-        { email: enderecoEmail('admin'), passwordHash: hashSenha, professionalId: idAdministradora },
-        { email: enderecoEmail('parceira'), passwordHash: hashSenha, professionalId: idParceira },
+        { email: addressEmail('admin'), passwordHash: hashPassword, professionalId: adminId },
+        { email: addressEmail('parceira'), passwordHash: hashPassword, professionalId: idPartner },
       ],
     });
     await prisma.patient.createMany({
       data: [
-        { id: idPacienteA, name: 'Helena Fictícia' },
-        { id: idPacienteB, name: 'Miguel Fictício' },
+        { id: idPatientA, name: 'Helena Fictícia' },
+        { id: idPatientB, name: 'Miguel Fictício' },
       ],
     });
     await prisma.package.createMany({
       data: [
-        { id: idPacoteA, patientId: idPacienteA, totalSessions: 10 },
-        { id: idPacoteB, patientId: idPacienteB, totalSessions: 10 },
+        { id: idPackageA, patientId: idPatientA, totalSessions: 10 },
+        { id: idPackageB, patientId: idPatientB, totalSessions: 10 },
       ],
     });
 
-    const loginAdministradora = await requisitar('/auth/login', { method: 'POST', body: { email: enderecoEmail('admin'), password: senha } });
-    const loginParceira = await requisitar('/auth/login', { method: 'POST', body: { email: enderecoEmail('parceira'), password: senha } });
-    verificar.equal(loginAdministradora.status, 200);
-    verificar.equal(loginParceira.status, 200);
-    tokenAdministradora = loginAdministradora.data.accessToken;
-    tokenParceira = loginParceira.data.accessToken;
+    const adminLogin = await request('/auth/login', { method: 'POST', body: { email: addressEmail('admin'), password: password } });
+    const loginPartner = await request('/auth/login', { method: 'POST', body: { email: addressEmail('parceira'), password: password } });
+    check.equal(adminLogin.status, 200);
+    check.equal(loginPartner.status, 200);
+    adminToken = adminLogin.data.accessToken;
+    tokenPartner = loginPartner.data.accessToken;
 
-    await teste.test('cria sessão de 30 minutos (17h20–17h50) e rejeita intervalos inválidos', async () => {
-      const intervaloInvertido = await requisitar('/sessions', {
+    await t.test('cria sessão de 30 minutos (17h20–17h50) e rejeita intervalos inválidos', async () => {
+      const reversedInterval = await request('/sessions', {
         method: 'POST',
-        token: tokenAdministradora,
+        token: adminToken,
         body: {
-          patientId: idPacienteA,
-          professionalId: idAdministradora,
-          packageId: idPacoteA,
+          patientId: idPatientA,
+          professionalId: adminId,
+          packageId: idPackageA,
           startsAt: '2026-12-01T17:50:00-03:00',
           endsAt: '2026-12-01T17:20:00-03:00',
           timeZone: 'America/Fortaleza',
         },
       });
-      verificar.equal(intervaloInvertido.status, 400);
-      verificar.equal(intervaloInvertido.data.error.code, 'VALIDATION_ERROR');
-      verificar.ok(intervaloInvertido.data.error.details.some((detalhe) => detalhe.field === 'endsAt'));
+      check.equal(reversedInterval.status, 400);
+      check.equal(reversedInterval.data.error.code, 'VALIDATION_ERROR');
+      check.ok(reversedInterval.data.error.details.some((detail) => detail.field === 'endsAt'));
 
-      const intervaloIgualInvalido = await requisitar('/sessions', {
+      const invalidEqualInterval = await request('/sessions', {
         method: 'POST',
-        token: tokenAdministradora,
+        token: adminToken,
         body: {
-          patientId: idPacienteA,
-          professionalId: idAdministradora,
+          patientId: idPatientA,
+          professionalId: adminId,
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:20:00-03:00',
           timeZone: 'America/Fortaleza',
         },
       });
-      verificar.equal(intervaloIgualInvalido.status, 400);
-      verificar.equal(intervaloIgualInvalido.data.error.code, 'VALIDATION_ERROR');
+      check.equal(invalidEqualInterval.status, 400);
+      check.equal(invalidEqualInterval.data.error.code, 'VALIDATION_ERROR');
 
-      const dataPassadaInvalida = await requisitar('/sessions', {
+      const invalidPastDate = await request('/sessions', {
         method: 'POST',
-        token: tokenAdministradora,
+        token: adminToken,
         body: {
-          patientId: idPacienteA,
-          professionalId: idAdministradora,
+          patientId: idPatientA,
+          professionalId: adminId,
           startsAt: '2020-01-10T10:00:00-03:00',
           endsAt: '2020-01-10T10:30:00-03:00',
           timeZone: 'America/Fortaleza',
         },
       });
-      verificar.equal(dataPassadaInvalida.status, 400);
-      verificar.equal(dataPassadaInvalida.data.error.code, 'VALIDATION_ERROR');
-      verificar.ok(dataPassadaInvalida.data.error.details.some((detalhe) => detalhe.field === 'startsAt'));
+      check.equal(invalidPastDate.status, 400);
+      check.equal(invalidPastDate.data.error.code, 'VALIDATION_ERROR');
+      check.ok(invalidPastDate.data.error.details.some((detail) => detail.field === 'startsAt'));
 
-      const pacoteDeOutroPaciente = await requisitar('/sessions', {
+      const otherPatientPackage = await request('/sessions', {
         method: 'POST',
-        token: tokenAdministradora,
+        token: adminToken,
         body: {
-          patientId: idPacienteA,
-          professionalId: idAdministradora,
-          packageId: idPacoteB,
+          patientId: idPatientA,
+          professionalId: adminId,
+          packageId: idPackageB,
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:50:00-03:00',
           timeZone: 'America/Fortaleza',
         },
       });
-      verificar.equal(pacoteDeOutroPaciente.status, 400);
-      verificar.ok(pacoteDeOutroPaciente.data.error.details.some((detalhe) => detalhe.field === 'packageId'));
+      check.equal(otherPatientPackage.status, 400);
+      check.ok(otherPatientPackage.data.error.details.some((detail) => detail.field === 'packageId'));
 
-      const criado = await requisitar('/sessions', {
+      const createdAt = await request('/sessions', {
         method: 'POST',
-        token: tokenAdministradora,
+        token: adminToken,
         body: {
-          patientId: idPacienteA,
-          professionalId: idAdministradora,
-          packageId: idPacoteA,
+          patientId: idPatientA,
+          professionalId: adminId,
+          packageId: idPackageA,
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:50:00-03:00',
           timeZone: 'America/Fortaleza',
         },
       });
-      verificar.equal(criado.status, 201);
-      verificar.equal(criado.data.startsAt, '2026-12-01T20:20:00.000Z');
-      verificar.equal(criado.data.endsAt, '2026-12-01T20:50:00.000Z');
-      verificar.equal(criado.data.status, 'CONFIRMED');
-      idAtendimentoPrincipal = criado.data.id;
+      check.equal(createdAt.status, 201);
+      check.equal(createdAt.data.startsAt, '2026-12-01T20:20:00.000Z');
+      check.equal(createdAt.data.endsAt, '2026-12-01T20:50:00.000Z');
+      check.equal(createdAt.data.status, 'CONFIRMED');
+      idAppointmentPrimary = createdAt.data.id;
     });
 
-    await teste.test('intervalo semiaberto [início, fim): 17h40–18h10 conflita (409) e 17h50–18h20 é permitido (201)', async () => {
-      const sobreposto = await requisitar('/sessions', {
+    await t.test('intervalo semiaberto [início, fim): 17h40–18h10 conflita (409) e 17h50–18h20 é permitido (201)', async () => {
+      const overlapping = await request('/sessions', {
         method: 'POST',
-        token: tokenAdministradora,
+        token: adminToken,
         body: {
-          patientId: idPacienteB,
-          professionalId: idAdministradora,
+          patientId: idPatientB,
+          professionalId: adminId,
           startsAt: '2026-12-01T17:40:00-03:00',
           endsAt: '2026-12-01T18:10:00-03:00',
           timeZone: 'America/Fortaleza',
         },
       });
-      verificar.equal(sobreposto.status, 409);
-      verificar.equal(sobreposto.data.error.code, 'SCHEDULE_CONFLICT');
+      check.equal(overlapping.status, 409);
+      check.equal(overlapping.data.error.code, 'SCHEDULE_CONFLICT');
 
-      const adjacentePosterior = await requisitar('/sessions', {
+      const nextAdjacent = await request('/sessions', {
         method: 'POST',
-        token: tokenAdministradora,
+        token: adminToken,
         body: {
-          patientId: idPacienteB,
-          professionalId: idAdministradora,
+          patientId: idPatientB,
+          professionalId: adminId,
           startsAt: '2026-12-01T17:50:00-03:00',
           endsAt: '2026-12-01T18:20:00-03:00',
           timeZone: 'America/Fortaleza',
         },
       });
-      verificar.equal(adjacentePosterior.status, 201);
-      verificar.equal(adjacentePosterior.data.startsAt, '2026-12-01T20:50:00.000Z');
-      verificar.equal(adjacentePosterior.data.endsAt, '2026-12-01T21:20:00.000Z');
+      check.equal(nextAdjacent.status, 201);
+      check.equal(nextAdjacent.data.startsAt, '2026-12-01T20:50:00.000Z');
+      check.equal(nextAdjacent.data.endsAt, '2026-12-01T21:20:00.000Z');
 
       // Outra profissional pode ocupar o mesmo horário 17h20–17h50 sem conflito
-      const parceiraNoMesmoHorario = await requisitar('/sessions', {
+      const partnerAtSameTime = await request('/sessions', {
         method: 'POST',
-        token: tokenParceira,
+        token: tokenPartner,
         body: {
-          patientId: idPacienteB,
-          professionalId: idParceira,
+          patientId: idPatientB,
+          professionalId: idPartner,
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:50:00-03:00',
           timeZone: 'America/Fortaleza',
         },
       });
-      verificar.equal(parceiraNoMesmoHorario.status, 201);
+      check.equal(partnerAtSameTime.status, 201);
     });
 
-    await teste.test('sessão pode ser remarcada para 17h20–17h50 e bloqueia remarcação para intervalo ocupado', async () => {
+    await t.test('sessão pode ser remarcada para 17h20–17h50 e bloqueia remarcação para intervalo ocupado', async () => {
       // Remarca a sessão principal das 17h20–17h50 para 16h00–16h45
-      const remarcadoParaFora = await requisitar(`/sessions/${idAtendimentoPrincipal}`, {
+      const rescheduledOutside = await request(`/sessions/${idAppointmentPrimary}`, {
         method: 'PATCH',
-        token: tokenAdministradora,
+        token: adminToken,
         body: {
           startsAt: '2026-12-01T16:00:00-03:00',
           endsAt: '2026-12-01T16:45:00-03:00',
         },
       });
-      verificar.equal(remarcadoParaFora.status, 200);
-      verificar.equal(remarcadoParaFora.data.startsAt, '2026-12-01T19:00:00.000Z');
-      verificar.equal(remarcadoParaFora.data.endsAt, '2026-12-01T19:45:00.000Z');
+      check.equal(rescheduledOutside.status, 200);
+      check.equal(rescheduledOutside.data.startsAt, '2026-12-01T19:00:00.000Z');
+      check.equal(rescheduledOutside.data.endsAt, '2026-12-01T19:45:00.000Z');
 
       // Tenta remarcar para 17h40–18h10 (conflita com a sessão das 17h50–18h20)
-      const conflitoNaRemarcacao = await requisitar(`/sessions/${idAtendimentoPrincipal}`, {
+      const reschedulingConflict = await request(`/sessions/${idAppointmentPrimary}`, {
         method: 'PATCH',
-        token: tokenAdministradora,
+        token: adminToken,
         body: {
           startsAt: '2026-12-01T17:40:00-03:00',
           endsAt: '2026-12-01T18:10:00-03:00',
         },
       });
-      verificar.equal(conflitoNaRemarcacao.status, 409);
-      verificar.equal(conflitoNaRemarcacao.data.error.code, 'SCHEDULE_CONFLICT');
+      check.equal(reschedulingConflict.status, 409);
+      check.equal(reschedulingConflict.data.error.code, 'SCHEDULE_CONFLICT');
 
       // Remarca de volta para 17h20–17h50 (adjacente às 17h50–18h20)
-      const remarcadoDeVolta = await requisitar(`/sessions/${idAtendimentoPrincipal}`, {
+      const rescheduledBack = await request(`/sessions/${idAppointmentPrimary}`, {
         method: 'PATCH',
-        token: tokenAdministradora,
+        token: adminToken,
         body: {
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:50:00-03:00',
         },
       });
-      verificar.equal(remarcadoDeVolta.status, 200);
-      verificar.equal(remarcadoDeVolta.data.startsAt, '2026-12-01T20:20:00.000Z');
-      verificar.equal(remarcadoDeVolta.data.endsAt, '2026-12-01T20:50:00.000Z');
+      check.equal(rescheduledBack.status, 200);
+      check.equal(rescheduledBack.data.startsAt, '2026-12-01T20:20:00.000Z');
+      check.equal(rescheduledBack.data.endsAt, '2026-12-01T20:50:00.000Z');
     });
 
-    await teste.test('consulta por semana, data e intervalo retorna apenas sessões autorizadas para o perfil', async () => {
+    await t.test('consulta por semana, data e intervalo retorna apenas sessões autorizadas para o perfil', async () => {
       // Consulta por período semiaberto [from, to) como Parceira: vê apenas a própria agenda
-      const intervaloDaParceira = await requisitar(
+      const partnerInterval = await request(
         '/sessions?from=2026-12-01T00:00:00-03:00&to=2026-12-02T00:00:00-03:00',
-        { token: tokenParceira },
+        { token: tokenPartner },
       );
-      verificar.equal(intervaloDaParceira.status, 200);
-      verificar.equal(intervaloDaParceira.data.items.length, 1);
-      verificar.ok(intervaloDaParceira.data.items.every((sessao) => sessao.professionalId === idParceira));
+      check.equal(partnerInterval.status, 200);
+      check.equal(partnerInterval.data.items.length, 1);
+      check.ok(partnerInterval.data.items.every((session) => session.professionalId === idPartner));
 
       // Consulta por data (date=2026-12-01) como Parceira
-      const diaDaParceira = await requisitar('/sessions?date=2026-12-01&timeZone=America/Fortaleza', {
-        token: tokenParceira,
+      const dayFromPartner = await request('/sessions?date=2026-12-01&timeZone=America/Fortaleza', {
+        token: tokenPartner,
       });
-      verificar.equal(diaDaParceira.status, 200);
-      verificar.equal(diaDaParceira.data.items.length, 1);
-      verificar.equal(diaDaParceira.data.items[0].professionalId, idParceira);
+      check.equal(dayFromPartner.status, 200);
+      check.equal(dayFromPartner.data.items.length, 1);
+      check.equal(dayFromPartner.data.items[0].professionalId, idPartner);
 
       // Consulta por semana (week=2026-12-03) como Administradora: vê todas as sessões da semana
-      const semanaAdministradora = await requisitar('/sessions?week=2026-12-03&timeZone=America/Fortaleza', {
-        token: tokenAdministradora,
+      const adminWeek = await request('/sessions?week=2026-12-03&timeZone=America/Fortaleza', {
+        token: adminToken,
       });
-      verificar.equal(semanaAdministradora.status, 200);
-      const idsCriados = semanaAdministradora.data.items.filter((sessao) =>
-        [idAdministradora, idParceira].includes(sessao.professionalId),
+      check.equal(adminWeek.status, 200);
+      const createdIds = adminWeek.data.items.filter((session) =>
+        [adminId, idPartner].includes(session.professionalId),
       );
-      verificar.equal(idsCriados.length, 3);
+      check.equal(createdIds.length, 3);
 
       // Parceira não pode consultar nem agendar nem alterar sessão de outra profissional
-      const parceiraConsultandoAdministradora = await requisitar(
-        `/sessions?date=2026-12-01&professionalId=${idAdministradora}`,
-        { token: tokenParceira },
+      const partnerQueryingAdmin = await request(
+        `/sessions?date=2026-12-01&professionalId=${adminId}`,
+        { token: tokenPartner },
       );
-      verificar.equal(parceiraConsultandoAdministradora.status, 403);
-      verificar.equal(parceiraConsultandoAdministradora.data.error.code, 'FORBIDDEN');
+      check.equal(partnerQueryingAdmin.status, 403);
+      check.equal(partnerQueryingAdmin.data.error.code, 'FORBIDDEN');
 
-      const parceiraCriandoParaAdministradora = await requisitar('/sessions', {
+      const partnerCreatingForAdmin = await request('/sessions', {
         method: 'POST',
-        token: tokenParceira,
+        token: tokenPartner,
         body: {
-          patientId: idPacienteA,
-          professionalId: idAdministradora,
+          patientId: idPatientA,
+          professionalId: adminId,
           startsAt: '2026-12-02T09:00:00-03:00',
           endsAt: '2026-12-02T09:30:00-03:00',
           timeZone: 'America/Fortaleza',
         },
       });
-      verificar.equal(parceiraCriandoParaAdministradora.status, 403);
+      check.equal(partnerCreatingForAdmin.status, 403);
 
-      const parceiraEditandoAtendimentoDaAdministradora = await requisitar(`/sessions/${idAtendimentoPrincipal}`, {
+      const partnerEditingAdminAppointment = await request(`/sessions/${idAppointmentPrimary}`, {
         method: 'PATCH',
-        token: tokenParceira,
+        token: tokenPartner,
         body: {
           startsAt: '2026-12-02T10:00:00-03:00',
           endsAt: '2026-12-02T10:30:00-03:00',
         },
       });
-      verificar.equal(parceiraEditandoAtendimentoDaAdministradora.status, 403);
+      check.equal(partnerEditingAdminAppointment.status, 403);
     });
 
-    await teste.test('protege contra gravações concorrentes no mesmo horário ou em intervalos sobrepostos', async () => {
-      const requisicoesConcorrentes = Array.from({ length: 6 }, (_, indice) =>
-        requisitar('/sessions', {
+    await t.test('protege contra gravações concorrentes no mesmo horário ou em intervalos sobrepostos', async () => {
+      const concurrentRequests = Array.from({ length: 6 }, (_, index) =>
+        request('/sessions', {
           method: 'POST',
-          token: tokenAdministradora,
+          token: adminToken,
           body: {
-            patientId: indice % 2 === 0 ? idPacienteA : idPacienteB,
-            professionalId: idAdministradora,
-            startsAt: indice % 2 === 0 ? '2026-12-03T17:20:00-03:00' : '2026-12-03T17:40:00-03:00',
-            endsAt: indice % 2 === 0 ? '2026-12-03T17:50:00-03:00' : '2026-12-03T18:10:00-03:00',
+            patientId: index % 2 === 0 ? idPatientA : idPatientB,
+            professionalId: adminId,
+            startsAt: index % 2 === 0 ? '2026-12-03T17:20:00-03:00' : '2026-12-03T17:40:00-03:00',
+            endsAt: index % 2 === 0 ? '2026-12-03T17:50:00-03:00' : '2026-12-03T18:10:00-03:00',
             timeZone: 'America/Fortaleza',
           },
         }),
       );
-      const respostas = await Promise.all(requisicoesConcorrentes);
-      const quantidadeCriados = respostas.filter((resposta) => resposta.status === 201).length;
-      const quantidadeConflitos = respostas.filter(
-        (resposta) => resposta.status === 409 && resposta.data.error.code === 'SCHEDULE_CONFLICT',
+      const responses = await Promise.all(concurrentRequests);
+      const createdCount = responses.filter((response) => response.status === 201).length;
+      const conflictCount = responses.filter(
+        (response) => response.status === 409 && response.data.error.code === 'SCHEDULE_CONFLICT',
       ).length;
 
-      verificar.equal(quantidadeCriados, 1);
-      verificar.equal(quantidadeConflitos, 5);
+      check.equal(createdCount, 1);
+      check.equal(conflictCount, 5);
     });
 
-    await teste.test('cancelar libera o intervalo para novo agendamento sem apagar o histórico', async () => {
+    await t.test('cancelar libera o intervalo para novo agendamento sem apagar o histórico', async () => {
       // Cancela a sessão de 2026-12-01 17h20–17h50 da administradora
-      const cancelado = await requisitar(`/sessions/${idAtendimentoPrincipal}/status`, {
+      const cancelledSession = await request(`/sessions/${idAppointmentPrimary}/status`, {
         method: 'PATCH',
-        token: tokenAdministradora,
+        token: adminToken,
         body: { status: 'CANCELLED' },
       });
-      verificar.equal(cancelado.status, 200);
-      verificar.equal(cancelado.data.status, 'CANCELLED');
+      check.equal(cancelledSession.status, 200);
+      check.equal(cancelledSession.data.status, 'CANCELLED');
 
       // O intervalo 17h20–17h50 agora está livre para novo agendamento
-      const substituto = await requisitar('/sessions', {
+      const replacement = await request('/sessions', {
         method: 'POST',
-        token: tokenAdministradora,
+        token: adminToken,
         body: {
-          patientId: idPacienteB,
-          professionalId: idAdministradora,
+          patientId: idPatientB,
+          professionalId: adminId,
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:50:00-03:00',
           timeZone: 'America/Fortaleza',
         },
       });
-      verificar.equal(substituto.status, 201);
+      check.equal(replacement.status, 201);
 
       // Ambas as sessões (a cancelada no histórico e a nova) permanecem armazenadas e visíveis na consulta do dia
-      const historicoDoDia = await requisitar(
-        `/sessions?date=2026-12-01&timeZone=America/Fortaleza&professionalId=${idAdministradora}`,
-        { token: tokenAdministradora },
+      const historyOfDay = await request(
+        `/sessions?date=2026-12-01&timeZone=America/Fortaleza&professionalId=${adminId}`,
+        { token: adminToken },
       );
-      verificar.equal(historicoDoDia.status, 200);
-      const canceladoNoHistorico = historicoDoDia.data.items.find((sessao) => sessao.id === idAtendimentoPrincipal);
-      const substitutoNoHistorico = historicoDoDia.data.items.find((sessao) => sessao.id === substituto.data.id);
-      verificar.ok(canceladoNoHistorico);
-      verificar.equal(canceladoNoHistorico.status, 'CANCELLED');
-      verificar.ok(substitutoNoHistorico);
-      verificar.equal(substitutoNoHistorico.status, 'CONFIRMED');
+      check.equal(historyOfDay.status, 200);
+      const cancelledInHistory = historyOfDay.data.items.find((session) => session.id === idAppointmentPrimary);
+      const replacementInHistory = historyOfDay.data.items.find((session) => session.id === replacement.data.id);
+      check.ok(cancelledInHistory);
+      check.equal(cancelledInHistory.status, 'CANCELLED');
+      check.ok(replacementInHistory);
+      check.equal(replacementInHistory.status, 'CONFIRMED');
 
       // Sessão cancelada (Desmarcado) também fica bloqueada contra novas alterações de status
-      const reativacaoBloqueada = await requisitar(`/sessions/${idAtendimentoPrincipal}/status`, {
+      const blockedReactivation = await request(`/sessions/${idAppointmentPrimary}/status`, {
         method: 'PATCH',
-        token: tokenAdministradora,
+        token: adminToken,
         body: { status: 'CONFIRMED' },
       });
-      verificar.equal(reativacaoBloqueada.status, 400);
-      verificar.equal(reativacaoBloqueada.data.error.code, 'VALIDATION_ERROR');
+      check.equal(blockedReactivation.status, 400);
+      check.equal(blockedReactivation.data.error.code, 'VALIDATION_ERROR');
     });
   } finally {
     await prisma.session.deleteMany({
-      where: { professionalId: { in: [idAdministradora, idParceira, idOutraParceira] } },
+      where: { professionalId: { in: [adminId, idPartner, otherPartnerId] } },
     });
     await prisma.package.deleteMany({
-      where: { id: { in: [idPacoteA, idPacoteB] } },
+      where: { id: { in: [idPackageA, idPackageB] } },
     });
     await prisma.patient.deleteMany({
-      where: { id: { in: [idPacienteA, idPacienteB] } },
+      where: { id: { in: [idPatientA, idPatientB] } },
     });
     await prisma.account.deleteMany({
-      where: { professionalId: { in: [idAdministradora, idParceira, idOutraParceira] } },
+      where: { professionalId: { in: [adminId, idPartner, otherPartnerId] } },
     });
     await prisma.professional.deleteMany({
-      where: { id: { in: [idAdministradora, idParceira, idOutraParceira] } },
+      where: { id: { in: [adminId, idPartner, otherPartnerId] } },
     });
-    await aplicacao.close();
+    await app.close();
   }
 });
