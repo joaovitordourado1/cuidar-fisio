@@ -47,13 +47,17 @@ export class ApiClientError extends Error {
   }
 }
 
+function ensureSessionActive(token?: string | null) {
+  if (token && expiredTokens.has(token)) {
+    throw new ApiClientError(401, { error: { code: 'UNAUTHENTICATED', message: 'Sessão encerrada. Entre novamente.', details: [] } });
+  }
+}
+
 async function requestJson<T>(
   path: string,
   options: { method?: string; token?: string | null; body?: unknown } = {},
 ): Promise<T> {
-  if (options.token && expiredTokens.has(options.token)) {
-    throw new ApiClientError(401, { error: { code: 'UNAUTHENTICATED', message: 'Sessão expirada. Entre novamente.', details: [] } });
-  }
+  ensureSessionActive(options.token);
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: options.method || 'GET',
     headers: {
@@ -63,6 +67,7 @@ async function requestJson<T>(
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   });
 
+  ensureSessionActive(options.token);
   if (response.status === 204) {
     return undefined as T;
   }
@@ -73,6 +78,8 @@ async function requestJson<T>(
   } catch {
     data = null;
   }
+
+  ensureSessionActive(options.token);
 
   if (!response.ok) {
     if (response.status === 401 && options.token) expireSession(options.token);

@@ -134,7 +134,8 @@ export function CuidarApp() {
     async (email: string, password: string) => {
       const loginStartedAt = Date.now();
       const loginRes = await agendaApi.login(email, password);
-      const appliedFilter = loginRes.professional.role === 'PARTNER' ? '' : professionalFilter;
+      const sameAccount = apiOnline && loginRes.professional.id === userCurrent.id;
+      const appliedFilter = sameAccount && loginRes.professional.role === 'ADMIN' ? professionalFilter : '';
       let patientsResponse, professionalsResponse, packagesResponse, weekResponse;
       try {
         [patientsResponse, professionalsResponse, packagesResponse, weekResponse] = await Promise.all([
@@ -147,10 +148,18 @@ export function CuidarApp() {
         await agendaApi.logout(loginRes.accessToken).catch(() => undefined);
         throw error;
       }
-      if (loginRes.professional.role === 'PARTNER' && sectionActive === 'Financeiro') setSectionActive('Agenda');
+      const previousToken = activeToken.current;
+      activeToken.current = loginRes.accessToken;
+      if (previousToken && previousToken !== loginRes.accessToken) expireSession(previousToken);
+      if (!sameAccount) {
+        setFilterProfessional('');
+        setSectionActive('Agenda');
+        setRecordInitial(null);
+        setAssessments({});
+        setEvolutions([]);
+      }
       setPatientsFromApi(patientsResponse.items);
       setPackages(packagesResponse.items);
-      activeToken.current = loginRes.accessToken;
       setToken(loginRes.accessToken);
       setSessionDeadline(loginStartedAt + loginRes.expiresIn * 1000);
       setSessionLocked(false);
@@ -159,13 +168,12 @@ export function CuidarApp() {
       setPatients(patientsResponse.items.map((p) => patientFromApi({
         ...p, birthDate: null, cpf: null, phone: null, address: null, guardian: null,
       })));
-      setRecordInitial(null);
       setSessions(weekResponse.items);
       setProfessionals(professionalsResponse.items);
       setShowLogin(false);
       showToast(`Conectada como ${loginRes.professional.name}.`);
     },
-    [sectionActive, professionalFilter, dataSelected, showToast],
+    [apiOnline, userCurrent.id, professionalFilter, dataSelected, showToast],
   );
 
   const changeDataSelected = async (nextDate: string) => {
@@ -176,7 +184,7 @@ export function CuidarApp() {
         nextDate,
         userCurrent.role === 'PARTNER' ? '' : professionalFilter,
       ).catch(() => {
-        showToast('Não foi possível consultar a semana na API.');
+        if (activeToken.current === token) showToast('Não foi possível consultar a semana na API.');
       });
     }
   };
@@ -185,7 +193,7 @@ export function CuidarApp() {
     setFilterProfessional(professionalId);
     if (token && apiOnline) {
       await fetchWeekFromApi(token, dataSelected, professionalId).catch(() => {
-        showToast('Falha ao filtrar agenda por profissional.');
+        if (activeToken.current === token) showToast('Falha ao filtrar agenda por profissional.');
       });
     }
   };
@@ -261,7 +269,9 @@ export function CuidarApp() {
   };
 
   const resetDemo = () => {
+    const previousToken = activeToken.current;
     activeToken.current = null;
+    if (previousToken) expireSession(previousToken);
     setToken(null);
     setSessionDeadline(null);
     setSessionLocked(false);
@@ -322,6 +332,7 @@ export function CuidarApp() {
       )}
       <div hidden={sessionLocked} inert={sessionLocked}>
       <AppShell
+        key={apiOnline ? userCurrent.id : 'demonstracao'}
         sectionActive={sectionActive}
         onSelectSection={(section) => { setRecordInitial(null); setSectionActive(section); }}
         nameUser={userCurrent.name}
