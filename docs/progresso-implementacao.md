@@ -27,3 +27,4 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 
 - PR #27 integrado à main remota (`32cbc4e`), com os dois checks do GitHub Actions aprovados. A branch `fix/application-mode-isolation` parte dessa base.
 - Entrada explícita: tela inicial de login e botão separado para demonstração; identificação do modo visível em 360 px. Componentes: 4 testes passaram; E2E: 3 cenários passaram com PostgreSQL descartável; typecheck passou. O item 33 está resolvido; 1, 2 e 34 ainda dependem dos próximos commits.
+- Recarregamento conectado busca pacientes, profissionais, pacotes e agenda da API, sem usar dados demo; falha é informada. Restauração demo reinicia também avaliações e evoluções e retorna à agenda. Cinco testes E2E passaram, incluindo regressões dos achados 1 e 34, em banco isolado. Esses dois achados estão resolvidos nesta branch, pendentes de integração.
