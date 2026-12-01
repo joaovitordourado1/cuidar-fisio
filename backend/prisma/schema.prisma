@@ -45,6 +45,7 @@ model Professional {
   series                SessionSeries[]
   account               Account?
   assessments           Assessment[]
+  evolutions            Evolution[]
 }
 
 model Account {
@@ -164,6 +165,9 @@ model Session {
   package           Package?              @relation(fields: [packageId, patientId], references: [id, patientId], onDelete: Restrict)
   series            SessionSeries?        @relation(fields: [seriesId], references: [id], onDelete: Restrict)
   statusChanges     SessionStatusChange[]
+  evolutions        Evolution[]
+
+  @@unique([id, patientId])
   consumption       PackageConsumption?
 
   @@index([professionalId, startsAt])
@@ -181,4 +185,19 @@ model SessionStatusChange {
   changedBy      Professional   @relation(fields: [changedById], references: [id], onDelete: Restrict)
 
   @@index([sessionId, changedAt])
+}
+
+model Evolution {
+  id            String       @id @default(uuid()) @db.Uuid
+  sessionId     String       @db.Uuid
+  patientId     String       @db.Uuid
+  authorId      String       @db.Uuid
+  evolutionDate DateTime     @db.Date
+  notes         String
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  session       Session      @relation(fields: [sessionId, patientId], references: [id, patientId], onDelete: Restrict, map: "Evolution_session_patient_fkey")
+  author        Professional @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([patientId, evolutionDate, createdAt, id])
+  @@index([sessionId, patientId])
 }

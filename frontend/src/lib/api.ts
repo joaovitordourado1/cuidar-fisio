@@ -1,3 +1,4 @@
+import type { AvaliacaoClinica, DadosAvaliacao, DadosEvolucao, DadosPaciente, EvolucaoClinica, PacienteClinico, SessaoEvolucao } from "../types/clinica";
 import type {
   DetalheErroApi,
   RespostaErroApi,
@@ -279,5 +280,43 @@ export const apiAgenda = {
       `/reports/monthly-summary?${parametros.toString()}`,
       { token },
     );
+  },
+};
+
+export const apiClinica = {
+  obterPaciente(token: string, id: string) {
+    return requisitarJson<PacienteClinico>(`/patients/${id}`, { token });
+  },
+  salvarPaciente(token: string, dados: DadosPaciente, id?: string) {
+    return requisitarJson<PacienteClinico>(id ? `/patients/${id}` : '/patients',
+      { token, method: id ? 'PATCH' : 'POST', body: dados });
+  },
+  async carregarHistorico(token: string, id: string) {
+    async function listar<T>(recurso: string): Promise<T[]> {
+      const items: T[] = [];
+      for (let page = 1; page <= 10000; page++) {
+        const resposta = await requisitarJson<{ items: T[]; hasMore: boolean }>(
+          `/patients/${id}/${recurso}?page=${page}&limit=50`, { token },
+        );
+        items.push(...resposta.items);
+        if (!resposta.hasMore) return items;
+      }
+      throw new Error('O histórico excede o limite de consulta.');
+    }
+
+    const [avaliacoes, evolucoes, sessoes] = await Promise.all([
+      listar<AvaliacaoClinica>('assessments'),
+      listar<EvolucaoClinica>('evolutions'),
+      requisitarJson<{ items: SessaoEvolucao[] }>(`/patients/${id}/evolutions/sessions`, { token }),
+    ]);
+    return { avaliacoes, evolucoes, sessoes: sessoes.items };
+  },
+  criarAvaliacao(token: string, id: string, dados: DadosAvaliacao) {
+    return requisitarJson<AvaliacaoClinica>(`/patients/${id}/assessments`,
+      { token, method: 'POST', body: dados });
+  },
+  criarEvolucao(token: string, id: string, dados: DadosEvolucao) {
+    return requisitarJson<EvolucaoClinica>(`/patients/${id}/evolutions`,
+      { token, method: 'POST', body: dados });
   },
 };

@@ -1,6 +1,6 @@
 # Cuidar — Sistema de Gestão Fisioterapêutica
 
-**Situação: protótipo interativo e base inicial da API.** Este repositório apresenta o planejamento de um sistema web para apoiar a rotina de uma fisioterapeuta que atende em clínica e em domicílio, com participação de uma profissional parceira. O protótipo atual usa dados locais do navegador; a base da API e do banco está disponível para desenvolvimento.
+**Situação: demo Web II com frontend Next.js, API NestJS e PostgreSQL.** O sistema apoia a rotina de uma fisioterapeuta que atende em clínica e a domicílio, com participação de uma profissional parceira. O protótipo estático é uma referência separada e não faz parte do fluxo integrado.
 
 ## Rodar na sua máquina
 
@@ -28,6 +28,7 @@ O sistema é pensado inicialmente para a operação da Paula e de sua parceira, 
 
 ## Documentação
 
+- [Roteiro de validação da demo Web II](docs/demo-web-ii.md)
 - [Visão geral para apresentação](docs/apresentacao.md)
 - [Requisitos e regras de negócio](docs/requirements/requisitos.md)
 - [Arquitetura e tecnologias propostas](docs/architecture/arquitetura.md)
@@ -40,7 +41,7 @@ O sistema é pensado inicialmente para a operação da Paula e de sua parceira, 
 
 A arquitetura da Demo Web II tem **duas aplicações separadas no mesmo repositório**: um frontend **React com Next.js** e um backend **NestJS em TypeScript**. O frontend consome a API REST por HTTP e não acessa o banco. O NestJS concentra as regras de negócio e acessa o **PostgreSQL via Prisma**; o banco local será executado com Docker Compose. **As duas aplicações usam npm** como gerenciador de pacotes.
 
-O protótipo atual em HTML, CSS e JavaScript é referência de visual e fluxos para o frontend em Next.js. O protótipo continua executável; o frontend em Next.js ainda precisa ser construído. A API e o banco têm uma base inicial, mas ainda não atendem aos fluxos do protótipo.
+O protótipo em HTML, CSS e JavaScript continua executável como referência visual. No frontend Next.js, entre na API para usar os fluxos integrados. O modo demonstração exibe dados fictícios e não grava no banco.
 
 ## Iniciar API e banco local
 
@@ -65,7 +66,7 @@ Com a API e o seed local em execução, abra o [Swagger UI](http://127.0.0.1:333
 
 A especificação [OpenAPI em JSON](http://127.0.0.1:3333/api/docs-json) também está disponível no ambiente local. As operações executadas pelo Swagger usam o mesmo banco e as mesmas permissões da API.
 
-Em outro terminal, execute `curl http://127.0.0.1:3333/api/v1/health`. A resposta esperada é `{"status":"ok","database":"ok"}`. A API usa a porta 3333; a porta 3000 fica disponível para o futuro frontend Next.js. O PostgreSQL fica em `127.0.0.1:55432`, em um volume local. O CORS de desenvolvimento permite somente a origem configurada em `FRONTEND_ORIGIN` (padrão: `http://localhost:3000`). Se já tiver um `backend/.env` de uma versão anterior, atualize `PORT` e `FRONTEND_ORIGIN` conforme o exemplo.
+Em outro terminal, execute `curl http://127.0.0.1:3333/api/v1/health`. A resposta esperada é `{"status":"ok","database":"ok"}`. A API usa a porta 3333; a porta 3000 fica disponível para o frontend Next.js. O PostgreSQL fica em `127.0.0.1:55432`, em um volume local. O CORS de desenvolvimento permite somente a origem configurada em `FRONTEND_ORIGIN` (padrão: `http://localhost:3000`). Se já tiver um `backend/.env` de uma versão anterior, atualize `PORT` e `FRONTEND_ORIGIN` conforme o exemplo.
 
 As credenciais do Compose e `.env.example` são fictícias e exclusivamente locais. Cada integrante usa seu próprio banco. Se uma porta estiver ocupada, altere a configuração correspondente no Compose ou em `backend/.env`.
 
@@ -104,7 +105,7 @@ npm ci
 npm run dev
 ```
 
-Acesse <http://localhost:3000>. Quando a API local estiver em execução na porta `3333`, a Agenda consulta, agenda, remarca (com durações livres, como `17:20–17:50`) e cancela sessões diretamente no PostgreSQL via NestJS, respeitando o perfil autenticado (`Administradora` ou `Parceira`). O protótipo estático original permanece disponível caso desejado com `python3 -m http.server 8000 --directory frontend`.
+Acesse <http://localhost:3000>, abra **Perfil de acesso** e use **Entrar na API** com uma das contas fictícias do seed. No modo conectado, cadastro, agenda, frequência, saldo e prontuário usam a API. Após recarregar, entre novamente: o token fica em memória, enquanto os registros permanecem no PostgreSQL. Financeiro completo continua fora da demo. O protótipo estático original permanece disponível caso desejado com `python3 -m http.server 8000 --directory frontend`.
 
 ## Uso deste repositório
 

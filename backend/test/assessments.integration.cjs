@@ -19,7 +19,7 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
   let app, prisma;
   const professionalIds = [randomUUID(), randomUUID(), randomUUID()];
   const patientIds = [randomUUID(), randomUUID(), randomUUID()];
-  const visitIds = [randomUUID(), randomUUID(), randomUUID()];
+  const visitIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
   const suffix = randomUUID();
   const password = 'SenhaFicticia123!';
   const credentials = (role) => ({ email: `${role}-${suffix}@example.test`, password });
@@ -33,12 +33,15 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
     await app.listen(0, '127.0.0.1');
     prisma = app.get(ServicoPrisma);
   }
-  async function call(patientId, { method = 'GET', token, body, query = '' } = {}) {
+  async function call(patientId, { method = 'GET', token, body, query = '', resource = 'assessments' } = {}) {
     const base = `http://127.0.0.1:${app.getHttpServer().address().port}/api/v1`;
-    const response = await fetch(`${base}/patients/${patientId}/assessments${query}`, { method, headers: {
+    const response = await fetch(`${base}/patients/${patientId}/${resource}${query}`, { method, headers: {
       ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}),
     }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, data: await response.json(), cache: response.headers.get('cache-control') };
+  }
+  function callEvolution(patientId, options = {}) {
+    return call(patientId, { ...options, resource: options.resource ?? 'evolutions' });
   }
   async function login(role) {
     const port = app.getHttpServer().address().port;
@@ -66,6 +69,8 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       visit(visitIds[0], patientIds[0], professionalIds[1], 'CONFIRMED'),
       visit(visitIds[1], patientIds[1], professionalIds[1], 'CANCELLED'),
       visit(visitIds[2], patientIds[2], professionalIds[2], 'COMPLETED'),
+      { ...visit(visitIds[3], patientIds[0], professionalIds[2], 'COMPLETED'),
+        startsAt: new Date('2026-02-01T13:00:00Z'), endsAt: new Date('2026-02-01T13:30:00Z') },
     ] });
     adminToken = await login('admin');
     partnerToken = await login('partner');
@@ -139,6 +144,33 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       await prisma.session.update({ where: { id: visitIds[0] }, data: { status: 'MISSED' } });
       assert.equal((await call(patientIds[0], { token: partnerToken })).status, 200);
     });
+    const evolucao = { sessionId: visitIds[0], evolutionDate: '2026-02-01', notes: 'Evolução clínica fictícia' };
+    await t.test('evolução exige autorização, valida o vínculo e não aceita autoria informada', async () => {
+      assert.equal((await callEvolution(patientIds[0])).status, 401);
+      assert.equal((await callEvolution(patientIds[2], { token: partnerToken })).status, 404);
+      const write = (id, token, body) => callEvolution(id, { method: 'POST', token, body });
+      assert.equal((await write(patientIds[0], partnerToken, { ...evolucao, notes: ' ' })).status, 400);
+      assert.equal((await write(patientIds[0], partnerToken, { ...evolucao, authorId: professionalIds[0] })).status, 400);
+      assert.equal((await write(patientIds[0], adminToken, { ...evolucao, sessionId: visitIds[2] })).status, 404);
+      assert.equal((await write(patientIds[0], partnerToken, { ...evolucao, sessionId: visitIds[3] })).status, 404);
+      assert.equal((await write(patientIds[1], adminToken, { ...evolucao, sessionId: visitIds[1] })).status, 404);
+      const sessoes = await callEvolution(patientIds[0], { token: partnerToken, resource: 'evolutions/sessions' });
+      assert.equal(sessoes.status, 200);
+      assert.deepEqual(sessoes.data.items.map((item) => item.id), [visitIds[0]]);
+      const criada = await write(patientIds[0], partnerToken, evolucao);
+      assert.equal(criada.status, 201);
+      assert.equal(criada.data.author.id, professionalIds[1]);
+      assert.equal(criada.data.sessionId, visitIds[0]);
+      assert.equal(criada.data.patientId, patientIds[0]);
+      assert.equal(criada.cache, 'no-store');
+      assert.equal((await write(patientIds[0], adminToken, { ...evolucao, evolutionDate: '2026-02-03' })).status, 201);
+      const pagina = await callEvolution(patientIds[0], { token: adminToken, query: '?limit=1' });
+      assert.equal(pagina.data.hasMore, true);
+      assert.equal(pagina.data.items[0].evolutionDate, '2026-02-03');
+      await prisma.session.update({ where: { id: visitIds[0] }, data: { status: 'CANCELLED' } });
+      assert.equal((await callEvolution(patientIds[0], { token: partnerToken })).status, 404);
+      await prisma.session.update({ where: { id: visitIds[0] }, data: { status: 'MISSED' } });
+    });
     await t.test('histórico permanece após reiniciar a aplicação', async () => {
       await app.close();
       await start();
@@ -146,9 +178,14 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       assert.equal(result.status, 200);
       assert.equal(result.data.items.length, 3);
       assert.equal(result.data.items[0].complaint, respiratory.complaint);
+      const evolucoes = await callEvolution(patientIds[0], { token: partnerToken });
+      assert.equal(evolucoes.status, 200);
+      assert.deepEqual(evolucoes.data.items.map((item) => item.evolutionDate), ['2026-02-03', '2026-02-01']);
+      assert.equal(evolucoes.data.items[1].notes, evolucao.notes);
     });
   } finally {
     if (prisma) {
+      await prisma.evolution.deleteMany({ where: { patientId: { in: patientIds } } });
       await prisma.assessment.deleteMany({ where: { patientId: { in: patientIds } } });
       await prisma.session.deleteMany({ where: { id: { in: visitIds } } });
       await prisma.patient.deleteMany({ where: { id: { in: patientIds } } });

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { PacienteDemonstrativo } from '../../types/demonstracao';
+import { ErroClienteApi } from '../../lib/api';
 import { gerarIdLocal } from '../../lib/date-time';
 import { Botao } from '../ui/Button';
 import { CampoFormulario } from '../ui/FormField';
@@ -8,11 +9,13 @@ import { JanelaModal } from '../ui/ModalDialog';
 export function ModalFormularioPaciente({
   initial: inicial,
   onClose: aoFechar,
+  conectado = false,
   onSave: aoSalvar,
 }: {
   initial: PacienteDemonstrativo | null;
   onClose: () => void;
-  onSave: (paciente: PacienteDemonstrativo) => void;
+  conectado?: boolean;
+  onSave: (paciente: PacienteDemonstrativo) => Promise<void>;
 }) {
   const [nome, definirNome] = useState(inicial?.name || '');
   const [nascimento, definirNascimento] = useState(inicial?.birth || '');
@@ -24,12 +27,16 @@ export function ModalFormularioPaciente({
   const [pago, definirPago] = useState(Boolean(inicial?.paid));
   const [erro, definirErro] = useState('');
 
-  const enviarFormulario = () => {
+  const [salvando, definirSalvando] = useState(false);
+  const enviarFormulario = async () => {
     if (!nome.trim()) {
       definirErro('Informe o nome do paciente.');
       return;
     }
-    aoSalvar({
+    definirErro('');
+    definirSalvando(true);
+    try {
+      await aoSalvar({
       id: inicial?.id || gerarIdLocal(),
       name: nome.trim(),
       birth: nascimento,
@@ -41,7 +48,12 @@ export function ModalFormularioPaciente({
       paid: pago,
       used: inicial?.used || 0,
       total: inicial?.total || 10,
-    });
+      });
+    } catch (falha) {
+      definirErro(falha instanceof ErroClienteApi && falha.details.length ? falha.details.map((d) => d.message).join(' ') : 'Não foi possível salvar o paciente.');
+    } finally {
+      definirSalvando(false);
+    }
   };
 
   return (
@@ -51,8 +63,8 @@ export function ModalFormularioPaciente({
       acoes={
         <>
           <Botao onClick={aoFechar}>Cancelar</Botao>
-          <Botao variante="primary" onClick={enviarFormulario}>
-            Salvar paciente
+          <Botao variante="primary" onClick={enviarFormulario} disabled={salvando}>
+            {salvando ? 'Salvando…' : 'Salvar paciente'}
           </Botao>
         </>
       }
@@ -76,6 +88,7 @@ export function ModalFormularioPaciente({
         <CampoFormulario rotulo="Endereço" larguraTotal>
           <input value={endereco} onChange={(e) => definirEndereco(e.target.value)} />
         </CampoFormulario>
+        {!conectado && <>
         <CampoFormulario rotulo="Modalidade">
           <select
             value={plano}
@@ -91,8 +104,9 @@ export function ModalFormularioPaciente({
             <option value="true">Pago</option>
           </select>
         </CampoFormulario>
+        </>}
       </div>
-      <div className="error">{erro}</div>
+      <div className="error" role="alert">{erro}</div>
     </JanelaModal>
   );
 }

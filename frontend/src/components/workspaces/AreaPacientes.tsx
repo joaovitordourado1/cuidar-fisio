@@ -17,6 +17,9 @@ import {
   formatarIntervaloHorario,
   obterIniciais,
 } from '../../lib/date-time';
+import { apiClinica } from '../../lib/api';
+import type { PacienteClinico } from '../../types/clinica';
+import { ProntuarioConectado } from './ProntuarioConectado';
 import { Botao } from '../ui/Button';
 import { CampoFormulario } from '../ui/FormField';
 import { JanelaModal } from '../ui/ModalDialog';
@@ -32,7 +35,9 @@ export interface PropriedadesAreaPacientes {
   avaliacoes: Record<string, AvaliacaoDemonstrativa>;
   evolucoes: EvolucaoDemonstrativa[];
   perfilUsuario: Perfil;
-  aoSalvarPaciente: (paciente: PacienteDemonstrativo) => void;
+  tokenClinico?: string | null;
+  fichaInicial?: string | null;
+  aoSalvarPaciente: (paciente: PacienteDemonstrativo, idExistente?: string) => Promise<void>;
   aoCriarPacote: (dados: {
     patientId: string;
     totalSessions: number;
@@ -54,6 +59,8 @@ export function AreaPacientes({
   avaliacoes,
   evolucoes,
   perfilUsuario,
+  tokenClinico,
+  fichaInicial,
   aoSalvarPaciente,
   aoCriarPacote,
   aoCarregarHistoricoPresenca,
@@ -61,8 +68,8 @@ export function AreaPacientes({
   aoSalvarEvolucao,
 }: PropriedadesAreaPacientes) {
   const [consulta, definirConsulta] = useState('');
-  const [idPacienteSelecionado, definirIdPacienteSelecionado] = useState<string | null>(null);
-  const [aba, definirAba] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>('visao');
+  const [idPacienteSelecionado, definirIdPacienteSelecionado] = useState<string | null>(fichaInicial ?? null);
+  const [aba, definirAba] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>(fichaInicial ? 'avaliacao' : 'visao');
   const [modoAtestado, definirModoAtestado] = useState(true);
   const [dataInicioAtestado, definirDataInicioAtestado] = useState('');
   const [paginaPresenca, definirPaginaPresenca] = useState(1);
@@ -78,7 +85,26 @@ export function AreaPacientes({
   const [erroNovoPacote, definirErroNovoPacote] = useState('');
   const [salvandoPacote, definirSalvandoPacote] = useState(false);
 
-  const pacienteSelecionado = pacientes.find((p) => p.id === idPacienteSelecionado) || null;
+  const [dadosClinicos, definirDadosClinicos] = useState<PacienteClinico | null>(null);
+  const [erroCadastro, definirErroCadastro] = useState('');
+  const [erroPresenca, definirErroPresenca] = useState('');
+  const [revisaoCadastro, definirRevisaoCadastro] = useState(0);
+  const pacienteBase = pacientes.find((p) => p.id === idPacienteSelecionado) || null;
+  const pacienteSelecionado = pacienteBase && dadosClinicos && dadosClinicos.id === pacienteBase.id
+    ? { ...pacienteBase, name: dadosClinicos.name, birth: dadosClinicos.birthDate ?? '', cpf: dadosClinicos.cpf ?? '',
+        phone: dadosClinicos.phone ?? '', address: dadosClinicos.address ?? '', responsible: dadosClinicos.guardian ?? '' }
+    : pacienteBase;
+
+  useEffect(() => {
+    let ativo = true;
+    definirDadosClinicos(null);
+    definirErroCadastro('');
+    if (!tokenClinico || !idPacienteSelecionado) return;
+    apiClinica.obterPaciente(tokenClinico, idPacienteSelecionado)
+      .then((p) => { if (ativo) definirDadosClinicos(p); })
+      .catch(() => { if (ativo) definirErroCadastro('Não foi possível carregar os dados do paciente.'); });
+    return () => { ativo = false; };
+  }, [tokenClinico, idPacienteSelecionado, revisaoCadastro]);
   const filtrado = pacientes.filter((p) => p.name.toLowerCase().includes(consulta.toLowerCase()));
 
   const obterPacotePrincipal = (idPaciente: string): PacoteApi | undefined =>
@@ -91,6 +117,7 @@ export function AreaPacientes({
       return;
     }
     definirCarregandoPresenca(true);
+    definirErroPresenca('');
     aoCarregarHistoricoPresenca(
       idPacienteSelecionado,
       paginaPresenca,
@@ -100,7 +127,7 @@ export function AreaPacientes({
         if (ativo) definirHistoricoPresencaApi(res);
       })
       .catch(() => {
-        if (ativo) definirHistoricoPresencaApi(null);
+        if (ativo) { definirHistoricoPresencaApi(null); definirErroPresenca('Não foi possível consultar o histórico na API.'); }
       })
       .finally(() => {
         if (ativo) definirCarregandoPresenca(false);
@@ -115,6 +142,19 @@ export function AreaPacientes({
     dataInicioAtestado,
     aoCarregarHistoricoPresenca,
   ]);
+
+  const modalCadastro = modalPacienteAberto && (
+    <ModalFormularioPaciente
+      initial={pacienteEmEdicao}
+      conectado={Boolean(tokenClinico)}
+      onClose={() => definirModalPacienteAberto(false)}
+      onSave={async (p) => {
+        await aoSalvarPaciente(p, pacienteEmEdicao?.id);
+        definirRevisaoCadastro((anterior) => anterior + 1);
+        definirModalPacienteAberto(false);
+      }}
+    />
+  );
 
   if (pacienteSelecionado) {
     const sessoesPaciente = sessoes
@@ -162,7 +202,7 @@ export function AreaPacientes({
         <Botao
           variante="link"
           className="back"
-          onClick={() => definirIdPacienteSelecionado(null)}
+          onClick={() => { definirIdPacienteSelecionado(null); definirAba('visao'); }}
         >
           ← Voltar para pacientes
         </Botao>
@@ -195,6 +235,7 @@ export function AreaPacientes({
                 </Botao>
               )}
               <Botao
+                disabled={Boolean(tokenClinico && dadosClinicos?.id !== pacienteSelecionado.id)}
                 onClick={() => {
                   definirPacienteEmEdicao(pacienteSelecionado);
                   definirModalPacienteAberto(true);
@@ -226,6 +267,7 @@ export function AreaPacientes({
           </div>
         </div>
 
+        {erroCadastro && <p className="error" role="alert">{erroCadastro}</p>}
         {aba === 'visao' && (
           <div className="detail-wrap">
             <div className="panel detail-section">
@@ -233,7 +275,7 @@ export function AreaPacientes({
               <p className="section-caption">Informações de cadastro.</p>
               <div className="detail-row">
                 <span>Nascimento</span>
-                <b>{formatarDataLegivel(pacienteSelecionado.birth)}</b>
+                <b>{pacienteSelecionado.birth ? formatarDataLegivel(pacienteSelecionado.birth) : 'Não informado'}</b>
               </div>
               <div className="detail-row">
                 <span>CPF</span>
@@ -322,7 +364,8 @@ export function AreaPacientes({
           </div>
         )}
 
-        {aba === 'historico' && (
+        {aba === 'historico' && erroPresenca && <p className="error" role="alert">{erroPresenca}</p>}
+        {aba === 'historico' && !erroPresenca && (
           <div className="panel detail-section" style={{ marginTop: 18 }}>
             <div className="section-title">
               <div>
@@ -579,7 +622,10 @@ export function AreaPacientes({
           </div>
         )}
 
-        {aba === 'avaliacao' && (
+        {tokenClinico && (aba === 'avaliacao' || aba === 'evolucoes') && (
+          <ProntuarioConectado key={pacienteSelecionado.id} token={tokenClinico} idPaciente={pacienteSelecionado.id} aba={aba} />
+        )}
+        {!tokenClinico && aba === 'avaliacao' && (
           <div className="panel detail-section" style={{ marginTop: 18 }}>
             <h3>Avaliação inicial</h3>
             <p className="section-caption">Ficha estruturada com marcações rápidas.</p>
@@ -630,7 +676,7 @@ export function AreaPacientes({
           </div>
         )}
 
-        {aba === 'evolucoes' && (
+        {!tokenClinico && aba === 'evolucoes' && (
           <div className="panel detail-section" style={{ marginTop: 18 }}>
             <div className="section-title">
               <div>
@@ -668,6 +714,7 @@ export function AreaPacientes({
           </div>
         )}
 
+        {modalCadastro}
         {modalPacoteAberto && (
           <JanelaModal
             titulo={`Novo pacote · ${pacienteSelecionado.name}`}
@@ -726,7 +773,7 @@ export function AreaPacientes({
         sobretitulo="Cuidado contínuo"
         titulo="Pacientes"
         subtitulo="Os detalhes de cada história, sempre por perto."
-        acao={
+        acao={perfilUsuario === 'ADMIN' ? (
           <Botao
             variante="primary"
             onClick={() => {
@@ -736,7 +783,7 @@ export function AreaPacientes({
           >
             ＋ Novo paciente
           </Botao>
-        }
+        ) : undefined}
       />
 
       <div className="toolbar" style={{ marginBottom: 16 }}>
@@ -795,16 +842,7 @@ export function AreaPacientes({
         </div>
       </Painel>
 
-      {modalPacienteAberto && (
-        <ModalFormularioPaciente
-          initial={pacienteEmEdicao}
-          onClose={() => definirModalPacienteAberto(false)}
-          onSave={(p) => {
-            aoSalvarPaciente(p);
-            definirModalPacienteAberto(false);
-          }}
-        />
-      )}
+      {modalCadastro}
     </>
   );
 }
