@@ -4,8 +4,8 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 
 - Base examinada: `refactor/english-naming`, commit `2dcf8ef`; `main` está em outro worktree em `1b16578`.
 - Auditoria original: 35 achados e quatro lacunas em `auditoria-funcional.md`.
-- Estado: etapa 1 integrada pelo PR #27; etapa 2 (`fix/application-mode-isolation`) em validação para integração. Os achados 1, 2, 33 e 34 foram corrigidos na branch e aguardam integração.
-- Próximo: acompanhar os checks do PR #28 e integrá-lo antes de iniciar `fix/auth-session-isolation` a partir da main atualizada.
+- Estado: etapas 1 e 2 integradas pelos PRs #27 e #28; achados 1, 2, 33 e 34 corrigidos. Etapa 3 (`fix/auth-session-isolation`) iniciada a partir da main remota atualizada.
+- Próximo: tratar expiração e reautenticação, isolar dados entre contas e preservar rascunhos bloqueados da mesma conta, conforme a ordem da etapa 3.
 - Ambiente observado: Node 26.13.1; backend exige Node 22.12–22.x. PostgreSQL do Compose estava desligado. Validar com Node 22 antes de declarar checks oficiais concluídos.
 - Cada branch funcional deve registrar aqui os testes reais executados, limitações e os achados resolvidos.
 
@@ -32,3 +32,4 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 - Validação local com Node 22.23.3: sete testes E2E passaram em PostgreSQL descartável, incluindo os modos conectado e demonstração; três testes unitários frontend e quatro testes de componentes passaram; builds frontend e backend e typecheck frontend passaram. O primeiro typecheck, concorrente com a inicialização do Next.js, falhou ao encontrar arquivos temporários `.next/types` sendo recriados; repetido após o build, passou. `git diff --check` passou. Checks remotos ainda não executados para esta branch.
 - PR #28 aberto para integrar `fix/application-mode-isolation` à main; checks remotos pendentes. O worktree da main local continua preservado.
 - Desvio no CI: a execução `46766714476` falhou no teste de seis agendamentos concorrentes: houve uma criação, mas apenas três das cinco respostas restantes tinham o código esperado `SCHEDULE_CONFLICT`. O log não registra os códigos das outras duas respostas, portanto a causa não está determinada. A execução `46766726230` passou integralmente. Em PostgreSQL descartável separado, o teste de agenda passou 12 vezes consecutivas com diagnóstico dos códigos de resposta habilitado; a falha não foi reproduzida. Investigar as respostas inesperadas se a falha voltar; não presumir que a passagem das outras execuções explique a falha.
+- PR #28 integrado à main remota no merge `801b521`; as execuções `46767381950` e `46767390779` passaram. Iniciada `fix/auth-session-isolation` sobre essa base, preservando a main local no outro worktree.
