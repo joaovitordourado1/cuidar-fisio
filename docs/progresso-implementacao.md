@@ -16,3 +16,6 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 - Verificações na base com Node 22.23.3: testes frontend (3) e backend (13), typecheck frontend e builds frontend/backend passaram; `bash -n subir` passou. Integração com PostgreSQL não foi executada: a porta 55432 pertence ao container `cuidar-qa-dot-db-1`. Não alterar esse container; criar banco de testes isolado em outra porta.
 - Primeiro commit do harness: Vitest, Testing Library e jsdom configurados; dois testes de interação do diálogo passaram. O comando separado é `npm run test:components`.
 - Pendências da etapa 1: fixtures Playwright e banco isolado, CI, integração da base e PR; registrar resultados antes de declarar etapa concluída. Os 35 achados permanecem pendentes.
+
+- Testes de integração iniciais: 43 de 53 passaram; falhas de agenda e recorrência decorreram de datas fixas já passadas. Os dois testes agora fixam seu relógio no contexto de teste; 53 de 53 passaram em PostgreSQL `cuidar_test` descartável, na porta dinâmica 32768, sem tocar no container da porta 55432.
+- `npm audit --omit=dev`: 3 vulnerabilidades de produção apontadas nas dependências existentes (Next.js/PostCSS/sharp; 1 crítica, 2 altas). Atualização e nova auditoria pendentes; não significa que a exploração seja possível neste aplicativo.
