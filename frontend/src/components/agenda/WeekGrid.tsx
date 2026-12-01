@@ -1,201 +1,201 @@
 import React from 'react';
-import type { SessaoApi } from '../../types/agenda';
+import type { ApiSession } from '../../types/agenda';
 import {
-  extrairDataCivilLocal,
-  extrairHorarioLocal,
-  formatarIntervaloHorario,
-  obterNomeCurtoDia,
-  obterDuracaoMinutos,
-  temSobreposicaoIntervalos,
-  completarDoisDigitos,
-  paraDataIso,
+  extractLocalCivilDate,
+  extractLocalTimeHHMM,
+  formatTimeInterval,
+  getDayShortLabel,
+  getDurationMinutes,
+  hasHalfOpenOverlap,
+  pad2,
+  toIsoDate,
 } from '../../lib/date-time';
-import { CLASSES_STATUS } from '../../lib/status';
+import { STATUS_CLASSES } from '../../lib/status';
 
-export interface PropriedadesGradeSemanal {
-  datasSemana: Date[];
-  hojeIso: string;
-  sessoes: SessaoApi[];
-  obterNomePaciente: (idPaciente: string) => string;
-  obterNomeProfissional: (idProfissional: string) => string;
-  aoSelecionarSessao: (sessao: SessaoApi) => void;
+export interface WeekGridProps {
+  weekDates: Date[];
+  todayIso: string;
+  sessions: ApiSession[];
+  getPatientName: (patientId: string) => string;
+  getProfessionalName: (professionalId: string) => string;
+  onSelectSession: (session: ApiSession) => void;
 }
 
-const HORA_INICIAL = 8;
-const HORA_FINAL = 20;
-const ALTURA_HORA_PX = 84;
-const PX_POR_MINUTO = ALTURA_HORA_PX / 60;
-const FAIXAS_HORARIAS = Array.from({ length: HORA_FINAL - HORA_INICIAL }, (_, indice) => HORA_INICIAL + indice);
-const ALTURA_TOTAL_GRADE_PX = FAIXAS_HORARIAS.length * ALTURA_HORA_PX;
+const START_HOUR = 8;
+const END_HOUR = 20;
+const HOUR_HEIGHT_PX = 84;
+const PX_PER_MINUTE = HOUR_HEIGHT_PX / 60;
+const HOUR_SLOTS = Array.from({ length: END_HOUR - START_HOUR }, (_, index) => START_HOUR + index);
+const TOTAL_GRID_HEIGHT_PX = HOUR_SLOTS.length * HOUR_HEIGHT_PX;
 
-interface SessaoPosicionada {
-  session: SessaoApi;
+interface PositionedSession {
+  session: ApiSession;
   topPx: number;
   heightPx: number;
   columnIndex: number;
   totalColumns: number;
 }
 
-function interpretarMinutosDesdeInicioGrade(hhmm: string): number {
-  const [textoHora, textoMinuto] = hhmm.split(':');
-  return (Number(textoHora) - HORA_INICIAL) * 60 + Number(textoMinuto);
+function parseMinutesFromGridStart(hhmm: string): number {
+  const [textHour, textMinute] = hhmm.split(':');
+  return (Number(textHour) - START_HOUR) * 60 + Number(textMinute);
 }
 
-export function calcularPosicoesDoDia(sessoesDoDia: SessaoApi[]): SessaoPosicionada[] {
-  const ordenado = [...sessoesDoDia].sort((a, b) => {
+export function calculateDayPositions(daySessions: ApiSession[]): PositionedSession[] {
+  const sorted = [...daySessions].sort((a, b) => {
     const cmp = a.startsAt.localeCompare(b.startsAt);
     return cmp !== 0 ? cmp : a.endsAt.localeCompare(b.endsAt);
   });
 
   // Agrupa sessões que se sobrepõem (ex.: profissionais diferentes ou sessão cancelada + nova)
-  const grupos: SessaoApi[][] = [];
-  for (const sessao of ordenado) {
-    const ultimoGrupo = grupos[grupos.length - 1];
+  const clusters: ApiSession[][] = [];
+  for (const session of sorted) {
+    const lastCluster = clusters[clusters.length - 1];
     if (
-      !ultimoGrupo ||
-      !ultimoGrupo.some((item) =>
-        temSobreposicaoIntervalos(item.startsAt, item.endsAt, sessao.startsAt, sessao.endsAt),
+      !lastCluster ||
+      !lastCluster.some((item) =>
+        hasHalfOpenOverlap(item.startsAt, item.endsAt, session.startsAt, session.endsAt),
       )
     ) {
-      grupos.push([sessao]);
+      clusters.push([session]);
     } else {
-      ultimoGrupo.push(sessao);
+      lastCluster.push(session);
     }
   }
 
-  const posicionado: SessaoPosicionada[] = [];
-  for (const grupo of grupos) {
-    const fimColunas: string[] = [];
-    const atribuicoes: { session: SessaoApi; columnIndex: number }[] = [];
+  const positioned: PositionedSession[] = [];
+  for (const group of clusters) {
+    const columnsEnd: string[] = [];
+    const assignments: { session: ApiSession; columnIndex: number }[] = [];
 
-    for (const sessao of grupo) {
-      let coluna = fimColunas.findIndex(
-        (fimColunaIso) => new Date(fimColunaIso).getTime() <= new Date(sessao.startsAt).getTime(),
+    for (const session of group) {
+      let col = columnsEnd.findIndex(
+        (endColumnIso) => new Date(endColumnIso).getTime() <= new Date(session.startsAt).getTime(),
       );
-      if (coluna === -1) {
-        coluna = fimColunas.length;
-        fimColunas.push(sessao.endsAt);
+      if (col === -1) {
+        col = columnsEnd.length;
+        columnsEnd.push(session.endsAt);
       } else {
-        fimColunas[coluna] = sessao.endsAt;
+        columnsEnd[col] = session.endsAt;
       }
-      atribuicoes.push({ session: sessao, columnIndex: coluna });
+      assignments.push({ session: session, columnIndex: col });
     }
 
-    const totalColunas = Math.max(1, fimColunas.length);
-    for (const { session: sessao, columnIndex: indiceColuna } of atribuicoes) {
-      const horarioInicio = extrairHorarioLocal(sessao.startsAt, sessao.timeZone);
-      const duracaoMin = obterDuracaoMinutos(sessao.startsAt, sessao.endsAt);
-      const deslocamentoMinutos = interpretarMinutosDesdeInicioGrade(horarioInicio);
-      const minutoInicioLimitado = Math.max(0, Math.min(FAIXAS_HORARIAS.length * 60 - 10, deslocamentoMinutos));
-      const topoPx = Math.round(minutoInicioLimitado * PX_POR_MINUTO) + 2;
-      const alturaBrutaPx = Math.round(duracaoMin * PX_POR_MINUTO) - 4;
-      const alturaPx = Math.max(26, alturaBrutaPx);
+    const totalColumns = Math.max(1, columnsEnd.length);
+    for (const { session: session, columnIndex: indexColumn } of assignments) {
+      const startHHMM = extractLocalTimeHHMM(session.startsAt, session.timeZone);
+      const durationMin = getDurationMinutes(session.startsAt, session.endsAt);
+      const offsetMinutes = parseMinutesFromGridStart(startHHMM);
+      const minuteStartClamped = Math.max(0, Math.min(HOUR_SLOTS.length * 60 - 10, offsetMinutes));
+      const topPx = Math.round(minuteStartClamped * PX_PER_MINUTE) + 2;
+      const heightRawPx = Math.round(durationMin * PX_PER_MINUTE) - 4;
+      const heightPx = Math.max(26, heightRawPx);
 
-      posicionado.push({
-        session: sessao,
-        topPx: topoPx,
-        heightPx: alturaPx,
-        columnIndex: indiceColuna,
-        totalColumns: totalColunas,
+      positioned.push({
+        session: session,
+        topPx: topPx,
+        heightPx: heightPx,
+        columnIndex: indexColumn,
+        totalColumns: totalColumns,
       });
     }
   }
 
-  return posicionado;
+  return positioned;
 }
 
-export function GradeSemanal({
-  datasSemana: datasSemana,
-  hojeIso: hojeIso,
-  sessoes: sessoes,
-  obterNomePaciente: obterNomePaciente,
-  obterNomeProfissional: obterNomeProfissional,
-  aoSelecionarSessao: aoSelecionarSessao,
-}: PropriedadesGradeSemanal) {
-  const sessoesDoDia = (diaIso: string) =>
-    sessoes.filter(
-      (sessao) => extrairDataCivilLocal(sessao.startsAt, sessao.timeZone) === diaIso,
+export function WeekGrid({
+  weekDates: weekDates,
+  todayIso: todayIso,
+  sessions: sessions,
+  getPatientName: getPatientName,
+  getProfessionalName: getProfessionalName,
+  onSelectSession: onSelectSession,
+}: WeekGridProps) {
+  const daySessions = (dayIso: string) =>
+    sessions.filter(
+      (session) => extractLocalCivilDate(session.startsAt, session.timeZone) === dayIso,
     );
 
   return (
     <div className="grid-scroll">
       <div className="week-grid">
         <div className="day-head" />
-        {datasSemana.map((d) => {
-          const diaIso = paraDataIso(d);
+        {weekDates.map((d) => {
+          const dayIso = toIsoDate(d);
           return (
-            <div key={diaIso} className={`day-head ${diaIso === hojeIso ? 'today' : ''}`.trim()}>
-              <strong>{d.getDate()}</strong> {obterNomeCurtoDia(d)}
+            <div key={dayIso} className={`day-head ${dayIso === todayIso ? 'today' : ''}`.trim()}>
+              <strong>{d.getDate()}</strong> {getDayShortLabel(d)}
             </div>
           );
         })}
 
         {/* Coluna de rótulos de hora */}
-        <div className="time-column" style={{ height: ALTURA_TOTAL_GRADE_PX }}>
-          {FAIXAS_HORARIAS.map((hora) => {
-            const rotuloHora = `${completarDoisDigitos(hora)}:00`;
+        <div className="time-column" style={{ height: TOTAL_GRID_HEIGHT_PX }}>
+          {HOUR_SLOTS.map((hour) => {
+            const hourLabel = `${pad2(hour)}:00`;
             return (
               <div
-                key={rotuloHora}
+                key={hourLabel}
                 className="time-label"
-                style={{ height: ALTURA_HORA_PX }}
+                style={{ height: HOUR_HEIGHT_PX }}
               >
-                {rotuloHora}
+                {hourLabel}
               </div>
             );
           })}
         </div>
 
         {/* Colunas de cada dia com linha do tempo contínua */}
-        {datasSemana.map((d) => {
-          const diaIso = paraDataIso(d);
-          const itensPosicionados = calcularPosicoesDoDia(sessoesDoDia(diaIso));
+        {weekDates.map((d) => {
+          const dayIso = toIsoDate(d);
+          const itensPositioned = calculateDayPositions(daySessions(dayIso));
 
           return (
             <div
-              key={diaIso}
+              key={dayIso}
               className="day-timeline-col"
-              style={{ height: ALTURA_TOTAL_GRADE_PX }}
+              style={{ height: TOTAL_GRID_HEIGHT_PX }}
             >
-              {FAIXAS_HORARIAS.map((hora) => (
+              {HOUR_SLOTS.map((hour) => (
                 <div
-                  key={`${diaIso}-${hora}`}
+                  key={`${dayIso}-${hour}`}
                   className="hour-line-cell"
-                  style={{ height: ALTURA_HORA_PX }}
+                  style={{ height: HOUR_HEIGHT_PX }}
                 />
               ))}
 
-              {itensPosicionados.map(({ session: sessao, topPx: topoPx, heightPx: alturaPx, columnIndex: indiceColuna, totalColumns: totalColunas }) => {
-                const duracaoMin = obterDuracaoMinutos(sessao.startsAt, sessao.endsAt);
-                const textoIntervalo = formatarIntervaloHorario(
-                  sessao.startsAt,
-                  sessao.endsAt,
-                  sessao.timeZone,
+              {itensPositioned.map(({ session: session, topPx: topPx, heightPx: heightPx, columnIndex: indexColumn, totalColumns: totalColumns }) => {
+                const durationMin = getDurationMinutes(session.startsAt, session.endsAt);
+                const intervalText = formatTimeInterval(
+                  session.startsAt,
+                  session.endsAt,
+                  session.timeZone,
                 );
-                const larguraPct = 100 / totalColunas;
-                const esquerdaPct = indiceColuna * larguraPct;
-                const ehCompacto = alturaPx < 44;
+                const widthPct = 100 / totalColumns;
+                const leftPct = indexColumn * widthPct;
+                const isCompact = heightPx < 44;
 
                 return (
                   <button
-                    key={sessao.id}
+                    key={session.id}
                     type="button"
-                    className={`event event-timed ${CLASSES_STATUS[sessao.status]} ${ehCompacto ? 'compact' : ''}`.trim()}
+                    className={`event event-timed ${STATUS_CLASSES[session.status]} ${isCompact ? 'compact' : ''}`.trim()}
                     style={{
-                      top: `${topoPx}px`,
-                      height: `${alturaPx}px`,
-                      left: `calc(${esquerdaPct}% + 4px)`,
-                      width: `calc(${larguraPct}% - 8px)`,
+                      top: `${topPx}px`,
+                      height: `${heightPx}px`,
+                      left: `calc(${leftPct}% + 4px)`,
+                      width: `calc(${widthPct}% - 8px)`,
                     }}
-                    onClick={() => aoSelecionarSessao(sessao)}
-                    title={`${obterNomePaciente(sessao.patientId)} · ${textoIntervalo} (${duracaoMin} min) · ${obterNomeProfissional(sessao.professionalId)}`}
+                    onClick={() => onSelectSession(session)}
+                    title={`${getPatientName(session.patientId)} · ${intervalText} (${durationMin} min) · ${getProfessionalName(session.professionalId)}`}
                   >
                     <b>
-                      {obterNomePaciente(sessao.patientId)}
-                      {sessao.seriesId ? ' ↻' : ''}
+                      {getPatientName(session.patientId)}
+                      {session.seriesId ? ' ↻' : ''}
                     </b>
                     <span>
-                      {textoIntervalo} · {duracaoMin}m
+                      {intervalText} · {durationMin}m
                     </span>
                   </button>
                 );

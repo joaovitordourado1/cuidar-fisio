@@ -13,19 +13,19 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) || parsed.pat
 process.env.DATABASE_URL = testUrl;
 const { NestFactory } = require('@nestjs/core');
 const { Controller, Get, Module } = require('@nestjs/common');
-const { ModuloAplicacao } = require('../dist/app.module');
-const { ServicoPrisma } = require('../dist/prisma/prisma.service');
+const { AppModule } = require('../dist/app.module');
+const { PrismaService } = require('../dist/prisma/prisma.service');
 
 test('acesso e permissões são aplicados na API e no banco', async (t) => {
-  class NoPolicyController { probe() { return { leaked: true }; } }
-  Controller('private-without-policy')(NoPolicyController);
-  Get()(NoPolicyController.prototype, 'probe', Object.getOwnPropertyDescriptor(NoPolicyController.prototype, 'probe'));
+  class InPolicyController { probe() { return { leaked: true }; } }
+  Controller('private-without-policy')(InPolicyController);
+  Get()(InPolicyController.prototype, 'probe', Object.getOwnPropertyDescriptor(InPolicyController.prototype, 'probe'));
   class TestModule {}
-  Module({ imports: [ModuloAplicacao], controllers: [NoPolicyController] })(TestModule);
+  Module({ imports: [AppModule], controllers: [InPolicyController] })(TestModule);
   const app = await NestFactory.create(TestModule, { logger: false });
   app.setGlobalPrefix('api/v1');
   await app.listen(0, '127.0.0.1');
-  const prisma = app.get(ServicoPrisma);
+  const prisma = app.get(PrismaService);
   const base = `http://127.0.0.1:${app.getHttpServer().address().port}/api/v1`;
   const suffix = randomUUID();
   const password = 'SenhaFicticia123!';

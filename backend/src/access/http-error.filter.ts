@@ -1,6 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/common';
 
-const ERROS_PADRAO: Record<number, [string, string]> = {
+const DEFAULT_ERRORS: Record<number, [string, string]> = {
   400: ['VALIDATION_ERROR', 'Dados inválidos.'],
   401: ['UNAUTHENTICATED', 'Autenticação necessária.'],
   403: ['FORBIDDEN', 'Acesso negado.'],
@@ -12,16 +12,16 @@ const ERROS_PADRAO: Record<number, [string, string]> = {
 };
 
 @Catch()
-export class FiltroErrosHttp implements ExceptionFilter {
-  catch(excecao: unknown, hospedeiro: ArgumentsHost) {
-    const status = excecao instanceof HttpException ? excecao.getStatus() : 500;
-    const resposta = excecao instanceof HttpException ? excecao.getResponse() : undefined;
-    const supplied = typeof resposta === 'object' && resposta !== null && 'error' in resposta
-      ? (resposta as { error?: { code?: unknown; message?: unknown; details?: unknown } }).error : undefined;
-    const [codigo, mensagem] = ERROS_PADRAO[status] || ['INTERNAL_ERROR', 'Erro interno.'];
-    const erro = supplied && typeof supplied.code === 'string' && typeof supplied.message === 'string' && Array.isArray(supplied.details)
-      ? supplied : { code: codigo, message: mensagem, details: [] };
-    hospedeiro.switchToHttp().getResponse<{ status: (valor: number) => { json: (corpo: unknown) => void } }>()
-      .status(status).json({ error: erro });
+export class HttpErrorFilter implements ExceptionFilter {
+  catch(exception: unknown, host: ArgumentsHost) {
+    const status = exception instanceof HttpException ? exception.getStatus() : 500;
+    const response = exception instanceof HttpException ? exception.getResponse() : undefined;
+    const supplied = typeof response === 'object' && response !== null && 'error' in response
+      ? (response as { error?: { code?: unknown; message?: unknown; details?: unknown } }).error : undefined;
+    const [code, message] = DEFAULT_ERRORS[status] || ['INTERNAL_ERROR', 'Erro interno.'];
+    const error = supplied && typeof supplied.code === 'string' && typeof supplied.message === 'string' && Array.isArray(supplied.details)
+      ? supplied : { code: code, message: message, details: [] };
+    host.switchToHttp().getResponse<{ status: (value: number) => { json: (body: unknown) => void } }>()
+      .status(status).json({ error: error });
   }
 }

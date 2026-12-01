@@ -2,33 +2,33 @@ import { ApiTags, ApiBody, ApiBearerAuth } from '@nestjs/swagger';
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { Publico, Perfis } from './access.decorators';
-import { ServicoAcesso } from './access.service';
-import { RequisicaoAutenticada } from './access.types';
+import { Public, Roles } from './access.decorators';
+import { AccessService } from './access.service';
+import { AuthenticatedRequest } from './access.types';
 
 @ApiTags('Acesso')
 @Controller('auth')
-export class ControladorAcesso {
-  constructor(private readonly acesso: ServicoAcesso) {}
+export class AccessController {
+  constructor(private readonly access: AccessService) {}
 
-  @Publico()
+  @Public()
   @UseGuards(ThrottlerGuard)
   @ApiBody({ schema: { type: 'object', example: { email: 'admin@example.test', password: 'CuidarDemo123!' } } })
   @Post('login')
   @HttpCode(200)
-  entrar(@Body() corpo: unknown) { return this.acesso.entrar(corpo); }
+  login(@Body() body: unknown) { return this.access.login(body); }
 
-  @Perfis(Role.ADMIN, Role.PARTNER)
+  @Roles(Role.ADMIN, Role.PARTNER)
   @ApiBearerAuth()
   @Get('me')
-  perfilAtual(@Req() requisicao: RequisicaoAutenticada) {
-    const { professionalId: idProfissional, name: nome, role: perfil } = requisicao.user;
-    return { id: idProfissional, name: nome, role: perfil };
+  roleCurrent(@Req() request: AuthenticatedRequest) {
+    const { professionalId: professionalId, name: name, role: role } = request.user;
+    return { id: professionalId, name: name, role: role };
   }
 
-  @Perfis(Role.ADMIN, Role.PARTNER)
+  @Roles(Role.ADMIN, Role.PARTNER)
   @ApiBearerAuth()
   @Post('logout')
   @HttpCode(204)
-  async sair(@Req() requisicao: RequisicaoAutenticada) { await this.acesso.sair(requisicao.user.sessionId); }
+  async logout(@Req() request: AuthenticatedRequest) { await this.access.logout(request.user.sessionId); }
 }

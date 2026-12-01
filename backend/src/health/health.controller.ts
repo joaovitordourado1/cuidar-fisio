@@ -1,16 +1,16 @@
 import { ApiTags } from '@nestjs/swagger';
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
-import { ServicoPrisma } from '../prisma/prisma.service';
-import { Publico } from '../access/access.decorators';
+import { PrismaService } from '../prisma/prisma.service';
+import { Public } from '../access/access.decorators';
 
-@Publico()
+@Public()
 @ApiTags('Saúde')
 @Controller('health')
-export class ControladorSaude {
-  constructor(private readonly prisma: ServicoPrisma) {}
+export class HealthController {
+  constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  async verificar() {
+  async check() {
     try {
       await this.prisma.$queryRaw`SELECT 1`;
       return { status: 'ok', database: 'ok' };

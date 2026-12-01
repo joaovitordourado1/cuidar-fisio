@@ -1,33 +1,33 @@
 import React, { useEffect } from 'react';
 
-export interface PropriedadesJanelaModal {
-  titulo: string;
-  largo?: boolean;
-  aoFechar: () => void;
-  acoes?: React.ReactNode;
+export interface ModalDialogProps {
+  title: string;
+  wide?: boolean;
+  onClose: () => void;
+  actions?: React.ReactNode;
   children: React.ReactNode;
 }
 
-export function JanelaModal({ titulo: titulo, largo: largo = false, aoFechar: aoFechar, acoes: actions, children }: PropriedadesJanelaModal) {
+export function ModalDialog({ title: title, wide: wide = false, onClose: onClose, actions: actions, children }: ModalDialogProps) {
   useEffect(() => {
-    const onKeyDown = (evento: KeyboardEvent) => {
-      if (evento.key === 'Escape') aoFechar();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [aoFechar]);
+  }, [onClose]);
 
   return (
     <div
-      className={`overlay ${largo ? 'wide-dialog' : ''}`.trim()}
-      onClick={(evento) => {
-        if (evento.target === evento.currentTarget) aoFechar();
+      className={`overlay ${wide ? 'wide-dialog' : ''}`.trim()}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
       }}
     >
-      <section className="dialog" role="dialog" aria-modal="true" aria-label={titulo}>
+      <section className="dialog" role="dialog" aria-modal="true" aria-label={title}>
         <div className="dialog-head">
-          <h2>{titulo}</h2>
-          <button type="button" className="icon-btn" onClick={aoFechar} aria-label="Fechar">
+          <h2>{title}</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
             ×
           </button>
         </div>

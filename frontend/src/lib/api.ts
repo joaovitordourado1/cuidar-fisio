@@ -1,154 +1,154 @@
-import type { AvaliacaoClinica, DadosAvaliacao, DadosEvolucao, DadosPaciente, EvolucaoClinica, PacienteClinico, SessaoEvolucao } from "../types/clinica";
+import type { ClinicalAssessment, AssessmentInput, EvolutionInput, PatientInput, ClinicalEvolution, ClinicalPatient, EvolutionSession } from "../types/clinical";
 import type {
-  DetalheErroApi,
-  RespostaErroApi,
-  RespostaCriacaoSerieApi,
-  SessaoApi,
-  AlteracaoStatusSessaoApi,
-  ProfissionalAutenticado,
-  RespostaLogin,
-  ItemCatalogoPaciente,
-  ItemCatalogoProfissional,
-  EscopoEdicaoSerie,
-  StatusSessao,
-  PacoteApi,
-  ModalidadeCoberturaPacote,
-  RespostaHistoricoPresencaApi,
-  ResumoSemanalOperacionalApi,
-  ResumoMensalOperacionalApi,
+  ApiErrorDetail,
+  ApiErrorResponse,
+  ApiSeriesCreateResponse,
+  ApiSession,
+  ApiSessionStatusChange,
+  AuthProfessional,
+  LoginResponse,
+  PatientCatalogItem,
+  ProfessionalCatalogItem,
+  SeriesEditScope,
+  SessionStatus,
+  ApiPackage,
+  PackageCoverageType,
+  ApiAttendanceHistoryResponse,
+  ApiWeeklyOperationalSummary,
+  ApiMonthlyOperationalSummary,
 } from '../types/agenda';
 
-const URL_BASE_API = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3333/api/v1').replace(/\/$/, '');
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3333/api/v1').replace(/\/$/, '');
 
-export class ErroClienteApi extends Error {
+export class ApiClientError extends Error {
   readonly status: number;
   readonly code: string;
-  readonly details: DetalheErroApi[];
+  readonly details: ApiErrorDetail[];
 
-  constructor(status: number, dadosEnvio?: RespostaErroApi) {
-    super(dadosEnvio?.error?.message || 'Falha na comunicação com o servidor.');
+  constructor(status: number, payload?: ApiErrorResponse) {
+    super(payload?.error?.message || 'Falha na comunicação com o servidor.');
     this.status = status;
-    this.code = dadosEnvio?.error?.code || 'INTERNAL_ERROR';
-    this.details = dadosEnvio?.error?.details || [];
+    this.code = payload?.error?.code || 'INTERNAL_ERROR';
+    this.details = payload?.error?.details || [];
   }
 }
 
-async function requisitarJson<T>(
-  caminho: string,
-  opcoes: { method?: string; token?: string | null; body?: unknown } = {},
+async function requestJson<T>(
+  path: string,
+  options: { method?: string; token?: string | null; body?: unknown } = {},
 ): Promise<T> {
-  const resposta = await fetch(`${URL_BASE_API}${caminho}`, {
-    method: opcoes.method || 'GET',
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: options.method || 'GET',
     headers: {
-      ...(opcoes.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(opcoes.token ? { Authorization: `Bearer ${opcoes.token}` } : {}),
+      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
     },
-    ...(opcoes.body !== undefined ? { body: JSON.stringify(opcoes.body) } : {}),
+    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   });
 
-  if (resposta.status === 204) {
+  if (response.status === 204) {
     return undefined as T;
   }
 
-  let dados: unknown = null;
+  let data: unknown = null;
   try {
-    dados = await resposta.json();
+    data = await response.json();
   } catch {
-    dados = null;
+    data = null;
   }
 
-  if (!resposta.ok) {
-    throw new ErroClienteApi(resposta.status, dados as RespostaErroApi);
+  if (!response.ok) {
+    throw new ApiClientError(response.status, data as ApiErrorResponse);
   }
 
-  return dados as T;
+  return data as T;
 }
 
-export const apiAgenda = {
-  baseUrl: URL_BASE_API,
+export const agendaApi = {
+  baseUrl: API_BASE_URL,
 
-  entrar(email: string, senha: string): Promise<RespostaLogin> {
-    return requisitarJson<RespostaLogin>('/auth/login', {
+  login(email: string, password: string): Promise<LoginResponse> {
+    return requestJson<LoginResponse>('/auth/login', {
       method: 'POST',
-      body: { email, password: senha },
+      body: { email, password: password },
     });
   },
 
-  obterPerfil(token: string): Promise<ProfissionalAutenticado> {
-    return requisitarJson<ProfissionalAutenticado>('/auth/me', { token });
+  getRole(token: string): Promise<AuthProfessional> {
+    return requestJson<AuthProfessional>('/auth/me', { token });
   },
 
-  sair(token: string): Promise<void> {
-    return requisitarJson<void>('/auth/logout', { method: 'POST', token });
+  logout(token: string): Promise<void> {
+    return requestJson<void>('/auth/logout', { method: 'POST', token });
   },
 
-  async listarPacientes(token: string): Promise<{ items: ItemCatalogoPaciente[] }> {
-    const pacientes: ItemCatalogoPaciente[] = [];
-    let pagina = 1;
+  async listPatients(token: string): Promise<{ items: PatientCatalogItem[] }> {
+    const patients: PatientCatalogItem[] = [];
+    let pageNumber = 1;
     while (true) {
-      const resposta = await requisitarJson<{ items: ItemCatalogoPaciente[]; hasMore: boolean }>(
-        `/patients?page=${pagina}&limit=50`, { token },
+      const response = await requestJson<{ items: PatientCatalogItem[]; hasMore: boolean }>(
+        `/patients?page=${pageNumber}&limit=50`, { token },
       );
-      pacientes.push(...resposta.items);
-      if (!resposta.hasMore) return { items: pacientes };
-      pagina++;
+      patients.push(...response.items);
+      if (!response.hasMore) return { items: patients };
+      pageNumber++;
     }
   },
 
-  listarProfissionais(token: string): Promise<{ items: ItemCatalogoProfissional[] }> {
-    return requisitarJson<{ items: ItemCatalogoProfissional[] }>('/professionals', { token });
+  listProfessionals(token: string): Promise<{ items: ProfessionalCatalogItem[] }> {
+    return requestJson<{ items: ProfessionalCatalogItem[] }>('/professionals', { token });
   },
 
-  listarPacotes(
+  listPackages(
     token: string,
-    idPaciente?: string,
-  ): Promise<{ items: PacoteApi[] }> {
-    const parametros = new URLSearchParams();
-    if (idPaciente) parametros.set('patientId', idPaciente);
-    const sufixo = parametros.toString() ? `?${parametros.toString()}` : '';
-    return requisitarJson<{ items: PacoteApi[] }>(`/packages${sufixo}`, { token });
+    patientId?: string,
+  ): Promise<{ items: ApiPackage[] }> {
+    const parameters = new URLSearchParams();
+    if (patientId) parameters.set('patientId', patientId);
+    const suffix = parameters.toString() ? `?${parameters.toString()}` : '';
+    return requestJson<{ items: ApiPackage[] }>(`/packages${suffix}`, { token });
   },
 
-  criarPacote(
+  createPackage(
     token: string,
-    dadosEnvio: {
+    payload: {
       patientId: string;
       totalSessions: number;
-      coverageType: ModalidadeCoberturaPacote;
+      coverageType: PackageCoverageType;
     },
-  ): Promise<PacoteApi> {
-    return requisitarJson<PacoteApi>('/packages', {
+  ): Promise<ApiPackage> {
+    return requestJson<ApiPackage>('/packages', {
       method: 'POST',
       token,
-      body: dadosEnvio,
+      body: payload,
     });
   },
 
-  listarSessoesPorSemana(
+  listSessionsByWeek(
     token: string,
-    dataSemana: string,
-    fusoHorario = 'America/Fortaleza',
-    idProfissional?: string,
-  ): Promise<{ items: SessaoApi[] }> {
-    const parametros = new URLSearchParams({ week: dataSemana, timeZone: fusoHorario });
-    if (idProfissional) parametros.set('professionalId', idProfissional);
-    return requisitarJson<{ items: SessaoApi[] }>(`/sessions?${parametros.toString()}`, { token });
+    weekDate: string,
+    timeZone = 'America/Fortaleza',
+    professionalId?: string,
+  ): Promise<{ items: ApiSession[] }> {
+    const parameters = new URLSearchParams({ week: weekDate, timeZone: timeZone });
+    if (professionalId) parameters.set('professionalId', professionalId);
+    return requestJson<{ items: ApiSession[] }>(`/sessions?${parameters.toString()}`, { token });
   },
 
-  listarSessoesPorData(
+  listSessionsByData(
     token: string,
-    dados: string,
-    fusoHorario = 'America/Fortaleza',
-    idProfissional?: string,
-  ): Promise<{ items: SessaoApi[] }> {
-    const parametros = new URLSearchParams({ date: dados, timeZone: fusoHorario });
-    if (idProfissional) parametros.set('professionalId', idProfissional);
-    return requisitarJson<{ items: SessaoApi[] }>(`/sessions?${parametros.toString()}`, { token });
+    data: string,
+    timeZone = 'America/Fortaleza',
+    professionalId?: string,
+  ): Promise<{ items: ApiSession[] }> {
+    const parameters = new URLSearchParams({ date: data, timeZone: timeZone });
+    if (professionalId) parameters.set('professionalId', professionalId);
+    return requestJson<{ items: ApiSession[] }>(`/sessions?${parameters.toString()}`, { token });
   },
 
-  criarSessao(
+  createSession(
     token: string,
-    dadosEnvio: {
+    payload: {
       patientId: string;
       professionalId: string;
       packageId?: string | null;
@@ -156,17 +156,17 @@ export const apiAgenda = {
       endsAt: string;
       timeZone: string;
     },
-  ): Promise<SessaoApi> {
-    return requisitarJson<SessaoApi>('/sessions', {
+  ): Promise<ApiSession> {
+    return requestJson<ApiSession>('/sessions', {
       method: 'POST',
       token,
-      body: dadosEnvio,
+      body: payload,
     });
   },
 
-  criarSerie(
+  createSeries(
     token: string,
-    dadosEnvio: {
+    payload: {
       patientId: string;
       professionalId: string;
       packageId?: string | null;
@@ -175,148 +175,148 @@ export const apiAgenda = {
       timeZone: string;
       repeatMonths: 1 | 2 | 3;
     },
-  ): Promise<RespostaCriacaoSerieApi> {
-    return requisitarJson<RespostaCriacaoSerieApi>('/sessions/series', {
+  ): Promise<ApiSeriesCreateResponse> {
+    return requestJson<ApiSeriesCreateResponse>('/sessions/series', {
       method: 'POST',
       token,
-      body: dadosEnvio,
+      body: payload,
     });
   },
 
-  reagendarSessao(
+  rescheduleSession(
     token: string,
-    idSessao: string,
-    dadosEnvio: {
+    sessionId: string,
+    payload: {
       startsAt: string;
       endsAt: string;
       timeZone?: string;
       professionalId?: string;
-      scope?: EscopoEdicaoSerie;
+      scope?: SeriesEditScope;
     },
-  ): Promise<SessaoApi & { updatedItems?: SessaoApi[] }> {
-    return requisitarJson<SessaoApi & { updatedItems?: SessaoApi[] }>(`/sessions/${idSessao}`, {
+  ): Promise<ApiSession & { updatedItems?: ApiSession[] }> {
+    return requestJson<ApiSession & { updatedItems?: ApiSession[] }>(`/sessions/${sessionId}`, {
       method: 'PATCH',
       token,
-      body: dadosEnvio,
+      body: payload,
     });
   },
 
-  atualizarStatusSessao(
+  updateStatusSession(
     token: string,
-    idSessao: string,
-    status: StatusSessao,
-    escopo: EscopoEdicaoSerie = 'SINGLE',
-    correcao = false,
-  ): Promise<SessaoApi & { updatedItems?: SessaoApi[] }> {
-    return requisitarJson<SessaoApi & { updatedItems?: SessaoApi[] }>(
-      `/sessions/${idSessao}/status`,
+    sessionId: string,
+    status: SessionStatus,
+    scope: SeriesEditScope = 'SINGLE',
+    correction = false,
+  ): Promise<ApiSession & { updatedItems?: ApiSession[] }> {
+    return requestJson<ApiSession & { updatedItems?: ApiSession[] }>(
+      `/sessions/${sessionId}/status`,
       {
         method: 'PATCH',
         token,
-        body: { status, scope: escopo, ...(correcao ? { correction: true } : {}) },
+        body: { status, scope: scope, ...(correction ? { correction: true } : {}) },
       },
     );
   },
 
-  listarHistoricoStatusSessao(
+  listHistoryStatusSession(
     token: string,
-    idSessao: string,
-  ): Promise<{ items: AlteracaoStatusSessaoApi[] }> {
-    return requisitarJson<{ items: AlteracaoStatusSessaoApi[] }>(
-      `/sessions/${idSessao}/status-history`,
+    sessionId: string,
+  ): Promise<{ items: ApiSessionStatusChange[] }> {
+    return requestJson<{ items: ApiSessionStatusChange[] }>(
+      `/sessions/${sessionId}/status-history`,
       { token },
     );
   },
 
-  listarHistoricoPresencaPaciente(
+  listHistoryAttendancePatient(
     token: string,
-    idPaciente: string,
-    pagina = 1,
-    limite = 10,
-    aPartirDeData?: string,
-  ): Promise<RespostaHistoricoPresencaApi> {
-    const parametros = new URLSearchParams({
-      page: String(pagina),
-      limit: String(limite),
+    patientId: string,
+    pageNumber = 1,
+    limit = 10,
+    fromDate?: string,
+  ): Promise<ApiAttendanceHistoryResponse> {
+    const parameters = new URLSearchParams({
+      page: String(pageNumber),
+      limit: String(limit),
     });
-    if (aPartirDeData) {
-      parametros.set('fromDate', aPartirDeData);
+    if (fromDate) {
+      parameters.set('fromDate', fromDate);
     }
-    return requisitarJson<RespostaHistoricoPresencaApi>(
-      `/patients/${idPaciente}/attendance-history?${parametros.toString()}`,
+    return requestJson<ApiAttendanceHistoryResponse>(
+      `/patients/${patientId}/attendance-history?${parameters.toString()}`,
       { token },
     );
   },
 
-  obterResumoSemanal(
+  getSummaryWeekly(
     token: string,
-    dataReferenciaSemana: string,
-    fusoHorario = 'America/Fortaleza',
-    idProfissional?: string,
-  ): Promise<ResumoSemanalOperacionalApi> {
-    const parametros = new URLSearchParams({
-      week: dataReferenciaSemana,
-      timeZone: fusoHorario,
+    weekReferenceDate: string,
+    timeZone = 'America/Fortaleza',
+    professionalId?: string,
+  ): Promise<ApiWeeklyOperationalSummary> {
+    const parameters = new URLSearchParams({
+      week: weekReferenceDate,
+      timeZone: timeZone,
     });
-    if (idProfissional) parametros.set('professionalId', idProfissional);
-    return requisitarJson<ResumoSemanalOperacionalApi>(
-      `/reports/weekly-summary?${parametros.toString()}`,
+    if (professionalId) parameters.set('professionalId', professionalId);
+    return requestJson<ApiWeeklyOperationalSummary>(
+      `/reports/weekly-summary?${parameters.toString()}`,
       { token },
     );
   },
 
-  obterResumoMensal(
+  getSummaryMonthly(
     token: string,
-    mesReferencia: string,
-    fusoHorario = 'America/Fortaleza',
-    idProfissional?: string,
-  ): Promise<ResumoMensalOperacionalApi> {
-    const parametros = new URLSearchParams({
-      month: mesReferencia,
-      timeZone: fusoHorario,
+    referenceMonth: string,
+    timeZone = 'America/Fortaleza',
+    professionalId?: string,
+  ): Promise<ApiMonthlyOperationalSummary> {
+    const parameters = new URLSearchParams({
+      month: referenceMonth,
+      timeZone: timeZone,
     });
-    if (idProfissional) parametros.set('professionalId', idProfissional);
-    return requisitarJson<ResumoMensalOperacionalApi>(
-      `/reports/monthly-summary?${parametros.toString()}`,
+    if (professionalId) parameters.set('professionalId', professionalId);
+    return requestJson<ApiMonthlyOperationalSummary>(
+      `/reports/monthly-summary?${parameters.toString()}`,
       { token },
     );
   },
 };
 
-export const apiClinica = {
-  obterPaciente(token: string, id: string) {
-    return requisitarJson<PacienteClinico>(`/patients/${id}`, { token });
+export const clinicalApi = {
+  getPatient(token: string, id: string) {
+    return requestJson<ClinicalPatient>(`/patients/${id}`, { token });
   },
-  salvarPaciente(token: string, dados: DadosPaciente, id?: string) {
-    return requisitarJson<PacienteClinico>(id ? `/patients/${id}` : '/patients',
-      { token, method: id ? 'PATCH' : 'POST', body: dados });
+  savePatient(token: string, data: PatientInput, id?: string) {
+    return requestJson<ClinicalPatient>(id ? `/patients/${id}` : '/patients',
+      { token, method: id ? 'PATCH' : 'POST', body: data });
   },
-  async carregarHistorico(token: string, id: string) {
-    async function listar<T>(recurso: string): Promise<T[]> {
+  async loadHistory(token: string, id: string) {
+    async function list<T>(resource: string): Promise<T[]> {
       const items: T[] = [];
       for (let page = 1; page <= 10000; page++) {
-        const resposta = await requisitarJson<{ items: T[]; hasMore: boolean }>(
-          `/patients/${id}/${recurso}?page=${page}&limit=50`, { token },
+        const response = await requestJson<{ items: T[]; hasMore: boolean }>(
+          `/patients/${id}/${resource}?page=${page}&limit=50`, { token },
         );
-        items.push(...resposta.items);
-        if (!resposta.hasMore) return items;
+        items.push(...response.items);
+        if (!response.hasMore) return items;
       }
       throw new Error('O histórico excede o limite de consulta.');
     }
 
-    const [avaliacoes, evolucoes, sessoes] = await Promise.all([
-      listar<AvaliacaoClinica>('assessments'),
-      listar<EvolucaoClinica>('evolutions'),
-      requisitarJson<{ items: SessaoEvolucao[] }>(`/patients/${id}/evolutions/sessions`, { token }),
+    const [assessments, evolutions, sessions] = await Promise.all([
+      list<ClinicalAssessment>('assessments'),
+      list<ClinicalEvolution>('evolutions'),
+      requestJson<{ items: EvolutionSession[] }>(`/patients/${id}/evolutions/sessions`, { token }),
     ]);
-    return { avaliacoes, evolucoes, sessoes: sessoes.items };
+    return { assessments, evolutions, sessions: sessions.items };
   },
-  criarAvaliacao(token: string, id: string, dados: DadosAvaliacao) {
-    return requisitarJson<AvaliacaoClinica>(`/patients/${id}/assessments`,
-      { token, method: 'POST', body: dados });
+  createAssessment(token: string, id: string, data: AssessmentInput) {
+    return requestJson<ClinicalAssessment>(`/patients/${id}/assessments`,
+      { token, method: 'POST', body: data });
   },
-  criarEvolucao(token: string, id: string, dados: DadosEvolucao) {
-    return requisitarJson<EvolucaoClinica>(`/patients/${id}/evolutions`,
-      { token, method: 'POST', body: dados });
+  createEvolution(token: string, id: string, data: EvolutionInput) {
+    return requestJson<ClinicalEvolution>(`/patients/${id}/evolutions`,
+      { token, method: 'POST', body: data });
   },
 };

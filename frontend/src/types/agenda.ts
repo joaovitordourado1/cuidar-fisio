@@ -1,42 +1,42 @@
-export type Perfil = 'ADMIN' | 'PARTNER';
+export type Role = 'ADMIN' | 'PARTNER';
 
-export type StatusSessao = 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED';
+export type SessionStatus = 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED';
 
-export type EscopoEdicaoSerie = 'SINGLE' | 'THIS_AND_FUTURE' | 'ALL';
+export type SeriesEditScope = 'SINGLE' | 'THIS_AND_FUTURE' | 'ALL';
 
-export type MesesRepeticao = 0 | 1 | 2 | 3;
+export type RepeatMonths = 0 | 1 | 2 | 3;
 
-export type ModalidadeCoberturaPacote = 'PRIVATE' | 'HEALTH_PLAN';
+export type PackageCoverageType = 'PRIVATE' | 'HEALTH_PLAN';
 
-export type MotivoConsumoPacote =
+export type PackageConsumptionReason =
   | 'COMPLETED_ATTENDANCE'
   | 'UNNOTIFIED_HEALTH_PLAN_ABSENCE';
 
-export interface ConsumoPacoteApi {
+export interface ApiPackageConsumption {
   id: string;
   packageId: string;
   sessionId: string;
-  sessionStatus: StatusSessao;
+  sessionStatus: SessionStatus;
   sessionStartsAt: string;
   sessionEndsAt: string;
-  reason: MotivoConsumoPacote;
+  reason: PackageConsumptionReason;
   recordedById: string;
   recordedAt: string;
 }
 
-export interface PacoteApi {
+export interface ApiPackage {
   id: string;
   patientId: string;
-  coverageType: ModalidadeCoberturaPacote;
+  coverageType: PackageCoverageType;
   totalSessions: number;
   usedSessions: number;
   remainingSessions: number;
   completedSessionsCount: number;
   healthPlanBillableAbsencesCount: number;
-  consumptions: ConsumoPacoteApi[];
+  consumptions: ApiPackageConsumption[];
 }
 
-export interface ItemPresencaPacienteApi {
+export interface ApiPatientAttendanceItem {
   sessionId: string;
   patientId: string;
   attendanceDate: string;
@@ -51,22 +51,22 @@ export interface ItemPresencaPacienteApi {
   packageId: string | null;
 }
 
-export interface RespostaHistoricoPresencaApi {
+export interface ApiAttendanceHistoryResponse {
   patientId: string;
   patientName: string;
   totalCompleted: number;
-  items: ItemPresencaPacienteApi[];
+  items: ApiPatientAttendanceItem[];
   page: number;
   limit: number;
   hasMore: boolean;
 }
 
-export interface ResumoSemanalOperacionalApi {
+export interface ApiWeeklyOperationalSummary {
   weekStart: string;
   weekEnd: string;
   timeZone: string;
   scope: {
-    role: Perfil;
+    role: Role;
     professionalId: string | null;
   };
   totals: {
@@ -84,11 +84,11 @@ export interface ResumoSemanalOperacionalApi {
   }[];
 }
 
-export interface ResumoMensalOperacionalApi {
+export interface ApiMonthlyOperationalSummary {
   month: string;
   timeZone: string;
   scope: {
-    role: Perfil;
+    role: Role;
     professionalId: string | null;
   };
   totals: {
@@ -100,20 +100,20 @@ export interface ResumoMensalOperacionalApi {
   };
 }
 
-export interface ProfissionalAutenticado {
+export interface AuthProfessional {
   id: string;
   name: string;
-  role: Perfil;
+  role: Role;
 }
 
-export interface RespostaLogin {
+export interface LoginResponse {
   accessToken: string;
   tokenType: 'Bearer';
   expiresIn: number;
-  professional: ProfissionalAutenticado;
+  professional: AuthProfessional;
 }
 
-export interface SessaoApi {
+export interface ApiSession {
   id: string;
   patientId: string;
   professionalId: string;
@@ -122,43 +122,43 @@ export interface SessaoApi {
   startsAt: string;
   endsAt: string;
   timeZone: string;
-  status: StatusSessao;
+  status: SessionStatus;
   statusUpdatedAt?: string | null;
   statusUpdatedById?: string | null;
 }
 
-export interface AlteracaoStatusSessaoApi {
+export interface ApiSessionStatusChange {
   id: string;
   sessionId: string;
-  previousStatus: StatusSessao | null;
-  newStatus: StatusSessao;
+  previousStatus: SessionStatus | null;
+  newStatus: SessionStatus;
   changedById: string;
   changedBy: {
     id: string;
     name: string;
-    role: Perfil;
+    role: Role;
   };
   changedAt: string;
 }
 
-export interface RespostaCriacaoSerieApi {
+export interface ApiSeriesCreateResponse {
   seriesId: string;
   repeatMonths: number;
-  items: SessaoApi[];
+  items: ApiSession[];
 }
 
-export interface ItemCatalogoPaciente {
+export interface PatientCatalogItem {
   id: string;
   name: string;
 }
 
-export interface ItemCatalogoProfissional {
+export interface ProfessionalCatalogItem {
   id: string;
   name: string;
-  role?: Perfil;
+  role?: Role;
 }
 
-export interface DetalheErroApi {
+export interface ApiErrorDetail {
   field: string;
   message: string;
   startsAt?: string;
@@ -166,15 +166,15 @@ export interface DetalheErroApi {
   conflictingSessionId?: string;
 }
 
-export interface RespostaErroApi {
+export interface ApiErrorResponse {
   error: {
     code: string;
     message: string;
-    details: DetalheErroApi[];
+    details: ApiErrorDetail[];
   };
 }
 
-export interface DadosFormularioSessao {
+export interface SessionFormData {
   sessionId?: string;
   patientId: string;
   professionalId: string;
@@ -182,6 +182,6 @@ export interface DadosFormularioSessao {
   startsAt: string;
   endsAt: string;
   timeZone: string;
-  repeatMonths?: MesesRepeticao;
-  scope?: EscopoEdicaoSerie;
+  repeatMonths?: RepeatMonths;
+  scope?: SeriesEditScope;
 }

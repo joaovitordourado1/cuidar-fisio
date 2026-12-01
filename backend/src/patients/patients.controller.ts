@@ -1,41 +1,41 @@
 import { ApiTags, ApiBearerAuth, ApiQuery, ApiBody } from '@nestjs/swagger';
-import { paciente } from '../documentacao/exemplos';
+import { patient } from '../documentation/examples';
 import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import { Perfis } from '../access/access.decorators';
-import { ServicoPacientes } from './patients.service';
+import { Roles } from '../access/access.decorators';
+import { PatientsService } from './patients.service';
 
-@Perfis(Role.ADMIN, Role.PARTNER)
+@Roles(Role.ADMIN, Role.PARTNER)
 @ApiTags('Pacientes')
 @ApiBearerAuth()
 @Controller('patients')
-export class ControladorPacientes {
-  constructor(private readonly pacientes: ServicoPacientes) {}
+export class PatientsController {
+  constructor(private readonly patients: PatientsService) {}
 
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @Get()
   @Header('Cache-Control', 'no-store')
-  listar(@Query() consulta: Record<string, unknown>) { return this.pacientes.listar(consulta); }
+  list(@Query() query: Record<string, unknown>) { return this.patients.list(query); }
 
   @ApiBody({ schema: { type: 'object', example: { q: 'Exemplo', page: 1, limit: 20 } } })
   @Post('search')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  buscar(@Body() corpo: unknown) { return this.pacientes.buscar(corpo); }
+  find(@Body() body: unknown) { return this.patients.find(body); }
 
   @Get(':id')
   @Header('Cache-Control', 'no-store')
-  obter(@Param('id') id: string) { return this.pacientes.obter(id); }
+  get(@Param('id') id: string) { return this.patients.get(id); }
 
-  @Perfis(Role.ADMIN)
-  @ApiBody({ description: 'Informe guardian para menores de 18 anos.', schema: { type: 'object', example: paciente } })
+  @Roles(Role.ADMIN)
+  @ApiBody({ description: 'Informe guardian para menores de 18 anos.', schema: { type: 'object', example: patient } })
   @Post()
   @Header('Cache-Control', 'no-store')
-  criar(@Body() corpo: unknown) { return this.pacientes.criar(corpo); }
+  create(@Body() body: unknown) { return this.patients.create(body); }
 
   @ApiBody({ schema: { type: 'object', example: { phone: '(85) 99999-9998' } } })
   @Patch(':id')
   @Header('Cache-Control', 'no-store')
-  atualizar(@Param('id') id: string, @Body() corpo: unknown) { return this.pacientes.atualizar(id, corpo); }
+  update(@Param('id') id: string, @Body() body: unknown) { return this.patients.update(id, body); }
 }

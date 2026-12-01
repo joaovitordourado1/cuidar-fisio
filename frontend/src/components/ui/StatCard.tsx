@@ -1,21 +1,21 @@
 import React from 'react';
 
-export interface PropriedadesCartaoIndicador {
-  rotulo: string;
-  valor: string | number;
-  legenda: string;
+export interface StatCardProps {
+  label: string;
+  value: string | number;
+  legend: string;
   icon: string;
 }
 
-export function CartaoIndicador({ rotulo: rotulo, valor: valor, legenda: legenda, icon }: PropriedadesCartaoIndicador) {
+export function StatCard({ label: label, value: value, legend: legend, icon }: StatCardProps) {
   return (
     <div className="stat">
       <div className="stat-top">
-        {rotulo}
+        {label}
         <span className="stat-icon">{icon}</span>
       </div>
-      <strong>{valor}</strong>
-      <small>{legenda}</small>
+      <strong>{value}</strong>
+      <small>{legend}</small>
     </div>
   );
 }
