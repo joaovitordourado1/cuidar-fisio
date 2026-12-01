@@ -89,10 +89,10 @@ As credenciais do Compose e `.env.example` são fictícias e exclusivamente loca
 
 O seed é repetível e cria dois profissionais e suas contas, um paciente, um pacote, dois atendimentos e duas avaliações, todos fictícios; ele não sobrescreve registros existentes. A parceira tem um atendimento confirmado com o paciente fictício e pode consultar seu histórico de avaliações. A migração de pacientes preserva cadastros antigos com campos pendentes: preencha-os antes de salvar uma edição. Como o seed inclui senhas conhecidas, só funciona no banco local `cuidar_demo` e fora de `NODE_ENV=production`:
 
-| Perfil | E-mail fictício | Senha fictícia |
+| Perfil | Nome de usuário fictício | Senha fictícia |
 | --- | --- | --- |
-| Administradora | `admin@example.test` | `CuidarDemo123!` |
-| Parceira | `parceira@example.test` | `CuidarDemo123!` |
+| Administradora | `admin` | `CuidarDemo123!` |
+| Parceira | `parceira` | `CuidarDemo123!` |
 
 As contas são apenas para desenvolvimento local; o seed não redefine a senha ou reativa uma conta existente. Para aplicar migrações existentes, execute `npm run db:migrate` dentro de `backend`. Após alterar `prisma/schema.prisma`, crie uma migração de desenvolvimento com `npm run db:migrate:dev -- --name nome_da_alteracao`, revise e versione o SQL, e rode `npm run db:generate`. Não use migrações de desenvolvimento em produção. Para verificar a base, execute `npm run build` e `npm test` em `backend`.
 

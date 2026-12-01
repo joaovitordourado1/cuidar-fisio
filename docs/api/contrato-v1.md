@@ -13,9 +13,9 @@ Este documento é o acordo para implementação paralela, versão `v1`. Estão i
 
 ## Autenticação
 
-`POST /auth/login` é público e recebe `{"email":"admin@example.test","password":"CuidarDemo123!"}`. Resposta `200`: `{"accessToken":"<token>","tokenType":"Bearer","expiresIn":900,"professional":{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo","role":"ADMIN"}}`. O seed local fornece essa conta e `parceira@example.test`, com a mesma senha fictícia; não use essas credenciais fora do banco local de demonstração.
+`POST /auth/login` é público e recebe `{"username":"admin","password":"CuidarDemo123!"}`. Resposta `200`: `{"accessToken":"<jwt>","tokenType":"Bearer","expiresIn":900,"professional":{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo","username":"admin","role":"ADMIN"}}`. O seed local fornece essa conta (`admin`) e `parceira`, com a mesma senha fictícia; não use essas credenciais fora do banco local de demonstração.
 
-O token é opaco, expira em 900 segundos e deve ser enviado como `Authorization: Bearer <token>` nas demais rotas, exceto saúde e login. Só seu hash é armazenado no servidor. `POST /auth/logout` invalida a sessão atual; `GET /auth/me` identifica a profissional. Ao expirar, faça novo login. Não persista o token em `localStorage`. Credenciais inválidas retornam `401` sem indicar se a conta existe; o login aceita até 10 tentativas por IP por minuto e retorna `429` ao exceder o limite. Esse limite é local a cada processo. HTTPS é necessário fora do ambiente local.
+O token de acesso é um **JWT (RFC 7519)** assinado com algoritmo explícito `HS256` (`sub`, `jti`, `username`, `role`, `iss`, `aud`, `iat`, `exp`), expira em 900 segundos (configurável por `JWT_EXPIRES_IN`) e deve ser enviado como `Authorization: Bearer <jwt>` nas demais rotas, exceto saúde e login. Em produção, `JWT_SECRET` é obrigatório com pelo menos 32 bytes. Somente o hash SHA-256 do token (vinculado ao `jti`) é armazenado no servidor em `AuthSession`, permitindo revogação imediata em `POST /auth/logout` e validação do estado atual da conta e perfil a cada requisição. `GET /auth/me` identifica a profissional autenticada (`id`, `name`, `username`, `role`). Ao expirar, faça novo login. Não persista o token em `localStorage`. Credenciais inválidas retornam `401` sem indicar se o usuário existe; o login aceita até 10 tentativas por IP por minuto e retorna `429` ao exceder o limite. Esse limite é local a cada processo. HTTPS é necessário fora do ambiente local.
 
 Rotas são privadas por padrão. Cada novo recurso privado deve declarar seus perfis com `@Roles(...)`; sem uma política explícita, a API nega acesso mesmo ao usuário autenticado. A sessão é validada no banco a cada requisição, então a desativação da conta e alterações de perfil têm efeito imediato. O módulo financeiro futuro deve manter a restrição `@Roles(Role.ADMIN)` no servidor e proteger todas as respostas, exportações e operações financeiras.
 
@@ -35,7 +35,7 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 | --- | --- | --- |
 | `GET /health` | API e conexão com banco; pública; **já implementada** | `200 {"status":"ok","database":"ok"}`; falha `503 SERVICE_UNAVAILABLE` |
 | `POST /auth/login` | Iniciar acesso; pública | `200`, conforme seção de autenticação |
-| `GET /auth/me` | Identificar profissional autenticada | `200 {"id":"<uuid>","name":"Profissional Demo","role":"ADMIN"}` |
+| `GET /auth/me` | Identificar profissional autenticada pelo JWT | `200 {"id":"<uuid>","name":"Profissional Demo","username":"admin","role":"ADMIN"}` |
 | `POST /auth/logout` | Encerrar a sessão atual | `204`, sem corpo |
 | `GET /finance` | Ponto protegido; funcionalidade financeira ainda não implementada | `403` para parceira; `501` para administradora |
 | `GET /patients?page=1&limit=20` | Listar pacientes | `200 {"items":[{"id":"33333333-3333-4333-8333-333333333333","name":"Paciente Exemplo"}],"page":1,"limit":20,"hasMore":false}` |
