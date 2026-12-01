@@ -44,6 +44,7 @@ test('trocar de conta limpa o filtro e ignora respostas pendentes da conta anter
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('CONECTADO À API')).toBeVisible();
 
+  await page.getByLabel('Escolher data').fill('2025-01-06');
   let releaseResponse!: () => void;
   let requestStarted!: () => void;
   const responseGate = new Promise<void>((resolve) => { releaseResponse = resolve; });
@@ -72,6 +73,7 @@ test('trocar de conta limpa o filtro e ignora respostas pendentes da conta anter
   await delayedResponse;
   await page.unrouteAll({ behavior: 'wait' });
   await expect(page.locator('.stat').filter({ hasText: 'Agendamentos' }).locator('strong')).toHaveText('0');
+  await expect(page.getByLabel('Escolher data')).toHaveValue('2026-12-01');
   await expect(page.getByLabel('Filtrar por profissional')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Role de acesso' }).click();

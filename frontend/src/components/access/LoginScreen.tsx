@@ -25,6 +25,7 @@ export function LoginScreen({ onLogin, onDemo, expired = false, onExit }: {
       <section className="panel login-panel">
         <h1>Cuidar</h1>
         <p>{expired ? 'Sua sessão expirou. Entre novamente para continuar.' : 'Entre para acessar a sua conta.'}</p>
+        {expired && <p>Rascunhos clínicos ficam guardados nesta página para a mesma conta e não são enviados automaticamente. Encerrar a sessão ou entrar em outra conta descarta os rascunhos.</p>}
         <form onSubmit={submit}>
           <FormField label="E-mail" htmlFor="login-email">
             <input id="login-email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />

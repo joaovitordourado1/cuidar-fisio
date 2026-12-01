@@ -16,6 +16,7 @@ import type {
 import { saveAppointmentToApi } from '../lib/save-appointment';
 import { saveLocalAppointment, changeLocalStatus } from '../demo/local-agenda';
 import { agendaApi, clinicalApi, expireSession, onSessionExpired } from '../lib/api';
+import type { ClinicalDraftStore } from '../lib/clinical-drafts';
 import {
   DEFAULT_TIME_ZONE,
   extractLocalCivilDate,
@@ -50,6 +51,11 @@ function patientFromApi(p: ClinicalPatient): DemoPatient {
     plan: 'Particular', used: 0, total: 0, paid: false };
 }
 
+function initialSelectedDate() {
+  const now = new Date();
+  return toIsoDate(now.getDay() === 0 || now.getDay() === 6 ? getMonday(now) : now);
+}
+
 export function CuidarApp() {
   const [showLogin, setShowLogin] = useState(true);
   const [recordInitial, setRecordInitial] = useState<string | null>(null);
@@ -60,17 +66,15 @@ export function CuidarApp() {
 
   const [token, setToken] = useState<string | null>(null);
   const activeToken = useRef<string | null>(null);
+  const loginGeneration = useRef(0);
+  const clinicalDrafts = useRef<ClinicalDraftStore>(new Map());
   const [sessionDeadline, setSessionDeadline] = useState<number | null>(null);
   const [sessionLocked, setSessionLocked] = useState(false);
   const [apiOnline, setApiOnline] = useState(false);
   const [loadingAgenda, setLoadingAgenda] = useState(false);
   const [userCurrent, setUserCurrent] = useState<AuthProfessional>(DEMO_ADMIN);
 
-  const [dataSelected, setDataSelected] = useState<string>(() => {
-    const now = new Date();
-    const target = now.getDay() === 0 || now.getDay() === 6 ? getMonday(now) : now;
-    return toIsoDate(target);
-  });
+  const [dataSelected, setDataSelected] = useState<string>(initialSelectedDate);
   const [professionalFilter, setFilterProfessional] = useState<string>('');
 
   const [sessions, setSessions] = useState<ApiSession[]>(INITIAL_SESSIONS);
@@ -124,7 +128,7 @@ export function CuidarApp() {
         );
         setSessions(response.items);
       } finally {
-        setLoadingAgenda(false);
+        if (activeToken.current === tokenActive) setLoadingAgenda(false);
       }
     },
     [],
@@ -132,18 +136,22 @@ export function CuidarApp() {
 
   const loginToApi = useCallback(
     async (email: string, password: string) => {
+      const generation = ++loginGeneration.current;
       const loginStartedAt = Date.now();
       const loginRes = await agendaApi.login(email, password);
       const sameAccount = apiOnline && loginRes.professional.id === userCurrent.id;
       const appliedFilter = sameAccount && loginRes.professional.role === 'ADMIN' ? professionalFilter : '';
+      const appliedDate = sameAccount ? dataSelected : initialSelectedDate();
       let patientsResponse, professionalsResponse, packagesResponse, weekResponse;
       try {
+        if (generation !== loginGeneration.current) throw new Error('Solicitação de acesso substituída.');
         [patientsResponse, professionalsResponse, packagesResponse, weekResponse] = await Promise.all([
           agendaApi.listPatients(loginRes.accessToken),
           agendaApi.listProfessionals(loginRes.accessToken),
           agendaApi.listPackages(loginRes.accessToken),
-          agendaApi.listSessionsByWeek(loginRes.accessToken, dataSelected, DEFAULT_TIME_ZONE, appliedFilter || undefined),
+          agendaApi.listSessionsByWeek(loginRes.accessToken, appliedDate, DEFAULT_TIME_ZONE, appliedFilter || undefined),
         ]);
+        if (generation !== loginGeneration.current) throw new Error('Solicitação de acesso substituída.');
       } catch (error) {
         await agendaApi.logout(loginRes.accessToken).catch(() => undefined);
         throw error;
@@ -151,8 +159,13 @@ export function CuidarApp() {
       const previousToken = activeToken.current;
       activeToken.current = loginRes.accessToken;
       if (previousToken && previousToken !== loginRes.accessToken) expireSession(previousToken);
+      setFilterProfessional(appliedFilter);
+      if (loginRes.professional.role === 'PARTNER' && sectionActive === 'Financeiro') setSectionActive('Agenda');
       if (!sameAccount) {
-        setFilterProfessional('');
+        clinicalDrafts.current = new Map();
+        setDataSelected(appliedDate);
+        setLoadingAgenda(false);
+        setMenuSidebarOpen(false);
         setSectionActive('Agenda');
         setRecordInitial(null);
         setAssessments({});
@@ -173,7 +186,7 @@ export function CuidarApp() {
       setShowLogin(false);
       showToast(`Conectada como ${loginRes.professional.name}.`);
     },
-    [apiOnline, userCurrent.id, professionalFilter, dataSelected, showToast],
+    [apiOnline, userCurrent.id, professionalFilter, dataSelected, sectionActive, showToast],
   );
 
   const changeDataSelected = async (nextDate: string) => {
@@ -269,6 +282,8 @@ export function CuidarApp() {
   };
 
   const resetDemo = () => {
+    loginGeneration.current++;
+    clinicalDrafts.current = new Map();
     const previousToken = activeToken.current;
     activeToken.current = null;
     if (previousToken) expireSession(previousToken);
@@ -286,6 +301,9 @@ export function CuidarApp() {
     setEvolutions([]);
     setRecordInitial(null);
     setFilterProfessional('');
+    setDataSelected(initialSelectedDate());
+    setLoadingAgenda(false);
+    setMenuSidebarOpen(false);
     setSectionActive('Agenda');
   };
 
@@ -312,7 +330,7 @@ export function CuidarApp() {
       setSessions(week.items);
       showToast('Dados atualizados pela API.');
     } catch {
-      showToast('Não foi possível atualizar os dados pela API.');
+      if (activeToken.current === token) showToast('Não foi possível atualizar os dados pela API.');
     }
   };
 
@@ -373,7 +391,8 @@ export function CuidarApp() {
 
         {sectionActive === 'Pacientes' && (
           <PatientsWorkspace
-            key={token ?? 'demonstracao'}
+            key={apiOnline ? userCurrent.id : 'demonstracao'}
+            clinicalDrafts={clinicalDrafts.current}
             clinicalToken={apiOnline ? token : null}
             recordInitial={recordInitial}
             patients={patients}
