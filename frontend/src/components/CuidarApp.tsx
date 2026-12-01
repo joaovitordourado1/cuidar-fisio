@@ -15,7 +15,7 @@ import type {
 } from '../types/agenda';
 import { salvarAgendamentoNaApi } from '../lib/salvar-agendamento';
 import { salvarAgendamentoLocal, alterarStatusLocal } from '../demonstracao/agenda-local';
-import { apiAgenda } from '../lib/api';
+import { apiAgenda, apiClinica } from '../lib/api';
 import {
   FUSO_HORARIO_PADRAO,
   extrairDataCivilLocal,
@@ -27,6 +27,7 @@ import { EstruturaAplicacao, SecaoNavegacao } from './layout/AppShell';
 import { VisaoAgenda } from './agenda/AgendaView';
 import { ModalAutenticacao } from './access/AuthModal';
 import { AreaPacientes } from './workspaces/AreaPacientes';
+import type { PacienteClinico } from '../types/clinica';
 import { AreaProntuarios } from './workspaces/AreaProntuarios';
 import { AreaFinanceira } from './workspaces/AreaFinanceira';
 import { AreaRelatorios } from './workspaces/AreaRelatorios';
@@ -42,7 +43,14 @@ import {
   PACIENTES_DEMONSTRATIVOS_INICIAIS,
 } from '../demonstracao/dados';
 
+function pacienteDaApi(p: PacienteClinico): PacienteDemonstrativo {
+  return { id: p.id, name: p.name, birth: p.birthDate ?? '', cpf: p.cpf ?? '',
+    phone: p.phone ?? '', responsible: p.guardian ?? '', address: p.address ?? '',
+    plan: 'Particular', used: 0, total: 0, paid: false };
+}
+
 export function CuidarApp() {
+  const [fichaInicial, definirFichaInicial] = useState<string | null>(null);
   const [secaoAtiva, definirSecaoAtiva] = useState<SecaoNavegacao>('Agenda');
   const [menuLateralAberto, definirMenuLateralAberto] = useState(false);
   const [modalAutenticacaoAberto, definirModalAutenticacaoAberto] = useState(false);
@@ -98,7 +106,7 @@ export function CuidarApp() {
   );
 
   const autenticarNaApi = useCallback(
-    async (email: string, senha: string, silencioso = false) => {
+    async (email: string, senha: string) => {
       const respostaLogin = await apiAgenda.entrar(email, senha);
       if (
         respostaLogin.professional.role === 'PARTNER' &&
@@ -118,45 +126,19 @@ export function CuidarApp() {
       definirUsuarioAtual(respostaLogin.professional);
       definirApiOnline(true);
 
-      if (respostaPacientes.items.length > 0) {
-        definirPacientes((anterior) => {
-          const idsExistentes = new Set(anterior.map((p) => p.id));
-          const extra: PacienteDemonstrativo[] = respostaPacientes.items
-            .filter((p) => !idsExistentes.has(p.id))
-            .map((p) => ({
-              id: p.id,
-              name: p.name,
-              birth: '2019-05-10',
-              cpf: '',
-              phone: '',
-              responsible: '',
-              address: 'Irecê - BA',
-              plan: 'Particular',
-              used: 0,
-              total: 10,
-              paid: true,
-            }));
-          return [...anterior, ...extra];
-        });
-      }
+      definirPacientes(respostaPacientes.items.map((p) => pacienteDaApi({
+        ...p, birthDate: null, cpf: null, phone: null, address: null, guardian: null,
+      })));
+      definirFichaInicial(null);
+      definirSessoes([]);
       definirProfissionais(respostaProfissionais.items);
 
       const filtroUtilizado = respostaLogin.professional.role === 'PARTNER' ? '' : filtroProfissional;
       await buscarSemanaNaApi(respostaLogin.accessToken, dataSelecionada, filtroUtilizado);
-      if (!silencioso) {
-        mostrarAviso(`Conectada como ${respostaLogin.professional.name}.`);
-      }
+      mostrarAviso(`Conectada como ${respostaLogin.professional.name}.`);
     },
     [secaoAtiva, buscarSemanaNaApi, filtroProfissional, dataSelecionada, mostrarAviso],
   );
-
-  // Auto-conecta na API local ao iniciar se o backend estiver rodando
-  useEffect(() => {
-    void autenticarNaApi('admin@example.test', 'CuidarDemo123!', true).catch(() => {
-      definirApiOnline(false);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const alterarDataSelecionada = async (proximaData: string) => {
     definirDataSelecionada(proximaData);
@@ -259,7 +241,7 @@ export function CuidarApp() {
     <>
       <EstruturaAplicacao
         secaoAtiva={secaoAtiva}
-        aoSelecionarSecao={definirSecaoAtiva}
+        aoSelecionarSecao={(secao) => { definirFichaInicial(null); definirSecaoAtiva(secao); }}
         nomeUsuario={usuarioAtual.name}
         perfilUsuario={usuarioAtual.role}
         rotuloConexao={apiOnline ? 'CONECTADO À API' : 'MODO DEMONSTRAÇÃO'}
@@ -311,20 +293,29 @@ export function CuidarApp() {
 
         {secaoAtiva === 'Pacientes' && (
           <AreaPacientes
+            key={token ?? 'demonstracao'}
+            tokenClinico={apiOnline ? token : null}
+            fichaInicial={fichaInicial}
             pacientes={pacientes}
             sessoes={sessoes}
             pacotes={pacotes}
             avaliacoes={avaliacoes}
             evolucoes={evolucoes}
             perfilUsuario={usuarioAtual.role}
-            aoSalvarPaciente={(paciente) => {
-              definirPacientes((anterior) => {
-                const existe = anterior.some((p) => p.id === paciente.id);
-                return existe
-                  ? anterior.map((p) => (p.id === paciente.id ? paciente : p))
-                  : [...anterior, paciente];
-              });
-              mostrarAviso('Paciente salvo.');
+            aoSalvarPaciente={async (paciente, idExistente) => {
+              const salvo = token && apiOnline ? pacienteDaApi(await apiClinica.salvarPaciente(token, {
+                name: paciente.name, birthDate: paciente.birth, cpf: paciente.cpf, phone: paciente.phone,
+                address: paciente.address, guardian: paciente.responsible.trim() || null,
+              }, idExistente)) : paciente;
+              definirPacientes((anterior) => anterior.some((p) => p.id === salvo.id)
+                ? anterior.map((p) => (p.id === salvo.id ? salvo : p))
+                : [...anterior, salvo]);
+              if (apiOnline) {
+                definirPacientesDaApi((anterior) => [
+                  ...anterior.filter((p) => p.id !== salvo.id), { id: salvo.id, name: salvo.name },
+                ]);
+              }
+              mostrarAviso(apiOnline ? 'Paciente salvo na API.' : 'Paciente salvo no modo demonstração.');
             }}
             aoCriarPacote={async (dadosPacote) => {
               if (token && apiOnline) {
@@ -373,8 +364,9 @@ export function CuidarApp() {
         {secaoAtiva === 'Prontuários' && (
           <AreaProntuarios
             patients={pacientes}
-            evolutions={evolucoes}
-            onOpenPatient={() => definirSecaoAtiva('Pacientes')}
+            evolutions={apiOnline ? [] : evolucoes}
+            conectado={apiOnline}
+            onOpenPatient={(id) => { definirFichaInicial(id); definirSecaoAtiva('Pacientes'); }}
           />
         )}
 
@@ -442,6 +434,14 @@ export function CuidarApp() {
             }
             definirToken(null);
             definirApiOnline(false);
+            definirUsuarioAtual(ADMIN_DEMONSTRATIVA);
+            definirPacientes(PACIENTES_DEMONSTRATIVOS_INICIAIS);
+            definirPacientesDaApi([]);
+            definirSessoes(SESSOES_INICIAIS);
+            definirPacotes(PACOTES_INICIAIS);
+            definirFichaInicial(null);
+            definirFiltroProfissional('');
+            definirSecaoAtiva('Agenda');
             mostrarAviso('Sessão encerrada na API.');
           }}
           aoAlternarPerfilDemonstrativo={alternarPerfilDemonstrativo}

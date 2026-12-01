@@ -8,10 +8,12 @@ export function AreaProntuarios({
   patients: pacientes,
   evolutions: evolucoes,
   onOpenPatient: aoAbrirPaciente,
+  conectado = false,
 }: {
   patients: PacienteDemonstrativo[];
   evolutions: EvolucaoDemonstrativa[];
-  onOpenPatient: () => void;
+  onOpenPatient: (id: string) => void;
+  conectado?: boolean;
 }) {
   return (
     <>
@@ -21,12 +23,12 @@ export function AreaProntuarios({
         subtitulo="Avaliações e evoluções reunidas em um só lugar."
       />
       <div className="notice">
-        Demonstração com dados fictícios. Selecione um paciente na aba Pacientes para visualizar ou
-        registrar avaliações e evoluções clínicas.
+        {conectado ? 'Abra a ficha para consultar ou registrar avaliações e evoluções na API.' :
+          'Demonstração com dados fictícios. Abra uma ficha para experimentar o prontuário.'}
       </div>
       <Painel
         titulo="Prontuários dos pacientes"
-        subtitulo={`${evolucoes.length} evolução(ões) registradas`}
+        subtitulo={conectado ? `${pacientes.length} paciente(s) na API` : `${evolucoes.length} evolução(ões) demonstrativas`}
       >
         <div className="simple-list">
           {pacientes.map((p) => (
@@ -35,10 +37,10 @@ export function AreaProntuarios({
               <div className="grow">
                 <b>{p.name}</b>
                 <p>
-                  {evolucoes.filter((ev) => ev.pid === p.id).length} evolução(ões) · {p.plan}
+                  {conectado ? 'Consultar prontuário' : `${evolucoes.filter((ev) => ev.pid === p.id).length} evolução(ões) · ${p.plan}`}
                 </p>
               </div>
-              <Botao variante="link" onClick={aoAbrirPaciente}>
+              <Botao variante="link" onClick={() => aoAbrirPaciente(p.id)}>
                 Abrir ficha →
               </Botao>
             </div>
