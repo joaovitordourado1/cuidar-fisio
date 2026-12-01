@@ -8,3 +8,11 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 - Próximo: verificar a base e integrar `refactor/english-naming` à `main` conforme plano, preservando o outro worktree; iniciar `test/functional-workflow-harness`.
 - Ambiente observado: Node 26.13.1; backend exige Node 22.12–22.x. PostgreSQL do Compose estava desligado. Validar com Node 22 antes de declarar checks oficiais concluídos.
 - Cada branch funcional deve registrar aqui os testes reais executados, limitações e os achados resolvidos.
+
+## Registro de execução
+
+- `1221a55` (`docs/plano-estabilizacao`): plano, auditoria e orientações persistidos; README, contrato da API, arquitetura, apresentação, backlog, decisões e requisitos reconciliados com o estado atual.
+- `test/functional-workflow-harness`: branch iniciada sobre a base de documentação, temporariamente empilhada sobre `refactor/english-naming`; `main` permanece em outro worktree, não foi alterada. A integração prevista ainda precisa ser revisada e concluída antes de integrar esta branch.
+- Verificações na base com Node 22.23.3: testes frontend (3) e backend (13), typecheck frontend e builds frontend/backend passaram; `bash -n subir` passou. Integração com PostgreSQL não foi executada: a porta 55432 pertence ao container `cuidar-qa-dot-db-1`. Não alterar esse container; criar banco de testes isolado em outra porta.
+- Primeiro commit do harness: Vitest, Testing Library e jsdom configurados; dois testes de interação do diálogo passaram. O comando separado é `npm run test:components`.
+- Pendências da etapa 1: fixtures Playwright e banco isolado, CI, integração da base e PR; registrar resultados antes de declarar etapa concluída. Os 35 achados permanecem pendentes.
