@@ -4,8 +4,8 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 
 - Base examinada: `refactor/english-naming`, commit `2dcf8ef`; `main` está em outro worktree em `1b16578`.
 - Auditoria original: 35 achados e quatro lacunas em `auditoria-funcional.md`.
-- Estado: etapa 1 de infraestrutura de testes em andamento. Nenhum dos 35 achados foi declarado resolvido.
-- Próximo: concluir a etapa 1, revisar e integrar as branches empilhadas, preservando o outro worktree, e depois iniciar o isolamento do modo demonstração.
+- Estado: etapa 1 integrada pelo PR #27; etapa 2 (`fix/application-mode-isolation`) em validação para integração. Os achados 1, 2, 33 e 34 foram corrigidos na branch e aguardam integração.
+- Próximo: abrir PR da etapa 2, acompanhar os checks e integrá-la antes de iniciar `fix/auth-session-isolation` a partir da main atualizada.
 - Ambiente observado: Node 26.13.1; backend exige Node 22.12–22.x. PostgreSQL do Compose estava desligado. Validar com Node 22 antes de declarar checks oficiais concluídos.
 - Cada branch funcional deve registrar aqui os testes reais executados, limitações e os achados resolvidos.
 
@@ -26,5 +26,7 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 - `b2be4c6`: integrada `origin/main` em `test/functional-workflow-harness`; o refactor já estava integrado remotamente e a versão remota acrescentava Compose completo. Após a integração, dois testes E2E passaram novamente em banco descartável; testes unitários frontend/backend e de componentes passaram. A main local no outro worktree permanece intocada.
 
 - PR #27 integrado à main remota (`32cbc4e`), com os dois checks do GitHub Actions aprovados. A branch `fix/application-mode-isolation` parte dessa base.
-- Entrada explícita: tela inicial de login e botão separado para demonstração; identificação do modo visível em 360 px. Componentes: 4 testes passaram; E2E: 3 cenários passaram com PostgreSQL descartável; typecheck passou. O item 33 está resolvido; 1, 2 e 34 ainda dependem dos próximos commits.
-- Recarregamento conectado busca pacientes, profissionais, pacotes e agenda da API, sem usar dados demo; falha é informada. Restauração demo reinicia também avaliações e evoluções e retorna à agenda. Cinco testes E2E passaram, incluindo regressões dos achados 1 e 34, em banco isolado. Esses dois achados estão resolvidos nesta branch, pendentes de integração.
+- `c66ccf3`: tela inicial de login e botão separado para demonstração; identificação do modo visível em 360 px. Componentes: 4 testes passaram; E2E: 3 cenários passaram com PostgreSQL descartável; typecheck passou. O item 33 foi corrigido, pendente de integração.
+- `096f092`: recarregamento conectado busca pacientes, profissionais, pacotes e agenda da API, sem usar dados demo; falha é informada. Restauração demo reinicia também avaliações e evoluções e retorna à agenda. Cinco testes E2E passaram, incluindo regressões dos achados 1 e 34, em banco isolado. Esses dois achados foram corrigidos, pendentes de integração.
+- `fix: remove fabricated finance data from connected mode`: o financeiro conectado informa indisponibilidade, sem lançamentos ou situação financeira presumida dos pacientes; a demonstração identifica seus valores como fictícios. Achado 2 corrigido nesta branch, pendente de integração. A API segue protegida e retorna `501` para administradora e `403` para parceira, sem mudança de contrato.
+- Validação local com Node 22.23.3: sete testes E2E passaram em PostgreSQL descartável, incluindo os modos conectado e demonstração; três testes unitários frontend e quatro testes de componentes passaram; builds frontend e backend e typecheck frontend passaram. O primeiro typecheck, concorrente com a inicialização do Next.js, falhou ao encontrar arquivos temporários `.next/types` sendo recriados; repetido após o build, passou. `git diff --check` passou. Checks remotos ainda não executados para esta branch.

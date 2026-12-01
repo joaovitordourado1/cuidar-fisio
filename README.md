@@ -124,7 +124,7 @@ npm ci
 npm run dev
 ```
 
-Acesse <http://localhost:3000> e entre com uma das contas fictícias do seed. Para explorar dados fictícios sem conexão, escolha **Entrar na demonstração**. No modo conectado, cadastro, agenda, frequência, saldo e prontuário usam a API. Após recarregar, entre novamente: o token fica em memória, enquanto os registros permanecem no PostgreSQL. O financeiro completo ainda não está implementado e será entregue conforme o plano de estabilização. O protótipo estático original permanece disponível caso desejado com `python3 -m http.server 8000 --directory frontend`.
+Acesse <http://localhost:3000> e entre com uma das contas fictícias do seed. Para explorar dados fictícios sem conexão, escolha **Entrar na demonstração**. No modo conectado, cadastro, agenda, frequência, saldo e prontuário usam a API. Após recarregar, entre novamente: o token fica em memória, enquanto os registros permanecem no PostgreSQL. O financeiro conectado informa que está indisponível; os valores e situações de pagamento exibidos no financeiro da demonstração são fictícios. O financeiro completo será entregue conforme o plano de estabilização. O protótipo estático original permanece disponível caso desejado com `python3 -m http.server 8000 --directory frontend`.
 
 ## Uso deste repositório
 

@@ -406,7 +406,12 @@ export function CuidarApp() {
         )}
 
         {sectionActive === 'Financeiro' && userCurrent.role === 'ADMIN' && (
-          <FinanceWorkspace ledger={INITIAL_ENTRIES} patients={patients} />
+          apiOnline ? (
+            <section className="panel detail-section">
+              <h1>Financeiro</h1>
+              <p>O controle financeiro ainda não está disponível na conta conectada.</p>
+            </section>
+          ) : <FinanceWorkspace ledger={INITIAL_ENTRIES} patients={patients} />
         )}
 
         {sectionActive === 'Relatórios' && (

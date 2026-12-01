@@ -75,3 +75,26 @@ test('restaurar demonstração remove evoluções criadas durante o uso', async 
   await page.getByRole('button', { name: 'Evoluções', exact: true }).click();
   await expect(page.getByText('Nenhuma evolução registrada.')).toBeVisible();
 });
+
+test('financeiro conectado informa indisponibilidade sem exibir valores demonstrativos', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('E-mail').fill('admin-e2e@example.test');
+  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByRole('button', { name: /Financeiro/ }).click();
+  await expect(page.getByText('O controle financeiro ainda não está disponível na conta conectada.')).toBeVisible();
+  await expect(page.getByText('Lançamentos financeiros')).toHaveCount(0);
+  await expect(page.getByText('Pacotes dos pacientes')).toHaveCount(0);
+  await expect(page.getByText('Repasse parcial da clínica')).toHaveCount(0);
+  await page.getByRole('button', { name: /Pacientes/ }).click();
+  await page.getByRole('button', { name: /Novo paciente/ }).click();
+  await expect(page.getByText('Situação do pacote')).toHaveCount(0);
+});
+
+test('financeiro da demonstração identifica valores fictícios', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Entrar na demonstração' }).click();
+  await page.getByRole('button', { name: /Financeiro/ }).click();
+  await expect(page.getByText('Demonstração com valores fictícios. O controle financeiro da conta conectada ainda não está disponível.')).toBeVisible();
+  await expect(page.getByText('Repasse parcial da clínica')).toBeVisible();
+});
