@@ -11,7 +11,8 @@
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
-    "test:components": "vitest run"
+    "test:components": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "next": "15.5.15",
@@ -19,6 +20,7 @@
     "react-dom": "19.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",

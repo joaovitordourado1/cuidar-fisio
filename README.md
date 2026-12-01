@@ -114,3 +114,7 @@ Acesse <http://localhost:3000>, abra **Perfil de acesso** e use **Entrar na API*
 Para consultar a proposta, leia os arquivos Markdown no GitHub ou clone o repositório com Git. O protótipo permite explorar a interface e as funções de demonstração descritas acima.
 
 O histórico utiliza `main` como branch principal; mudanças futuras podem ser feitas em branches curtas e registradas com commits como `docs: ...`, `feat: ...` e `fix: ...`. Não inclua dados reais de pacientes, credenciais ou arquivos clínicos neste repositório.
+
+### Testes de interface e ponta a ponta
+
+Com Node 22, execute `npm run test:components` em `frontend/` para testes de componentes. Para o teste completo, instale dependências nas duas aplicações, gere o Prisma (`npm run db:generate` em `backend/`) e instale o navegador (`npx playwright install chromium` em `frontend/`). Depois execute `./scripts/test-e2e` na raiz. O comando cria um PostgreSQL descartável `cuidar_test` em porta aleatória, aplica migrações e carrega somente dados fictícios; frontend e API usam portas exclusivas. O container é removido ao terminar. Não utilize dados reais nos testes.

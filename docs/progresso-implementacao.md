@@ -4,8 +4,8 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 
 - Base examinada: `refactor/english-naming`, commit `2dcf8ef`; `main` está em outro worktree em `1b16578`.
 - Auditoria original: 35 achados e quatro lacunas em `auditoria-funcional.md`.
-- Estado: documentação de continuidade e revisão de documentos em andamento. Nenhum dos 35 achados foi declarado resolvido.
-- Próximo: verificar a base e integrar `refactor/english-naming` à `main` conforme plano, preservando o outro worktree; iniciar `test/functional-workflow-harness`.
+- Estado: etapa 1 de infraestrutura de testes em andamento. Nenhum dos 35 achados foi declarado resolvido.
+- Próximo: concluir a etapa 1, revisar e integrar as branches empilhadas, preservando o outro worktree, e depois iniciar o isolamento do modo demonstração.
 - Ambiente observado: Node 26.13.1; backend exige Node 22.12–22.x. PostgreSQL do Compose estava desligado. Validar com Node 22 antes de declarar checks oficiais concluídos.
 - Cada branch funcional deve registrar aqui os testes reais executados, limitações e os achados resolvidos.
 
@@ -19,3 +19,5 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 
 - Testes de integração iniciais: 43 de 53 passaram; falhas de agenda e recorrência decorreram de datas fixas já passadas. Os dois testes agora fixam seu relógio no contexto de teste; 53 de 53 passaram em PostgreSQL `cuidar_test` descartável, na porta dinâmica 32768, sem tocar no container da porta 55432.
 - `npm audit --omit=dev`: 3 vulnerabilidades de produção apontadas nas dependências existentes (Next.js/PostCSS/sharp; 1 crítica, 2 altas). Atualização e nova auditoria pendentes; não significa que a exploração seja possível neste aplicativo.
+
+- Fixtures E2E: Playwright executa frontend e API reais com duas contas e paciente fictícios, em PostgreSQL descartável e portas independentes. Com Node 22, os dois cenários passaram: login da administradora e persistência de avaliação da parceira após novo acesso. Comando: `./scripts/test-e2e`; não utiliza o banco da aplicação.

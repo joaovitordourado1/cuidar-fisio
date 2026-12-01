@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")/.."
+# Container sem volume persistente e com porta aleatória, sempre removido ao terminar.
+container="cuidar-e2e-${RANDOM}-$$"
+cleanup() { docker rm -f "$container" >/dev/null 2>&1 || true; }
+trap cleanup EXIT INT TERM
+docker run -d --rm --name "$container" -e POSTGRES_DB=cuidar_test -e POSTGRES_USER=cuidar_test -e POSTGRES_PASSWORD=cuidar_test_local -p 127.0.0.1::5432 postgres:16-alpine >/dev/null
+for ((i=0; i<60; i++)); do
+  if docker exec "$container" pg_isready -U cuidar_test -d cuidar_test >/dev/null 2>&1; then break; fi
+  if (( i == 59 )); then echo 'PostgreSQL de teste não iniciou.' >&2; exit 1; fi
+  sleep 1
+done
+db_port=$(docker port "$container" 5432/tcp | sed 's/.*://')
+export DATABASE_URL="postgresql://cuidar_test:cuidar_test_local@127.0.0.1:${db_port}/cuidar_test?schema=public"
+read -r CUIDAR_E2E_API_PORT CUIDAR_E2E_WEB_PORT < <(node - <<'JS'
+const net = require('node:net');
+const first = net.createServer();
+first.listen(0, '127.0.0.1', () => {
+  const second = net.createServer();
+  second.listen(0, '127.0.0.1', () => {
+    console.log(first.address().port, second.address().port);
+    first.close(); second.close();
+  });
+});
+JS
+)
+export CUIDAR_E2E_API_PORT CUIDAR_E2E_WEB_PORT
+npm --prefix backend run db:migrate
+npm --prefix backend run build
+node backend/test/e2e-seed.cjs
+npm --prefix frontend run test:e2e
