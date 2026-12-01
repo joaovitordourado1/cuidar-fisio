@@ -26,6 +26,8 @@ import {
 import { AppShell, SectionNavigation } from './layout/AppShell';
 import { AgendaView } from './agenda/AgendaView';
 import { AuthModal } from './access/AuthModal';
+import { LoginScreen } from './access/LoginScreen';
+import { getJwtRemainingMs } from '../lib/jwt';
 import { PatientsWorkspace } from './workspaces/PatientsWorkspace';
 import type { ClinicalPatient } from '../types/clinical';
 import { MedicalRecordsWorkspace } from './workspaces/MedicalRecordsWorkspace';
@@ -57,7 +59,10 @@ export function CuidarApp() {
   const [messageNotice, setMessageNotice] = useState<string | null>(null);
 
   const [token, setToken] = useState<string | null>(null);
+  const [tokenExpiresAt, setTokenExpiresAt] = useState<number | null>(null);
   const [apiOnline, setApiOnline] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const [loadingAgenda, setLoadingAgenda] = useState(false);
   const [userCurrent, setUserCurrent] = useState<AuthProfessional>(DEMO_ADMIN);
 
@@ -105,9 +110,39 @@ export function CuidarApp() {
     [],
   );
 
+  const resetClientSession = useCallback((notice?: string) => {
+    setToken(null);
+    setTokenExpiresAt(null);
+    setApiOnline(false);
+    setDemoMode(false);
+    setModalAuthOpen(false);
+    setUserCurrent(DEMO_ADMIN);
+    setPatients(INITIAL_DEMO_PATIENTS);
+    setPatientsFromApi([]);
+    setSessions(INITIAL_SESSIONS);
+    setPackages(INITIAL_PACKAGES);
+    setRecordInitial(null);
+    setFilterProfessional('');
+    setSectionActive('Agenda');
+    if (notice) setLoginNotice(notice);
+  }, []);
+
+  useEffect(() => {
+    if (!token || !tokenExpiresAt) return;
+    const remainingMs = tokenExpiresAt - Date.now();
+    if (remainingMs <= 0) {
+      resetClientSession('Sua sessão JWT expirou. Faça login novamente.');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      resetClientSession('Sua sessão JWT expirou. Faça login novamente.');
+    }, remainingMs);
+    return () => window.clearTimeout(timer);
+  }, [token, tokenExpiresAt, resetClientSession]);
+
   const loginToApi = useCallback(
-    async (email: string, password: string) => {
-      const loginRes = await agendaApi.login(email, password);
+    async (username: string, password: string) => {
+      const loginRes = await agendaApi.login(username, password);
       if (
         loginRes.professional.role === 'PARTNER' &&
         sectionActive === 'Financeiro'
@@ -120,11 +155,15 @@ export function CuidarApp() {
         agendaApi.listProfessionals(loginRes.accessToken),
         agendaApi.listPackages(loginRes.accessToken).catch(() => ({ items: [] })),
       ]);
+      const remainingMs = getJwtRemainingMs(loginRes.accessToken, loginRes.expiresIn);
       setPatientsFromApi(patientsResponse.items);
       setPackages(packagesResponse.items);
       setToken(loginRes.accessToken);
+      setTokenExpiresAt(Date.now() + remainingMs);
       setUserCurrent(loginRes.professional);
       setApiOnline(true);
+      setDemoMode(false);
+      setLoginNotice(null);
 
       setPatients(patientsResponse.items.map((p) => patientFromApi({
         ...p, birthDate: null, cpf: null, phone: null, address: null, guardian: null,
@@ -237,6 +276,22 @@ export function CuidarApp() {
     name: p.name,
   }));
 
+  if (!apiOnline && !demoMode) {
+    return (
+      <LoginScreen
+        initialNotice={loginNotice}
+        onLogin={async (username, password) => {
+          await loginToApi(username, password);
+        }}
+        onEnterDemoMode={() => {
+          setDemoMode(true);
+          setLoginNotice(null);
+          showToast('Modo demonstração offline ativado.');
+        }}
+      />
+    );
+  }
+
   return (
     <>
       <AppShell
@@ -244,7 +299,7 @@ export function CuidarApp() {
         onSelectSection={(section) => { setRecordInitial(null); setSectionActive(section); }}
         nameUser={userCurrent.name}
         roleUser={userCurrent.role}
-        labelConnection={apiOnline ? 'CONECTADO À API' : 'MODO DEMONSTRAÇÃO'}
+        labelConnection={apiOnline ? 'CONECTADO À API (JWT)' : 'MODO DEMONSTRAÇÃO'}
         menuSidebarOpen={menuSidebarOpen}
         onToggleMenuSidebar={() => setMenuSidebarOpen((open) => !open)}
         onCloseMenuSidebar={() => setMenuSidebarOpen(false)}
@@ -424,25 +479,16 @@ export function CuidarApp() {
         <AuthModal
           userCurrent={userCurrent}
           apiAvailable={apiOnline}
+          tokenExpiresAt={tokenExpiresAt}
           onClose={() => setModalAuthOpen(false)}
-          onLogin={async (email, password) => {
-            await loginToApi(email, password);
+          onLogin={async (username, password) => {
+            await loginToApi(username, password);
           }}
           onLogout={async () => {
             if (token) {
               await agendaApi.logout(token).catch(() => undefined);
             }
-            setToken(null);
-            setApiOnline(false);
-            setUserCurrent(DEMO_ADMIN);
-            setPatients(INITIAL_DEMO_PATIENTS);
-            setPatientsFromApi([]);
-            setSessions(INITIAL_SESSIONS);
-            setPackages(INITIAL_PACKAGES);
-            setRecordInitial(null);
-            setFilterProfessional('');
-            setSectionActive('Agenda');
-            showToast('Sessão encerrada na API.');
+            resetClientSession('Sessão encerrada com sucesso.');
           }}
           onToggleRoleDemo={toggleRoleDemo}
         />

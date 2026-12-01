@@ -103,6 +103,7 @@ export interface ApiMonthlyOperationalSummary {
 export interface AuthProfessional {
   id: string;
   name: string;
+  username?: string;
   role: Role;
 }
 
