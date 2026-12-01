@@ -17,6 +17,8 @@ Este documento é o acordo para implementação paralela, versão `v1`. Estão i
 
 O token é opaco, expira em 900 segundos e deve ser enviado como `Authorization: Bearer <token>` nas demais rotas, exceto saúde e login. Só seu hash é armazenado no servidor. `POST /auth/logout` invalida a sessão atual; `GET /auth/me` identifica a profissional. Ao expirar, faça novo login. Não persista o token em `localStorage`. Credenciais inválidas retornam `401` sem indicar se a conta existe; o login aceita até 10 tentativas por IP por minuto e retorna `429` ao exceder o limite. Esse limite é local a cada processo. HTTPS é necessário fora do ambiente local.
 
+No frontend, o prazo informado em `expiresIn` ou um `401` de uma requisição autenticada bloqueia a sessão e apresenta novo login; credenciais inválidas no login não são tratadas como expiração de outra sessão. O token expirado não é reutilizado em novas requisições. A sessão conectada não muda automaticamente para demonstração.
+
 Rotas são privadas por padrão. Cada novo recurso privado deve declarar seus perfis com `@Roles(...)`; sem uma política explícita, a API nega acesso mesmo ao usuário autenticado. A sessão é validada no banco a cada requisição, então a desativação da conta e alterações de perfil têm efeito imediato. O módulo financeiro futuro deve manter a restrição `@Roles(Role.ADMIN)` no servidor e proteger todas as respostas, exportações e operações financeiras.
 
 ## Erros

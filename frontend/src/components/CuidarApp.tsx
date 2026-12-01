@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   SessionFormData,
   ApiSession,
@@ -15,7 +15,7 @@ import type {
 } from '../types/agenda';
 import { saveAppointmentToApi } from '../lib/save-appointment';
 import { saveLocalAppointment, changeLocalStatus } from '../demo/local-agenda';
-import { agendaApi, clinicalApi } from '../lib/api';
+import { agendaApi, clinicalApi, expireSession, onSessionExpired } from '../lib/api';
 import {
   DEFAULT_TIME_ZONE,
   extractLocalCivilDate,
@@ -59,6 +59,9 @@ export function CuidarApp() {
   const [messageNotice, setMessageNotice] = useState<string | null>(null);
 
   const [token, setToken] = useState<string | null>(null);
+  const activeToken = useRef<string | null>(null);
+  const [sessionDeadline, setSessionDeadline] = useState<number | null>(null);
+  const [sessionLocked, setSessionLocked] = useState(false);
   const [apiOnline, setApiOnline] = useState(false);
   const [loadingAgenda, setLoadingAgenda] = useState(false);
   const [userCurrent, setUserCurrent] = useState<AuthProfessional>(DEMO_ADMIN);
@@ -78,6 +81,26 @@ export function CuidarApp() {
     useState<ProfessionalCatalogItem[]>(INITIAL_PROFESSIONALS);
   const [assessments, setAssessments] = useState<Record<string, DemoAssessment>>({});
   const [evolutions, setEvolutions] = useState<DemoEvolution[]>([]);
+
+  useEffect(() => onSessionExpired((expiredToken) => {
+    if (activeToken.current !== expiredToken) return;
+    setSessionLocked(true);
+    setModalAuthOpen(false);
+    setMessageNotice(null);
+  }), []);
+
+  useEffect(() => {
+    if (!token || sessionDeadline === null || sessionLocked) return;
+    const checkExpiration = () => {
+      if (Date.now() >= sessionDeadline) expireSession(token);
+    };
+    const timer = window.setTimeout(checkExpiration, Math.max(0, sessionDeadline - Date.now()));
+    document.addEventListener('visibilitychange', checkExpiration);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', checkExpiration);
+    };
+  }, [token, sessionDeadline, sessionLocked]);
 
   const showToast = useCallback((message: string) => {
     setMessageNotice(message);
@@ -109,6 +132,7 @@ export function CuidarApp() {
 
   const loginToApi = useCallback(
     async (email: string, password: string) => {
+      const loginStartedAt = Date.now();
       const loginRes = await agendaApi.login(email, password);
       const appliedFilter = loginRes.professional.role === 'PARTNER' ? '' : professionalFilter;
       let patientsResponse, professionalsResponse, packagesResponse, weekResponse;
@@ -126,7 +150,10 @@ export function CuidarApp() {
       if (loginRes.professional.role === 'PARTNER' && sectionActive === 'Financeiro') setSectionActive('Agenda');
       setPatientsFromApi(patientsResponse.items);
       setPackages(packagesResponse.items);
+      activeToken.current = loginRes.accessToken;
       setToken(loginRes.accessToken);
+      setSessionDeadline(loginStartedAt + loginRes.expiresIn * 1000);
+      setSessionLocked(false);
       setUserCurrent(loginRes.professional);
       setApiOnline(true);
       setPatients(patientsResponse.items.map((p) => patientFromApi({
@@ -234,7 +261,10 @@ export function CuidarApp() {
   };
 
   const resetDemo = () => {
+    activeToken.current = null;
     setToken(null);
+    setSessionDeadline(null);
+    setSessionLocked(false);
     setApiOnline(false);
     setUserCurrent(DEMO_ADMIN);
     setPatients(INITIAL_DEMO_PATIENTS);
@@ -287,6 +317,10 @@ export function CuidarApp() {
 
   return (
     <>
+      {sessionLocked && (
+        <LoginScreen expired onLogin={loginToApi} onDemo={() => undefined} onExit={() => { resetDemo(); setShowLogin(true); }} />
+      )}
+      <div hidden={sessionLocked} inert={sessionLocked}>
       <AppShell
         sectionActive={sectionActive}
         onSelectSection={(section) => { setRecordInitial(null); setSectionActive(section); }}
@@ -482,6 +516,7 @@ export function CuidarApp() {
           {messageNotice}
         </div>
       )}
+      </div>
     </>
   );
 }

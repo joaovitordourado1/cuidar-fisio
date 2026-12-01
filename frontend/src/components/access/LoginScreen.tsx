@@ -2,9 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 
-export function LoginScreen({ onLogin, onDemo }: {
+export function LoginScreen({ onLogin, onDemo, expired = false, onExit }: {
   onLogin: (email: string, password: string) => Promise<void>;
   onDemo: () => void;
+  expired?: boolean;
+  onExit?: () => void;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,7 +24,7 @@ export function LoginScreen({ onLogin, onDemo }: {
     <main className="login-screen">
       <section className="panel login-panel">
         <h1>Cuidar</h1>
-        <p>Entre para acessar a sua conta.</p>
+        <p>{expired ? 'Sua sessão expirou. Entre novamente para continuar.' : 'Entre para acessar a sua conta.'}</p>
         <form onSubmit={submit}>
           <FormField label="E-mail" htmlFor="login-email">
             <input id="login-email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -33,8 +35,12 @@ export function LoginScreen({ onLogin, onDemo }: {
           {error && <p className="error" role="alert">{error}</p>}
           <Button type="submit" variant="primary" disabled={loading}>{loading ? 'Entrando…' : 'Entrar'}</Button>
         </form>
-        <p>Quer conhecer o sistema com dados fictícios?</p>
-        <Button onClick={onDemo} disabled={loading}>Entrar na demonstração</Button>
+        {expired ? (
+          <Button onClick={onExit} disabled={loading}>Encerrar sessão</Button>
+        ) : <>
+          <p>Quer conhecer o sistema com dados fictícios?</p>
+          <Button onClick={onDemo} disabled={loading}>Entrar na demonstração</Button>
+        </>}
       </section>
     </main>
   );

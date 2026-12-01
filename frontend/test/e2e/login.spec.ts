@@ -98,3 +98,39 @@ test('financeiro da demonstração identifica valores fictícios', async ({ page
   await expect(page.getByText('Demonstração com valores fictícios. O controle financeiro da conta conectada ainda não está disponível.')).toBeVisible();
   await expect(page.getByText('Repasse parcial da clínica')).toBeVisible();
 });
+
+test('uma resposta 401 bloqueia a conta e permite reautenticação', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('E-mail').fill('admin-e2e@example.test');
+  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByText('CONECTADO À API')).toBeVisible();
+  await page.route('**/api/v1/sessions?*', (route) => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: { code: 'UNAUTHENTICATED', message: 'Sessão expirada.', details: [] } }),
+  }));
+  await page.getByRole('button', { name: 'Restaurar dados' }).click();
+  await expect(page.getByText('Sua sessão expirou. Entre novamente para continuar.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Agenda/ })).not.toBeVisible();
+  await expect(page.getByRole('button', { name: 'Entrar na demonstração' })).toHaveCount(0);
+  await page.unroute('**/api/v1/sessions?*');
+  await page.getByLabel('E-mail').fill('admin-e2e@example.test');
+  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByText('CONECTADO À API')).toBeVisible();
+});
+
+test('o prazo da sessão bloqueia a interface mesmo sem uma requisição', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.getByLabel('E-mail').fill('admin-e2e@example.test');
+  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByText('CONECTADO À API')).toBeVisible();
+  await page.clock.fastForward('15:01');
+  await expect(page.getByText('Sua sessão expirou. Entre novamente para continuar.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Agenda/ })).not.toBeVisible();
+  await page.getByRole('button', { name: 'Encerrar sessão' }).click();
+  await expect(page.getByRole('button', { name: 'Entrar na demonstração' })).toBeVisible();
+});
