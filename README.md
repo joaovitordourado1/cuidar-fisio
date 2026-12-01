@@ -60,7 +60,7 @@ O sistema é pensado inicialmente para a operação da Paula e de sua parceira, 
 
 A arquitetura da Demo Web II tem **duas aplicações separadas no mesmo repositório**: um frontend **React com Next.js** e um backend **NestJS em TypeScript**. O frontend consome a API REST por HTTP e não acessa o banco. O NestJS concentra as regras de negócio e acessa o **PostgreSQL via Prisma**; o banco local será executado com Docker Compose. **As duas aplicações usam npm** como gerenciador de pacotes.
 
-O protótipo em HTML, CSS e JavaScript continua executável como referência visual. No frontend Next.js, entre na API para usar os fluxos integrados. O modo demonstração exibe dados fictícios e não grava no banco.
+O protótipo em HTML, CSS e JavaScript continua executável como referência visual. No frontend Next.js, entre na API para usar os fluxos integrados. A demonstração requer escolha explícita, exibe dados fictícios e não grava no banco.
 
 ## Iniciar API e banco local
 
@@ -124,7 +124,7 @@ npm ci
 npm run dev
 ```
 
-Acesse <http://localhost:3000>, abra **Perfil de acesso** e use **Entrar na API** com uma das contas fictícias do seed. No modo conectado, cadastro, agenda, frequência, saldo e prontuário usam a API. Após recarregar, entre novamente: o token fica em memória, enquanto os registros permanecem no PostgreSQL. O financeiro completo ainda não está implementado e será entregue conforme o plano de estabilização. O protótipo estático original permanece disponível caso desejado com `python3 -m http.server 8000 --directory frontend`.
+Acesse <http://localhost:3000> e entre com uma das contas fictícias do seed. Para explorar dados fictícios sem conexão, escolha **Entrar na demonstração**. No modo conectado, cadastro, agenda, frequência, saldo e prontuário usam a API. Após recarregar, entre novamente: o token fica em memória, enquanto os registros permanecem no PostgreSQL. O financeiro completo ainda não está implementado e será entregue conforme o plano de estabilização. O protótipo estático original permanece disponível caso desejado com `python3 -m http.server 8000 --directory frontend`.
 
 ## Uso deste repositório
 
