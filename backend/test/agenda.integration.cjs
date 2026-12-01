@@ -17,6 +17,8 @@ const { AppModule } = require('../dist/app.module');
 const { PrismaService } = require('../dist/prisma/prisma.service');
 
 test('agenda: consulta por semana e data, agendamento com duração variável, conflitos concorrentes e cancelamento', async (t) => {
+  // Os horários fixos exercitam o calendário de dezembro; o relógio também precisa ser fixo.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-30T12:00:00.000Z') });
   const app = await NestFactory.create(AppModule, { logger: false });
   app.setGlobalPrefix('api/v1');
   await app.listen(0, '127.0.0.1');

@@ -45,6 +45,8 @@ O sistema é pensado inicialmente para a operação da Paula e de sua parceira, 
 
 ## Documentação
 
+- [Plano aprovado de implementação](docs/plano-implementacao.md), [auditoria](docs/auditoria-funcional.md) e [progresso](docs/progresso-implementacao.md).
+
 - [Roteiro de validação da demo Web II](docs/demo-web-ii.md)
 - [Visão geral para apresentação](docs/apresentacao.md)
 - [Requisitos e regras de negócio](docs/requirements/requisitos.md)
@@ -109,7 +111,7 @@ Se `cuidar_test` já existir, pule o comando `createdb`. Os testes exigem esse b
 
 Encerre a API com `Ctrl+C`; na raiz, `docker compose down` para o banco preservando seus dados. Use apenas informações fictícias no ambiente local e nos testes.
 
-**Escopo atual:** estão implementados a rota de saúde, o controle de acesso, o cadastro de pacientes, o registro e histórico de avaliações, as operações de agenda e recorrência (`GET /sessions`, `POST /sessions`, `POST /sessions/series`, `PATCH /sessions/:id`, `PATCH /sessions/:id/status`, `PATCH /sessions/:id/status/correction`, `POST /sessions/:id/cancel`), o módulo de pacotes e consumo de sessões (`GET /packages`, `GET /packages/:id`, `POST /packages`) e as rotas de histórico paginado de presença para atestados (`GET /patients/:id/attendance-history`, sem janela fixa de 90 dias) e relatórios operacionais semanais/mensais (`GET /reports/weekly-summary`, `GET /reports/monthly-summary`, permitindo à parceira consultar seus próprios totais sem valores financeiros). A administradora cria cadastros, pacotes e séries recorrentes; administradora e parceira podem listar, consultar e editar pacientes. O acesso da parceira às avaliações e ao histórico de presença exige atendimento próprio não cancelado com o paciente. Os campos de avaliação são demonstrativos e precisam de validação profissional. Evoluções ainda serão implementadas. Não há envio de dados para IA. O recurso financeiro ainda não fornece dados: a parceira recebe `403` e a administradora recebe `501`. O limite de tentativas de login fica em memória e vale por processo; implantação com múltiplas instâncias exige uma estratégia compartilhada. A base não está pronta para dados reais ou produção.
+**Escopo atual:** estão implementados a rota de saúde, o controle de acesso, o cadastro de pacientes, o registro e histórico de avaliações, as operações de agenda e recorrência (`GET /sessions`, `POST /sessions`, `POST /sessions/series`, `PATCH /sessions/:id`, `PATCH /sessions/:id/status`, `PATCH /sessions/:id/status/correction`, `POST /sessions/:id/cancel`), o módulo de pacotes e consumo de sessões (`GET /packages`, `GET /packages/:id`, `POST /packages`) e as rotas de histórico paginado de presença para atestados (`GET /patients/:id/attendance-history`, sem janela fixa de 90 dias) e relatórios operacionais semanais/mensais (`GET /reports/weekly-summary`, `GET /reports/monthly-summary`, permitindo à parceira consultar seus próprios totais sem valores financeiros). A administradora cria cadastros, pacotes e séries recorrentes; administradora e parceira podem listar, consultar e editar pacientes. O acesso da parceira às avaliações e ao histórico de presença exige atendimento próprio não cancelado com o paciente. Os campos de avaliação são demonstrativos e precisam de validação profissional. O registro e a consulta de evoluções estão implementados, com limitações documentadas na auditoria funcional. Não há envio de dados para IA. O recurso financeiro ainda não fornece dados: a parceira recebe `403` e a administradora recebe `501`. O limite de tentativas de login fica em memória e vale por processo; implantação com múltiplas instâncias exige uma estratégia compartilhada. A base não está pronta para dados reais ou produção.
 
 ## Executar o frontend (React / Next.js)
 
@@ -122,10 +124,14 @@ npm ci
 npm run dev
 ```
 
-Acesse <http://localhost:3000>, abra **Perfil de acesso** e use **Entrar na API** com uma das contas fictícias do seed. No modo conectado, cadastro, agenda, frequência, saldo e prontuário usam a API. Após recarregar, entre novamente: o token fica em memória, enquanto os registros permanecem no PostgreSQL. Financeiro completo continua fora da demo. O protótipo estático original permanece disponível caso desejado com `python3 -m http.server 8000 --directory frontend`.
+Acesse <http://localhost:3000>, abra **Perfil de acesso** e use **Entrar na API** com uma das contas fictícias do seed. No modo conectado, cadastro, agenda, frequência, saldo e prontuário usam a API. Após recarregar, entre novamente: o token fica em memória, enquanto os registros permanecem no PostgreSQL. O financeiro completo ainda não está implementado e será entregue conforme o plano de estabilização. O protótipo estático original permanece disponível caso desejado com `python3 -m http.server 8000 --directory frontend`.
 
 ## Uso deste repositório
 
 Para consultar a proposta, leia os arquivos Markdown no GitHub ou clone o repositório com Git. O protótipo permite explorar a interface e as funções de demonstração descritas acima.
 
 O histórico utiliza `main` como branch principal; mudanças futuras podem ser feitas em branches curtas e registradas com commits como `docs: ...`, `feat: ...` e `fix: ...`. Não inclua dados reais de pacientes, credenciais ou arquivos clínicos neste repositório.
+
+### Testes de interface e ponta a ponta
+
+Com Node 22, execute `npm run test:components` em `frontend/` para testes de componentes. Para o teste completo, instale dependências nas duas aplicações, gere o Prisma (`npm run db:generate` em `backend/`) e instale o navegador (`npx playwright install chromium` em `frontend/`). Depois execute `./scripts/test-e2e` na raiz. O comando cria um PostgreSQL descartável `cuidar_test` em porta aleatória, aplica migrações e carrega somente dados fictícios; frontend e API usam portas exclusivas. O container é removido ao terminar. Não utilize dados reais nos testes.
