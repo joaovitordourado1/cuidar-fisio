@@ -31,7 +31,7 @@ RN02 determina a contabilização da sessão, mas detalhes como aviso e ajustes 
 
 ## Acesso
 
-A administradora acessa agenda geral, pacientes, prontuários, pacotes, financeiro, relatórios e configurações. Para o cadastro nesta entrega, administradora e parceira podem listar, consultar e editar pacientes; a criação é reservada à administradora. A parceira acessa sua própria agenda, presença de seus atendimentos, avaliações e evoluções autorizadas e seu total mensal de atendimentos. Nesta fase, a parceira consulta e registra avaliações de um paciente somente enquanto houver ao menos um atendimento próprio não cancelado com ele. O bloqueio financeiro deve ser aplicado no servidor, inclusive em consultas, exportações e respostas de erros, além da interface. Os critérios de acesso a evoluções e demais registros clínicos ainda precisam ser definidos.
+A administradora acessa agenda geral, pacientes, prontuários, pacotes, financeiro, relatórios e configurações. Para o cadastro nesta entrega, administradora e parceira podem listar, consultar e editar pacientes; a criação é reservada à administradora. A parceira acessa sua própria agenda, presença de seus atendimentos, avaliações e evoluções autorizadas e seu total mensal de atendimentos. Nesta fase, a parceira consulta e registra avaliações de um paciente somente enquanto houver ao menos um atendimento próprio não cancelado com ele. O bloqueio financeiro deve ser aplicado no servidor, inclusive em consultas, exportações e respostas de erros, além da interface. Na implementação atual, a parceira pode registrar evolução vinculada a atendimento próprio não cancelado; o plano aprovado restringirá novos registros a atendimentos realizados.
 
 ## Requisitos não funcionais
 
@@ -44,4 +44,4 @@ A administradora acessa agenda geral, pacientes, prontuários, pacotes, financei
 
 ## Fora do escopo inicial
 
-Contas de pacientes, responsáveis ou recepcionistas, SaaS para múltiplas clínicas e integrações não confirmadas. Os módulos além do primeiro recorte fazem parte da visão futura e não estão implementados.
+Contas de pacientes, responsáveis ou recepcionistas, SaaS para múltiplas clínicas e integrações não confirmadas. O estado de cada módulo e o trabalho restante constam do plano e do progresso de implementação.

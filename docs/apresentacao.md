@@ -33,7 +33,7 @@ Pacientes, responsáveis e recepcionistas não possuem conta na versão inicial 
 
 ## Proposta de solução
 
-Uma aplicação web adaptada a telas pequenas, organizada em agenda, pacientes, prontuários, financeiro e relatórios. O primeiro recorte de desenvolvimento será agenda e frequência, apoiado por autenticação, profissionais e pacientes. O produto será voltado a uma operação específica, sem assumir uma plataforma para múltiplas clínicas.
+Uma aplicação web adaptada a telas pequenas, organizada em agenda, pacientes, prontuários, financeiro e relatórios. Agenda, frequência, cadastro e prontuário estão parcialmente implementados; o plano vigente abrange estabilização e financeiro manual. O produto será voltado a uma operação específica, sem assumir uma plataforma para múltiplas clínicas.
 
 ## Resultados esperados
 
@@ -41,4 +41,4 @@ Reduzir controles em papel, facilitar a consulta ao histórico, apoiar a organiz
 
 ## Situação atual
 
-Requisitos e proposta técnica documentados. Protótipo informado pelo solicitante, não acessível para análise nesta etapa. Sistema ainda não implementado. As regras e integrações pendentes devem ser confirmadas antes do desenvolvimento.
+Há uma aplicação de demonstração com frontend Next.js, API NestJS e banco PostgreSQL. A auditoria identificou limitações e o plano aprovado organiza as correções e funcionalidades pendentes. O sistema ainda não está pronto para dados reais.
