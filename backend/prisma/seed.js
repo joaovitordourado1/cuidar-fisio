@@ -5,7 +5,7 @@ const prisma = new PrismaClient();
 
 async function inserirDadosFicticios() {
   const banco = new URL(process.env.DATABASE_URL || '');
-  if (process.env.NODE_ENV === 'production' || !['localhost', '127.0.0.1', '[::1]'].includes(banco.hostname) || banco.pathname !== '/cuidar_demo') {
+  if (process.env.NODE_ENV === 'production' || !['localhost', '127.0.0.1', '[::1]', 'db'].includes(banco.hostname) || banco.pathname !== '/cuidar_demo') {
     throw new Error('O seed de demonstração só pode ser usado no banco local cuidar_demo.');
   }
   // IDs e nomes fictícios e estáveis para documentação e testes locais.

@@ -1,0 +1,15 @@
+node_modules
+.next
+coverage
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+next-env.d.ts
+.git
+test
+app.js
+enhanced.js
+index.html
+style.css

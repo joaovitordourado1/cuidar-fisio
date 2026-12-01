@@ -4,6 +4,23 @@
 
 ## Rodar na sua máquina
 
+### Opção 1: Tudo com Docker Compose (recomendado)
+
+Com Docker e Docker Compose instalados, execute na raiz do repositório:
+
+```bash
+docker compose up --build -d --wait
+```
+
+O Compose constrói e sobe toda a pilha de forma ordenada:
+- **PostgreSQL (`db`)** em `127.0.0.1:55432` com volume persistente (`cuidar_demo_db`);
+- **API NestJS (`backend`)** em `http://127.0.0.1:3333` — aplica automaticamente as migrações do Prisma, executa o seed idempotente de dados fictícios e disponibiliza o [Swagger](http://127.0.0.1:3333/api/docs);
+- **Frontend Next.js (`frontend`)** em [http://localhost:3000](http://localhost:3000) já conectado à API.
+
+Para acompanhar logs use `docker compose logs -f` e, para encerrar os containers preservando o banco, `docker compose down`.
+
+### Opção 2: Modo desenvolvimento com `./subir`
+
 Com Node.js 22.12+ da série 22, npm, Bash 4.3+, curl e Docker Compose instalados, execute na raiz:
 
 ```bash
@@ -50,7 +67,7 @@ O protótipo em HTML, CSS e JavaScript continua executável como referência vis
 Pré-requisitos: Node.js 22 (22.12 ou superior), npm e Docker com Compose. Execute na raiz do repositório:
 
 ```bash
-docker compose up -d --wait
+docker compose up -d --wait db
 cd backend
 cp .env.example .env
 npm ci
