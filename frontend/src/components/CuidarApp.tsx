@@ -63,6 +63,7 @@ export function CuidarApp() {
   const [menuSidebarOpen, setMenuSidebarOpen] = useState(false);
   const [modalAuthOpen, setModalAuthOpen] = useState(false);
   const [messageNotice, setMessageNotice] = useState<string | null>(null);
+  const [refreshWarning, setRefreshWarning] = useState<string | null>(null);
 
   const [token, setToken] = useState<string | null>(null);
   const activeToken = useRef<string | null>(null);
@@ -130,9 +131,14 @@ export function CuidarApp() {
           DEFAULT_TIME_ZONE,
           professionalFilter || undefined,
         );
-        if (request === agendaRequest.current && activeToken.current === tokenActive) setSessions(response.items);
+        if (request === agendaRequest.current && activeToken.current === tokenActive) {
+          setSessions(response.items);
+          return true;
+        }
+        return false;
       } catch (error) {
         if (request === agendaRequest.current && activeToken.current === tokenActive) throw error;
+        return false;
       } finally {
         if (request === agendaRequest.current && activeToken.current === tokenActive) setLoadingAgenda(false);
       }
@@ -176,6 +182,7 @@ export function CuidarApp() {
       if (loginRes.professional.role === 'PARTNER' && sectionActive === 'Financeiro') setSectionActive('Agenda');
       if (!sameAccount) {
         clinicalDrafts.current = new Map();
+        setRefreshWarning(null);
         setDataSelected(appliedDate);
         setLoadingAgenda(false);
         setMenuSidebarOpen(false);
@@ -195,6 +202,7 @@ export function CuidarApp() {
         ...p, birthDate: null, cpf: null, phone: null, address: null, guardian: null,
       })));
       setSessions(needsWeekRefresh ? [] : weekResponse.items);
+      if (!needsWeekRefresh) setRefreshWarning(null);
       setProfessionals(professionalsResponse.items);
       setShowLogin(false);
       showToast(`Conectada como ${loginRes.professional.name}.`);
@@ -240,8 +248,14 @@ export function CuidarApp() {
     const appointmentDate = extractLocalCivilDate(session.startsAt, session.timeZone);
     selectedDateRef.current = appointmentDate;
     setDataSelected(appointmentDate);
-    await fetchWeekFromApi(token, appointmentDate, userCurrent.role === 'PARTNER' ? '' : professionalFilter);
-    showToast(message);
+    try {
+      const updated = await fetchWeekFromApi(token, appointmentDate, userCurrent.role === 'PARTNER' ? '' : professionalFilter);
+      if (activeToken.current !== token) return;
+      if (!updated) throw new Error('Atualização substituída.');
+      showToast(message);
+    } catch {
+      if (activeToken.current === token) setRefreshWarning(`${message} Não foi possível atualizar os dados exibidos. Tente atualizar novamente.`);
+    }
   };
 
   const handleUpdateStatus = async (
@@ -258,25 +272,24 @@ export function CuidarApp() {
         scope,
         correction,
       );
-      await Promise.all([
-        fetchWeekFromApi(
-          token,
-          dataSelected,
-          userCurrent.role === 'PARTNER' ? '' : professionalFilter,
-        ),
-        agendaApi
-          .listPackages(token)
-          .then((res) => setPackages(res.items))
-          .catch(() => undefined),
-      ]);
       const count = response.updatedItems?.length || 1;
-      showToast(
-        correction
-          ? 'Status corrigido e saldo do pacote atualizado.'
-          : count > 1
-            ? `${count} ocorrências da série atualizadas.`
-            : 'Status atualizado.',
-      );
+      const message = correction
+        ? 'Status corrigido e saldo do pacote atualizado.'
+        : count > 1
+          ? `${count} ocorrências da série atualizadas.`
+          : 'Status atualizado.';
+      try {
+        const [updated, refreshedPackages] = await Promise.all([
+          fetchWeekFromApi(token, dataSelected, userCurrent.role === 'PARTNER' ? '' : professionalFilter),
+          agendaApi.listPackages(token),
+        ]);
+        if (activeToken.current !== token) return;
+        setPackages(refreshedPackages.items);
+        if (!updated) throw new Error('Atualização substituída.');
+        showToast(message);
+      } catch {
+        if (activeToken.current === token) setRefreshWarning(`${message} Não foi possível atualizar os dados exibidos. Tente atualizar novamente.`);
+      }
       return;
     }
 
@@ -307,6 +320,7 @@ export function CuidarApp() {
     loginGeneration.current++;
     agendaRequest.current++;
     clinicalDrafts.current = new Map();
+    setRefreshWarning(null);
     const previousToken = activeToken.current;
     activeToken.current = null;
     if (previousToken) expireSession(previousToken);
@@ -355,6 +369,7 @@ export function CuidarApp() {
       setProfessionals(professionalList.items);
       setPackages(packageList.items);
       if (request === agendaRequest.current) setSessions(week.items);
+      if (request === agendaRequest.current) setRefreshWarning(null);
       showToast('Dados atualizados pela API.');
     } catch {
       if (activeToken.current === token) showToast('Não foi possível atualizar os dados pela API.');
@@ -391,6 +406,12 @@ export function CuidarApp() {
         onOpenModalAuth={() => setModalAuthOpen(true)}
         onResetDemo={() => { void reloadData(); }}
       >
+        {refreshWarning && (
+          <div className="notice" role="status">
+            <p>{refreshWarning}</p>
+            <button type="button" className="btn" onClick={() => { void reloadData(); }}>Atualizar dados</button>
+          </div>
+        )}
         {sectionActive === 'Agenda' && (
           <AgendaView
             key={apiOnline ? userCurrent.id : 'demonstracao'}
