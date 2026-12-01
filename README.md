@@ -126,6 +126,8 @@ npm run dev
 
 Acesse <http://localhost:3000> e entre com uma das contas fictícias do seed. Para explorar dados fictícios sem conexão, escolha **Entrar na demonstração**. No modo conectado, cadastro, agenda, frequência, saldo e prontuário usam a API. Após recarregar, entre novamente: o token fica em memória, enquanto os registros permanecem no PostgreSQL. O financeiro conectado informa que está indisponível; os valores e situações de pagamento exibidos no financeiro da demonstração são fictícios. O financeiro completo será entregue conforme o plano de estabilização. O protótipo estático original permanece disponível caso desejado com `python3 -m http.server 8000 --directory frontend`.
 
+Quando a sessão expira, entre novamente para continuar. Rascunhos clínicos conectados permanecem somente na memória da página e voltam ao acessar a mesma conta; não são enviados automaticamente. Encerrar a sessão, entrar em outra conta ou recarregar a página descarta os rascunhos não salvos.
+
 ## Uso deste repositório
 
 Para consultar a proposta, leia os arquivos Markdown no GitHub ou clone o repositório com Git. O protótipo permite explorar a interface e as funções de demonstração descritas acima.

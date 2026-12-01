@@ -29,4 +29,8 @@ export CUIDAR_E2E_API_PORT CUIDAR_E2E_WEB_PORT
 npm --prefix backend run db:migrate
 npm --prefix backend run build
 node backend/test/e2e-seed.cjs
-npm --prefix frontend run test:e2e
+# Reinicia a API entre arquivos para que o limite real de login por IP não
+# acumule tentativas de jornadas independentes ao longo de toda a suíte.
+for spec in frontend/test/e2e/*.spec.ts; do
+  npm --prefix frontend run test:e2e -- "test/e2e/$(basename "$spec")"
+done
