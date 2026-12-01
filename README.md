@@ -15,7 +15,8 @@ docker compose up --build -d --wait
 O Compose constrói e sobe toda a pilha de forma ordenada:
 - **PostgreSQL (`db`)** em `127.0.0.1:55432` com volume persistente (`cuidar_demo_db`);
 - **API NestJS (`backend`)** em `http://127.0.0.1:3333` — aplica automaticamente as migrações do Prisma, executa o seed idempotente de dados fictícios e disponibiliza o [Swagger](http://127.0.0.1:3333/api/docs);
-- **Frontend Next.js (`frontend`)** em [http://localhost:3000](http://localhost:3000) já conectado à API.
+- **Frontend Next.js (`frontend`)** em [http://localhost:3000](http://localhost:3000) já conectado à API;
+- **Prisma Studio (`prisma-studio`)** em [http://localhost:5555](http://localhost:5555) para inspecionar e gerenciar os dados do banco visualmente (ou localmente com `npm run db:studio` em `backend/`).
 
 Para acompanhar logs use `docker compose logs -f` e, para encerrar os containers preservando o banco, `docker compose down`.
 

@@ -61,5 +61,26 @@ services:
       retries: 20
       start_period: 10s
 
+  prisma-studio:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    entrypoint: ["./node_modules/.bin/prisma"]
+    command: ["studio", "--port", "5555", "--hostname", "0.0.0.0", "--browser", "none"]
+    environment:
+      DATABASE_URL: postgresql://cuidar_demo:cuidar_demo_local@db:5432/cuidar_demo?schema=public
+    ports:
+      - "127.0.0.1:${PRISMA_STUDIO_PORT:-5555}:5555"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5555').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
 volumes:
   cuidar_demo_db:

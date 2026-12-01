@@ -13,6 +13,7 @@
     "db:migrate:dev": "prisma migrate dev --skip-seed",
     "db:seed": "node prisma/seed.js",
     "db:generate": "prisma generate",
+    "db:studio": "prisma studio --port 5555 --browser none",
     "test": "node --test test/*.test.js",
     "test:integration": "node --test test/*.integration.cjs"
   },
