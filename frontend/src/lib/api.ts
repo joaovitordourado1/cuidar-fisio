@@ -15,6 +15,7 @@ import type {
   ApiPackage,
   PackageCoverageType,
   ApiAttendanceHistoryResponse,
+  ApiPendingEvolutionsResponse,
   ApiPatientSessionsResponse,
   ApiWeeklyOperationalSummary,
   ApiMonthlyOperationalSummary,
@@ -236,14 +237,35 @@ export const agendaApi = {
     status: SessionStatus,
     scope: SeriesEditScope = 'SINGLE',
     correction = false,
+    reason?: string,
   ): Promise<ApiSession & { updatedItems?: ApiSession[] }> {
     return requestJson<ApiSession & { updatedItems?: ApiSession[] }>(
       `/sessions/${sessionId}/status`,
       {
         method: 'PATCH',
         token,
-        body: { status, scope: scope, ...(correction ? { correction: true } : {}) },
+        body: {
+          status,
+          scope: scope,
+          ...(correction ? { correction: true } : {}),
+          ...(reason ? { reason } : {}),
+        },
       },
+    );
+  },
+
+  listPendingEvolutions(
+    token: string,
+    params: { page?: number; limit?: number; professionalId?: string } = {},
+  ): Promise<ApiPendingEvolutionsResponse> {
+    const parameters = new URLSearchParams({
+      page: String(params.page ?? 1),
+      limit: String(params.limit ?? 20),
+    });
+    if (params.professionalId) parameters.set('professionalId', params.professionalId);
+    return requestJson<ApiPendingEvolutionsResponse>(
+      `/sessions/pending-evolutions?${parameters.toString()}`,
+      { token },
     );
   },
 

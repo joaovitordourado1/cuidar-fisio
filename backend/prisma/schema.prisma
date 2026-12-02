@@ -238,6 +238,7 @@ model SessionStatusChange {
   sessionId      String         @db.Uuid
   previousStatus SessionStatus?
   newStatus      SessionStatus
+  reason         String?
   changedById    String         @db.Uuid
   changedAt      DateTime       @default(now()) @db.Timestamptz(3)
   session        Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)

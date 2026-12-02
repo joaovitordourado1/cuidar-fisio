@@ -46,6 +46,8 @@ export interface PatientsWorkspaceProps {
   clinicalToken?: string | null;
   clinicalDrafts: ClinicalDraftStore;
   recordInitial?: string | null;
+  recordInitialTab?: 'visao' | 'historico' | 'avaliacao' | 'evolucoes';
+  initialEvolutionSessionId?: string | null;
   onSavePatient: (patient: DemoPatient, idExistente?: string) => Promise<void>;
   onCreatePackage: (data: {
     patientId: string;
@@ -73,6 +75,8 @@ export function PatientsWorkspace({
   clinicalToken,
   clinicalDrafts,
   recordInitial,
+  recordInitialTab,
+  initialEvolutionSessionId,
   onSavePatient,
   onCreatePackage,
   onLoadHistoryAttendance,
@@ -81,7 +85,9 @@ export function PatientsWorkspace({
 }: PatientsWorkspaceProps) {
   const [query, setQuery] = useState('');
   const [idPatientSelected, setIdPatientSelected] = useState<string | null>(recordInitial ?? null);
-  const [tab, setTab] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>(recordInitial ? 'avaliacao' : 'visao');
+  const [tab, setTab] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>(
+    recordInitial ? (recordInitialTab ?? 'avaliacao') : 'visao',
+  );
   const [modeCertificate, setModeCertificate] = useState(true);
   const [dataStartCertificate, setDataStartCertificate] = useState('');
   const [dataEndCertificate, setDataEndCertificate] = useState('');
@@ -919,10 +925,10 @@ export function PatientsWorkspace({
         )}
 
         {clinicalToken && (tab === 'avaliacao' || tab === 'evolucoes') && (
-          <ConnectedMedicalRecord key={selectedPatient.id} token={clinicalToken} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} birthDate={selectedPatient.birth} professional={professional} />
+          <ConnectedMedicalRecord key={selectedPatient.id} token={clinicalToken} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} birthDate={selectedPatient.birth} professional={professional} initialSessionId={initialEvolutionSessionId} />
         )}
         {!clinicalToken && (tab === 'avaliacao' || tab === 'evolucoes') && (
-          <DemoMedicalRecord key={`${selectedPatient.id}-${professional.id}`} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} sessions={sessions} birthDate={selectedPatient.birth}
+          <DemoMedicalRecord key={`${selectedPatient.id}-${professional.id}`} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} sessions={sessions} birthDate={selectedPatient.birth} initialSessionId={initialEvolutionSessionId}
             professional={professional} assessment={assessment} evolutions={patientEvolutions}
             onSaveAssessment={onSaveAssessment} onSaveEvolution={onSaveEvolution} />
         )}

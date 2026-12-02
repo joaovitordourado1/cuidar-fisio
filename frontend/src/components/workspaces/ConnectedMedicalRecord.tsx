@@ -26,9 +26,10 @@ function message(error: unknown) {
   return 'Não foi possível comunicar com a API.';
 }
 
-export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDate, professional }: {
+export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDate, professional, initialSessionId }: {
   token: string; patientId: string; tab: 'avaliacao' | 'evolucoes';
   drafts: ClinicalDraftStore; birthDate?: string; professional?: AuthProfessional;
+  initialSessionId?: string | null;
 }) {
   const [assessments, setAssessments] = useState<ClinicalAssessment[] | null>(null);
   const [evolutions, setEvolutions] = useState<ClinicalEvolution[] | null>(null);
@@ -226,7 +227,14 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
       id: e.id, data: e.evolutionDate, createdAt: e.createdAt, author: e.author.name, authorId: e.author.id,
       version: e.version ?? 1,
       revisions: e.revisions ?? [],
-      title: 'Evolução', lines: [`Atendimento: ${formatHumanDate(extractLocalCivilDate(e.session.startsAt, e.session.timeZone))} · ${formatTimeInterval(e.session.startsAt, e.session.endsAt, e.session.timeZone)} · ${e.session.professional.name} · ${e.session.status === 'COMPLETED' ? 'Realizado' : `Status atual: ${e.session.status}`}`, `Evolução: ${e.notes}`],
+      title: 'Evolução',
+      lines: [
+        `Atendimento: ${formatHumanDate(extractLocalCivilDate(e.session.startsAt, e.session.timeZone))} · ${formatTimeInterval(e.session.startsAt, e.session.endsAt, e.session.timeZone)} · ${e.session.professional.name} · ${e.session.status === 'COMPLETED' ? 'Realizado' : `Status atual: ${e.session.status}`}`,
+        e.statusDivergence || e.session.status !== 'COMPLETED'
+          ? `Divergência de status: atendimento alterado para ${e.statusDivergence?.currentStatus ?? e.session.status}${e.statusDivergence?.reason ? ` · Justificativa: ${e.statusDivergence.reason}` : ''}. Evolução clínica preservada.`
+          : '',
+        `Evolução: ${e.notes}`,
+      ],
     })),
   ].sort((a, b) => b.data.localeCompare(a.data) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
 
@@ -332,10 +340,10 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
                 ) : (
                   <>
                     <FormField label="Atendimento" htmlFor="clinica-sessao">
-                      <select id="clinica-sessao" name="sessionId" required defaultValue={draft?.sessionId ?? ''} onChange={(event) => setSelectedSession((sessionResult?.items ?? []).find((item) => item.id === event.target.value) ?? selectedSession)}>
+                      <select id="clinica-sessao" name="sessionId" required defaultValue={draft?.sessionId ?? initialSessionId ?? ''} onChange={(event) => setSelectedSession((sessionResult?.items ?? []).find((item) => item.id === event.target.value) ?? selectedSession)}>
                         <option value="" disabled>Selecione um atendimento</option>
                         {selectedSession && !(sessionResult?.items ?? []).some((item) => item.id === selectedSession.id) && <option value={selectedSession.id}>Selecionado: {formatHumanDate(extractLocalCivilDate(selectedSession.startsAt, selectedSession.timeZone))} · {selectedSession.professional.name}</option>}
-                        {!selectedSession && draft?.sessionId && !(sessionResult?.items ?? []).some((item) => item.id === draft.sessionId) && <option value={draft.sessionId}>{draft.sessionLabel || 'Atendimento selecionado'}</option>}
+                        {!selectedSession && (draft?.sessionId || initialSessionId) && !(sessionResult?.items ?? []).some((item) => item.id === (draft?.sessionId || initialSessionId)) && <option value={draft?.sessionId || initialSessionId || ''}>{draft?.sessionLabel || 'Atendimento selecionado'}</option>}
                         {(sessionResult?.items ?? []).map((s) => (
                           <option key={s.id} value={s.id}>{formatHumanDate(extractLocalCivilDate(s.startsAt, s.timeZone))} · {formatTimeInterval(s.startsAt, s.endsAt, s.timeZone)} · {s.professional.name} · Realizado</option>
                         ))}
