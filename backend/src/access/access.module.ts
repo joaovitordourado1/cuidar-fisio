@@ -6,6 +6,8 @@ import { AccessController } from './access.controller';
 import { AccessGuard } from './access.guard';
 import { AccessService } from './access.service';
 import { HttpErrorFilter } from './http-error.filter';
+import { UsersController } from './users.controller';
+import { UsersService } from './users.service';
 import {
   JWT_ALGORITHM,
   JWT_AUDIENCE,
@@ -34,9 +36,10 @@ import {
       }),
     }),
   ],
-  controllers: [AccessController],
+  controllers: [AccessController, UsersController],
   providers: [
     AccessService,
+    UsersService,
     { provide: APP_GUARD, useClass: AccessGuard },
     { provide: APP_FILTER, useClass: HttpErrorFilter },
   ],

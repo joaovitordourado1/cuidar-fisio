@@ -4,7 +4,7 @@ import { Role } from '@prisma/client';
 import { Roles } from '../access/access.decorators';
 
 // O controle já protege o recurso, embora os dados financeiros ainda não existam.
-@Roles(Role.ADMIN)
+@Roles(Role.ADMIN, Role.USER)
 @ApiTags('Financeiro')
 @ApiBearerAuth()
 @Controller('finance')

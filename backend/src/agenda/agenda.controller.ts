@@ -8,7 +8,7 @@ import { AgendaAppointmentsService } from './agenda-appointments.service';
 import { AgendaAttendanceService } from './agenda-attendance.service';
 import { AgendaRecurrenceService } from './agenda-recurrence.service';
 
-@Roles(Role.ADMIN, Role.PARTNER)
+@Roles(Role.ADMIN, Role.USER, Role.PARTNER)
 @ApiTags('Agenda')
 @ApiBearerAuth()
 @Controller('sessions')
@@ -41,7 +41,7 @@ export class AgendaController {
     return this.appointments.createAppointment(request.user, body);
   }
 
-  @Roles(Role.ADMIN)
+  @Roles(Role.ADMIN, Role.USER)
   @ApiBody({ description: 'Série semanal de 1 a 3 meses. Requer perfil ADMIN.', schema: { type: 'object', example: { ...appointment, repeatMonths: 1 } } })
   @Post('series')
   @HttpCode(201)
@@ -69,7 +69,7 @@ export class AgendaController {
     return this.attendance.changeStatus(request.user, appointmentId, body);
   }
 
-  @Roles(Role.ADMIN)
+  @Roles(Role.ADMIN, Role.USER)
   @ApiOperation({ summary: 'Corrigir status de sessão encerrada e ajustar consumo do pacote em transação' })
   @ApiBody({ schema: { type: 'object', example: { status: 'CANCELLED' } } })
   @Patch(':sessionId/status/correction')

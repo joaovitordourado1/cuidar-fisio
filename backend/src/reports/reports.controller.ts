@@ -5,7 +5,7 @@ import { Roles } from '../access/access.decorators';
 import { AuthenticatedRequest } from '../access/access.types';
 import { OperationalReportsService } from './reports.service';
 
-@Roles(Role.ADMIN, Role.PARTNER)
+@Roles(Role.ADMIN, Role.USER, Role.PARTNER)
 @ApiTags('Frequência e Relatórios Operacionais')
 @ApiBearerAuth()
 @Controller()

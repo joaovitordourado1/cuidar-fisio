@@ -36,7 +36,11 @@ export class AssessmentsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async patientAuthorized(tx: Prisma.TransactionClient, patientId: string, user: User) {
-    if (!hasUuidFormat(patientId) || (user.role !== Role.ADMIN && user.role !== Role.PARTNER)) return notFound();
+    if (
+      !hasUuidFormat(patientId) ||
+      (user.role !== Role.ADMIN && user.role !== Role.USER && user.role !== Role.PARTNER)
+    )
+      return notFound();
     const patient = await tx.patient.findFirst({
       where: { id: patientId, ...(user.role === Role.PARTNER ? {
         sessions: { some: { professionalId: user.professionalId, status: { not: SessionStatus.CANCELLED } } },
