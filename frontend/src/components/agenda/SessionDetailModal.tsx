@@ -161,6 +161,8 @@ export function SessionDetailModal({
           <StatusPill status={session.status} />
         </div>
         {formatHumanDate(civilDate)} · {intervalLabel} ({durationMinutes} min) · {nameProfessional}
+        <br />
+        Local: {session.serviceLocation === 'CLINIC' ? 'Clínica' : session.serviceLocation === 'HOME' ? 'Domicílio' : 'Não informado'}
         {summaryPackage ? (
           <>
             <br />

@@ -19,6 +19,11 @@ enum SessionStatus {
   CANCELLED
 }
 
+enum ServiceLocation {
+  CLINIC
+  HOME
+}
+
 enum AssessmentType {
   RESPIRATORY
   MOTOR
@@ -140,6 +145,7 @@ model SessionSeries {
   repeatMonths    Int
   durationMinutes Int
   timeZone        String
+  serviceLocation ServiceLocation?
   createdAt       DateTime     @default(now()) @db.Timestamptz(3)
   patient         Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
   professional    Professional @relation(fields: [professionalId], references: [id], onDelete: Restrict)
@@ -156,6 +162,7 @@ model Session {
   startsAt          DateTime              @db.Timestamptz(3)
   endsAt            DateTime              @db.Timestamptz(3)
   timeZone          String
+  serviceLocation   ServiceLocation?
   status            SessionStatus         @default(CONFIRMED)
   statusUpdatedAt   DateTime?             @db.Timestamptz(3)
   statusUpdatedById String?               @db.Uuid

@@ -122,6 +122,7 @@ export interface ApiSession {
   startsAt: string;
   endsAt: string;
   timeZone: string;
+  serviceLocation?: 'CLINIC' | 'HOME' | null;
   status: SessionStatus;
   statusUpdatedAt?: string | null;
   statusUpdatedById?: string | null;
@@ -183,6 +184,7 @@ export interface SessionFormData {
   startsAt: string;
   endsAt: string;
   timeZone: string;
+  serviceLocation?: 'CLINIC' | 'HOME';
   repeatMonths?: RepeatMonths;
   scope?: SeriesEditScope;
 }

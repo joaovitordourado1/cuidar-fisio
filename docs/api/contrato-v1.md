@@ -8,6 +8,7 @@ Este documento é o acordo para implementação paralela, versão `v1`. Estão i
 - IDs são strings UUID v4 opacas geradas no servidor; `patientId`, `professionalId`, `sessionId` e `packageId` referenciam as respectivas entidades. Não usar nomes nem IDs do protótipo como chave. O pacote, quando informado, deve pertencer ao paciente da sessão; o banco já garante esse vínculo.
 - Os instantes `startsAt` e `endsAt` usam RFC 3339 com offset explícito na entrada e UTC com `Z` na saída. `endsAt` deve ser posterior a `startsAt`; os intervalos são semiabertos `[startsAt, endsAt)`. `timeZone` é um identificador IANA, por exemplo `America/Fortaleza`, usado para exibir e gerar recorrências no horário local. Datas civis sem hora, quando introduzidas, usam `YYYY-MM-DD` e não representam um instante.
 - Status de sessão: `CONFIRMED` (agendado), `COMPLETED` (presença), `MISSED` (falta), `CANCELLED` (desmarcado, libera horário). Falta não é presença; não presumir que toda falta consome pacote. Os módulos de agenda e pacotes aplicam consumo e auditoria em transação, e o banco restringe conflitos concorrentes.
+- Na branch de agenda em desenvolvimento, transições para `COMPLETED` ou `MISSED`, inclusive correções, são rejeitadas antes de `endsAt`; cancelamento antecipado continua permitido. A alteração ainda aguarda validação e integração.
 - Os perfis são `ADMIN` e `PARTNER`. Autorização é feita no servidor em cada operação, inclusive acesso ao registro específico; ocultar botões não é proteção. `PARTNER` atua apenas na própria agenda e não recebe dados financeiros. Para avaliações e evoluções, ela precisa de ao menos um atendimento próprio não cancelado com o paciente; o vínculo da evolução deve ser a uma de suas sessões não canceladas. O plano prevê restringir novas evoluções a sessões realizadas.
 - Quando uma rota/atributo opcional não estiver definido, a implementação deve documentar antes de liberar seu uso. Mudanças incompatíveis requerem acordo da dupla e nova versão do contrato.
 
@@ -145,7 +146,7 @@ Resposta `201` (todos os dados são fictícios; ID ilustrativo):
 
 `name`, `birthDate`, `cpf`, `phone` e `address` são obrigatórios. `birthDate` é uma data civil válida (`YYYY-MM-DD`), não futura, avaliada em `America/Fortaleza`. CPF é validado pelos dígitos verificadores, deve ser único e é salvo com 11 dígitos. Telefone brasileiro exige DDD e é salvo somente com 10 ou 11 dígitos; código de país 55 opcional é removido. `guardian` é obrigatório para menores de 18 anos e pode ser `null` para adultos. `PATCH` aceita apenas os campos cadastráveis e valida o registro completo após aplicar as mudanças. Cadastros anteriores à migração podem retornar `null` nos novos campos; devem ser completados na edição. As buscas por nome e os dados de pacientes não devem ser registrados em logs.
 
-### Exemplo de criação de sessão (planejado)
+### Exemplo de criação de sessão
 
 ```http
 POST /api/v1/sessions HTTP/1.1
@@ -158,7 +159,8 @@ Content-Type: application/json
   "packageId": "44444444-4444-4444-8444-444444444444",
   "startsAt": "2026-12-01T17:20:00-03:00",
   "endsAt": "2026-12-01T17:50:00-03:00",
-  "timeZone": "America/Fortaleza"
+  "timeZone": "America/Fortaleza",
+  "serviceLocation": "CLINIC"
 }
 ```
 
@@ -173,8 +175,11 @@ Resposta `201` (IDs gerados pelo servidor; o ID abaixo é ilustrativo):
   "startsAt": "2026-12-01T20:20:00.000Z",
   "endsAt": "2026-12-01T20:50:00.000Z",
   "timeZone": "America/Fortaleza",
+  "serviceLocation": "CLINIC",
   "status": "CONFIRMED"
 }
 ```
+
+`serviceLocation` é obrigatório na criação de sessão ou série: `CLINIC` (clínica) ou `HOME` (domicílio). Cada ocorrência da série recebe o local escolhido; sessões anteriores à migração retornam `null`, sem atribuição presumida. Remarcações preservam o local.
 
 `packageId` pode ser omitido ou `null` na criação e é devolvido como `null` quando ausente. A sessão do seed já ocupa esse horário: implementações futuras devem rejeitar a criação duplicada com `409`.

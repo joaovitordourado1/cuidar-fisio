@@ -177,6 +177,7 @@ export const agendaApi = {
       patientId: string;
       professionalId: string;
       packageId?: string | null;
+      serviceLocation: 'CLINIC' | 'HOME';
       startsAt: string;
       endsAt: string;
       timeZone: string;
@@ -195,6 +196,7 @@ export const agendaApi = {
       patientId: string;
       professionalId: string;
       packageId?: string | null;
+      serviceLocation: 'CLINIC' | 'HOME';
       startsAt: string;
       endsAt: string;
       timeZone: string;

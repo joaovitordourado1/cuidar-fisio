@@ -26,7 +26,7 @@ export function getMonday(d: Date): Date {
 
 export function getWeekDates(referenceDate: Date): Date[] {
   const monday = getMonday(referenceDate);
-  return Array.from({ length: 5 }, (_, index) => addDays(monday, index));
+  return Array.from({ length: 7 }, (_, index) => addDays(monday, index));
 }
 
 export function formatShortDate(d: Date): string {
