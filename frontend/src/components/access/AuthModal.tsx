@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { AuthProfessional, Role } from '../../types/agenda';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
@@ -27,6 +27,8 @@ export function AuthModal({
   const [password, setPassword] = useState('CuidarDemo123!');
   const [submitting, setSubmitting] = useState(false);
   const [messageError, setMessageError] = useState('');
+  const initialValues = useRef({ email, password });
+  const dirty = email !== initialValues.current.email || password !== initialValues.current.password;
 
   const handleLogin = async (targetEmail = email, targetPassword = password) => {
     setMessageError('');
@@ -45,26 +47,35 @@ export function AuthModal({
     <ModalDialog
       title="Acesso e perfil da sessão"
       onClose={onClose}
-      actions={
+      dirty={dirty}
+      busy={submitting}
+      actions={(requestClose) => (
         <>
           {apiOnline && (
             <Button
               variant="danger"
               onClick={async () => {
-                await onLogout();
-                onClose();
+                setSubmitting(true);
+                try {
+                  await onLogout();
+                  onClose();
+                } catch (error) {
+                  setMessageError(error instanceof Error ? error.message : 'Não foi possível encerrar a sessão.');
+                } finally {
+                  setSubmitting(false);
+                }
               }}
               disabled={submitting}
             >
               Encerrar sessão API
             </Button>
           )}
-          <Button onClick={onClose}>Fechar</Button>
+          <Button onClick={requestClose} disabled={submitting}>Fechar</Button>
           <Button variant="primary" onClick={() => handleLogin()} disabled={submitting}>
             {submitting ? 'Autenticando...' : 'Entrar na API'}
           </Button>
         </>
-      }
+      )}
     >
       <div className="notice">
         Sessão atual: <b>{userCurrent.name}</b> (
@@ -77,6 +88,7 @@ export function AuthModal({
           <div className="segmented">
             <button
               type="button"
+              disabled={submitting}
               className={userCurrent.role === 'ADMIN' ? 'active' : ''}
               onClick={() => {
                 setEmail('admin@example.test');
@@ -93,6 +105,7 @@ export function AuthModal({
             </button>
             <button
               type="button"
+              disabled={submitting}
               className={userCurrent.role === 'PARTNER' ? 'active' : ''}
               onClick={() => {
                 setEmail('parceira@example.test');

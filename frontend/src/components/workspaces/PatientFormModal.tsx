@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { DemoPatient } from '../../types/demo';
 import { ApiClientError } from '../../lib/api';
 import { DEFAULT_TIME_ZONE, extractLocalCivilDate, generateLocalId } from '../../lib/date-time';
@@ -27,6 +27,8 @@ export function PatientFormModal({
   const [paid, setPaid] = useState(Boolean(initial?.paid));
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const initialValues = useRef({ name, birth, cpf, phone, guardian, address, plan, paid });
+  const dirty = JSON.stringify({ name, birth, cpf, phone, guardian, address, plan, paid }) !== JSON.stringify(initialValues.current);
 
   const today = extractLocalCivilDate(new Date().toISOString(), DEFAULT_TIME_ZONE);
   const age = birth && birth <= today
@@ -88,14 +90,16 @@ export function PatientFormModal({
     <ModalDialog
       title={initial ? 'Editar paciente' : 'Novo paciente'}
       onClose={onClose}
-      actions={
+      dirty={dirty}
+      busy={saving}
+      actions={(requestClose) => (
         <>
-          <Button onClick={onClose}>Cancelar</Button>
+          <Button onClick={requestClose} disabled={saving}>Cancelar</Button>
           <Button variant="primary" onClick={submitForm} disabled={saving}>
             {saving ? 'Salvando…' : 'Salvar paciente'}
           </Button>
         </>
-      }
+      )}
     >
       <div className="form-grid">
         <FormField label="Nome completo" htmlFor="patient-name" required fullWidth>
