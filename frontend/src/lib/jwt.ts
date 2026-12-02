@@ -27,8 +27,12 @@ export function decodeJwtMetadata(token: string): JwtMetadata | null {
 
 export function getJwtRemainingMs(token: string, fallbackExpiresInSeconds: number): number {
   const metadata = decodeJwtMetadata(token);
-  if (metadata?.exp) {
-    return Math.max(0, metadata.exp * 1000 - Date.now());
+  if (
+    typeof metadata?.exp === 'number'
+    && typeof metadata?.iat === 'number'
+    && metadata.exp > metadata.iat
+  ) {
+    return Math.max(0, (metadata.exp - metadata.iat) * 1000);
   }
   return Math.max(0, fallbackExpiresInSeconds * 1000);
 }
