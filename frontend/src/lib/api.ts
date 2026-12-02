@@ -1,4 +1,4 @@
-import type { ClinicalAssessment, AssessmentInput, EvolutionInput, PatientInput, ClinicalEvolution, ClinicalPatient, EvolutionSession } from "../types/clinical";
+import type { ClinicalAssessment, AssessmentInput, AssessmentAmendmentInput, EvolutionInput, EvolutionAmendmentInput, PatientInput, ClinicalEvolution, ClinicalPatient, EvolutionSession } from "../types/clinical";
 import type {
   ApiErrorDetail,
   ApiErrorResponse,
@@ -413,8 +413,16 @@ export const clinicalApi = {
     return requestJson<ClinicalAssessment>(`/patients/${id}/assessments`,
       { token, method: 'POST', body: data });
   },
+  amendAssessment(token: string, patientId: string, assessmentId: string, data: AssessmentAmendmentInput) {
+    return requestJson<ClinicalAssessment>(`/patients/${patientId}/assessments/${assessmentId}/amendments`,
+      { token, method: 'POST', body: data });
+  },
   createEvolution(token: string, id: string, data: EvolutionInput) {
     return requestJson<ClinicalEvolution>(`/patients/${id}/evolutions`,
+      { token, method: 'POST', body: data });
+  },
+  amendEvolution(token: string, patientId: string, evolutionId: string, data: EvolutionAmendmentInput) {
+    return requestJson<ClinicalEvolution>(`/patients/${patientId}/evolutions/${evolutionId}/amendments`,
       { token, method: 'POST', body: data });
   },
 };

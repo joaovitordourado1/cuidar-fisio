@@ -919,7 +919,7 @@ export function PatientsWorkspace({
         )}
 
         {clinicalToken && (tab === 'avaliacao' || tab === 'evolucoes') && (
-          <ConnectedMedicalRecord key={selectedPatient.id} token={clinicalToken} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} birthDate={selectedPatient.birth} />
+          <ConnectedMedicalRecord key={selectedPatient.id} token={clinicalToken} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} birthDate={selectedPatient.birth} professional={professional} />
         )}
         {!clinicalToken && (tab === 'avaliacao' || tab === 'evolucoes') && (
           <DemoMedicalRecord key={`${selectedPatient.id}-${professional.id}`} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} sessions={sessions} birthDate={selectedPatient.birth}

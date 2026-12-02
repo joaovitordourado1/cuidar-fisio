@@ -3,11 +3,20 @@ import type { FormEvent } from 'react';
 import { clinicalApi, ApiClientError } from '../../lib/api';
 import { clinicalDraftKey, type ClinicalDraftStore } from '../../lib/clinical-drafts';
 import { extractLocalCivilDate, formatHumanDate, formatTimeInterval } from '../../lib/date-time';
+import type { AuthProfessional } from '../../types/agenda';
 import type { ClinicalAssessment, ClinicalEvolution, EvolutionSession } from '../../types/clinical';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 
 const today = () => extractLocalCivilDate(new Date().toISOString(), 'America/Fortaleza');
+
+function formatDateTime(iso: string) {
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Fortaleza',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(new Date(iso));
+}
 
 function message(error: unknown) {
   if (error instanceof ApiClientError) {
@@ -16,9 +25,9 @@ function message(error: unknown) {
   return 'Não foi possível comunicar com a API.';
 }
 
-export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDate }: {
+export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDate, professional }: {
   token: string; patientId: string; tab: 'avaliacao' | 'evolucoes';
-  drafts: ClinicalDraftStore; birthDate?: string;
+  drafts: ClinicalDraftStore; birthDate?: string; professional?: AuthProfessional;
 }) {
   const [assessments, setAssessments] = useState<ClinicalAssessment[] | null>(null);
   const [evolutions, setEvolutions] = useState<ClinicalEvolution[] | null>(null);
@@ -41,6 +50,10 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [selectedSession, setSelectedSession] = useState<EvolutionSession | null>(null);
+  const [amendingId, setAmendingId] = useState<string | null>(null);
+  const [amendError, setAmendError] = useState('');
+  const [amendSaving, setAmendSaving] = useState(false);
+  const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
   const draftKey = clinicalDraftKey(patientId, tab, tab === 'avaliacao' ? type : '');
   const draft = drafts.get(draftKey);
 
@@ -111,9 +124,68 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
     }
   }
 
+  const canAmend = (authorId: string) => !professional || professional.role === 'ADMIN' || professional.id === authorId;
+
+  async function saveAmendment(
+    event: FormEvent<HTMLFormElement>,
+    kind: 'assessment' | 'evolution',
+    record: ClinicalAssessment | ClinicalEvolution,
+  ) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const text = (field: string) => String(data.get(field) ?? '').trim();
+    setAmendError('');
+    const dateValue = text('date');
+    if (dateValue > today() || (birthDate && dateValue < birthDate)) {
+      setAmendError('A data não pode ser futura nem anterior ao nascimento conhecido.');
+      return;
+    }
+    const reason = text('reason');
+    if (reason.length < 3) {
+      setAmendError('Informe o motivo da retificação (mínimo 3 caracteres).');
+      return;
+    }
+    setAmendSaving(true);
+    try {
+      if (kind === 'assessment') {
+        const current = record as ClinicalAssessment;
+        await clinicalApi.amendAssessment(token, patientId, current.id, {
+          expectedVersion: current.version ?? 1,
+          reason,
+          assessmentDate: dateValue,
+          complaint: text('complaint'),
+          history: text('history'),
+          goals: text('goals'),
+          specific: current.type === 'MOTOR'
+            ? { movement: text('specific1'), balance: text('specific2') }
+            : { pattern: text('specific1'), effort: text('specific2') },
+        });
+      } else {
+        const current = record as ClinicalEvolution;
+        await clinicalApi.amendEvolution(token, patientId, current.id, {
+          expectedVersion: current.version ?? 1,
+          reason,
+          evolutionDate: dateValue,
+          notes: text('notes'),
+        });
+      }
+      setAmendingId(null);
+      setNotice('Retificação registrada preservando o histórico original.');
+      setRevision((previous) => previous + 1);
+    } catch (failure) {
+      setAmendError(message(failure));
+    } finally {
+      setAmendSaving(false);
+    }
+  }
+
   const items = [
     ...(assessments ?? []).map((a) => ({
-      id: a.id, data: a.assessmentDate, createdAt: a.createdAt, author: a.author.name,
+      kind: 'assessment' as const,
+      raw: a,
+      id: a.id, data: a.assessmentDate, createdAt: a.createdAt, author: a.author.name, authorId: a.author.id,
+      version: a.version ?? 1,
+      revisions: a.revisions ?? [],
       title: a.type === 'MOTOR' ? 'Avaliação motora' : 'Avaliação respiratória',
       lines: [`Queixa: ${a.complaint}`, a.history ? `História: ${a.history}` : '', a.goals ? `Objetivos: ${a.goals}` : '', ...Object.entries(a.specific).map(([key, value]) => {
         const labels: Record<string, string> = { movement: 'Movimento', balance: 'Equilíbrio', pattern: 'Padrão', effort: 'Esforço' };
@@ -121,7 +193,11 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
       })],
     })),
     ...(evolutions ?? []).map((e) => ({
-      id: e.id, data: e.evolutionDate, createdAt: e.createdAt, author: e.author.name,
+      kind: 'evolution' as const,
+      raw: e,
+      id: e.id, data: e.evolutionDate, createdAt: e.createdAt, author: e.author.name, authorId: e.author.id,
+      version: e.version ?? 1,
+      revisions: e.revisions ?? [],
       title: 'Evolução', lines: [`Atendimento: ${formatHumanDate(extractLocalCivilDate(e.session.startsAt, e.session.timeZone))} · ${formatTimeInterval(e.session.startsAt, e.session.endsAt, e.session.timeZone)} · ${e.session.professional.name} · ${e.session.status === 'COMPLETED' ? 'Realizado' : `Status atual: ${e.session.status}`}`, `Evolução: ${e.notes}`],
     })),
   ].sort((a, b) => b.data.localeCompare(a.data) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
@@ -201,7 +277,129 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
       {evolutionError && <p role="alert" className="error">Não foi possível carregar evoluções: {evolutionError} <Button type="button" onClick={() => retryEvolutions((value) => value + 1)}>Tentar novamente evoluções</Button></p>}
       {((!assessments && !assessmentError) || (!evolutions && !evolutionError)) && <p role="status">Carregando histórico…</p>}
       {assessments && evolutions && items.length === 0 && <p>Nenhum registro clínico.</p>}
-      {items.map((item) => <article key={item.id} className="timeline-item"><div className="timeline-date">{formatHumanDate(item.data)}</div><div className="timeline-main"><b>{item.title} · {item.author}</b>{item.lines.filter(Boolean).map((line, i) => <p key={i}>{line}</p>)}</div></article>)}
+      {items.map((item) => (
+        <article key={item.id} className="timeline-item">
+          <div className="timeline-date">{formatHumanDate(item.data)}</div>
+          <div className="timeline-main">
+            <b>
+              {item.title} · {item.author}
+              {item.version > 1 ? ` · v${item.version} (retificado)` : ''}
+            </b>
+            {item.lines.filter(Boolean).map((line, i) => <p key={i}>{line}</p>)}
+            <div className="inline-actions" style={{ marginTop: 6 }}>
+              {canAmend(item.authorId) && (
+                <Button
+                  type="button"
+                  variant="link"
+                  onClick={() => {
+                    setAmendError('');
+                    setAmendingId(amendingId === item.id ? null : item.id);
+                  }}
+                >
+                  {amendingId === item.id ? 'Cancelar retificação' : 'Retificar'}
+                </Button>
+              )}
+              {item.revisions.length > 1 && (
+                <Button
+                  type="button"
+                  variant="link"
+                  onClick={() =>
+                    setExpandedHistory((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                  }
+                >
+                  {expandedHistory[item.id]
+                    ? 'Ocultar histórico de revisões'
+                    : `Ver histórico de revisões (${item.revisions.length})`}
+                </Button>
+              )}
+            </div>
+
+            {amendingId === item.id && (
+              <form
+                onSubmit={(event) => saveAmendment(event, item.kind, item.raw)}
+                style={{ marginTop: 10, padding: 12, borderRadius: 10, background: '#f7fafb', border: '1px solid #dfeaee' }}
+              >
+                <div className="form-grid">
+                  <FormField label="Data do registro" htmlFor={`amend-date-${item.id}`}>
+                    <input
+                      id={`amend-date-${item.id}`}
+                      type="date"
+                      name="date"
+                      min={birthDate || undefined}
+                      max={today()}
+                      defaultValue={item.data}
+                      required
+                    />
+                  </FormField>
+                  <FormField label="Motivo da retificação" htmlFor={`amend-reason-${item.id}`}>
+                    <input
+                      id={`amend-reason-${item.id}`}
+                      name="reason"
+                      minLength={3}
+                      maxLength={500}
+                      placeholder="Justificativa obrigatória"
+                      required
+                    />
+                  </FormField>
+                  {item.kind === 'assessment' ? (() => {
+                    const a = item.raw as ClinicalAssessment;
+                    return (
+                      <>
+                        <FormField label="Queixa principal" htmlFor={`amend-complaint-${item.id}`} fullWidth>
+                          <textarea id={`amend-complaint-${item.id}`} name="complaint" defaultValue={a.complaint} maxLength={2000} required />
+                        </FormField>
+                        <FormField label="História clínica" htmlFor={`amend-history-${item.id}`}>
+                          <textarea id={`amend-history-${item.id}`} name="history" defaultValue={a.history ?? ''} maxLength={2000} />
+                        </FormField>
+                        <FormField label="Objetivos" htmlFor={`amend-goals-${item.id}`}>
+                          <textarea id={`amend-goals-${item.id}`} name="goals" defaultValue={a.goals ?? ''} maxLength={2000} />
+                        </FormField>
+                        <FormField label={a.type === 'MOTOR' ? 'Movimento' : 'Padrão respiratório'} htmlFor={`amend-spec1-${item.id}`}>
+                          <input id={`amend-spec1-${item.id}`} name="specific1" defaultValue={a.type === 'MOTOR' ? a.specific.movement ?? '' : a.specific.pattern ?? ''} maxLength={2000} />
+                        </FormField>
+                        <FormField label={a.type === 'MOTOR' ? 'Equilíbrio' : 'Esforço respiratório'} htmlFor={`amend-spec2-${item.id}`}>
+                          <input id={`amend-spec2-${item.id}`} name="specific2" defaultValue={a.type === 'MOTOR' ? a.specific.balance ?? '' : a.specific.effort ?? ''} maxLength={2000} />
+                        </FormField>
+                      </>
+                    );
+                  })() : (
+                    <FormField label="Evolução da sessão" htmlFor={`amend-notes-${item.id}`} fullWidth>
+                      <textarea id={`amend-notes-${item.id}`} name="notes" defaultValue={(item.raw as ClinicalEvolution).notes} maxLength={2000} required />
+                    </FormField>
+                  )}
+                </div>
+                {amendError && <p role="alert" className="error">{amendError}</p>}
+                <div className="inline-actions">
+                  <Button type="submit" variant="primary" disabled={amendSaving}>
+                    {amendSaving ? 'Salvando retificação…' : 'Salvar retificação'}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {item.revisions.length > 1 && expandedHistory[item.id] && (
+              <div className="status-history-box" style={{ marginTop: 10 }}>
+                <b>Histórico imutável de revisões</b>
+                <div className="status-history-list">
+                  {item.revisions.map((revision) => (
+                    <div key={revision.id} className="status-history-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                      <div>
+                        <b>v{revision.version}</b> · {revision.author.name} · {formatDateTime(revision.createdAt)}
+                        {revision.version === 1 ? ' · Registro original' : ` · Motivo: ${revision.reason ?? ''}`}
+                      </div>
+                      {'complaint' in revision ? (
+                        <small>Queixa: {revision.complaint}</small>
+                      ) : (
+                        <small>Evolução: {revision.notes}</small>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </article>
+      ))}
       {notice && <p role="status">{notice}</p>}
     </section>
   );

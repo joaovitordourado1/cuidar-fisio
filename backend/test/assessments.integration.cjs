@@ -208,6 +208,72 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       assert.deepEqual(evolutions.data.items.map((item) => item.evolutionDate), ['2026-02-03', '2026-02-01']);
       assert.equal(evolutions.data.items[1].notes, evolution.notes);
     });
+    await t.test('retificação preserva original imutável, exige motivo e protege autoria e concorrência', async () => {
+      const assessments = await call(patientIds[0], { token: adminToken });
+      const adminAssessment = assessments.data.items.find((item) => item.author.id === professionalIds[0]);
+      const partnerAssessment = assessments.data.items.find((item) => item.author.id === professionalIds[1]);
+      assert.equal(adminAssessment.version, 1);
+      assert.equal(adminAssessment.revisions.length, 1);
+
+      // Parceira não pode retificar avaliação de outra profissional (403)
+      const forbidden = await call(patientIds[0], {
+        method: 'POST', token: partnerToken, resource: `assessments/${adminAssessment.id}/amendments`,
+        body: { expectedVersion: 1, reason: 'Tentativa indevida', assessmentDate: adminAssessment.assessmentDate,
+          complaint: 'Alterado', specific: adminAssessment.specific },
+      });
+      assert.equal(forbidden.status, 403);
+
+      // Motivo obrigatório (400)
+      const missingReason = await call(patientIds[0], {
+        method: 'POST', token: partnerToken, resource: `assessments/${partnerAssessment.id}/amendments`,
+        body: { expectedVersion: 1, reason: ' ', assessmentDate: partnerAssessment.assessmentDate,
+          complaint: 'Alterado', specific: partnerAssessment.specific },
+      });
+      assert.equal(missingReason.status, 400);
+
+      // Autora retifica sua avaliação (v1 -> v2)
+      const amendedByAuthor = await call(patientIds[0], {
+        method: 'POST', token: partnerToken, resource: `assessments/${partnerAssessment.id}/amendments`,
+        body: { expectedVersion: 1, reason: 'Complemento de queixa', assessmentDate: partnerAssessment.assessmentDate,
+          complaint: 'Queixa retificada pela autora', history: partnerAssessment.history, goals: partnerAssessment.goals,
+          specific: partnerAssessment.specific },
+      });
+      assert.equal(amendedByAuthor.status, 201);
+      assert.equal(amendedByAuthor.data.version, 2);
+      assert.equal(amendedByAuthor.data.revisions.length, 2);
+      assert.equal(amendedByAuthor.data.revisions[0].complaint, partnerAssessment.complaint);
+      assert.equal(amendedByAuthor.data.revisions[0].reason, null);
+      assert.equal(amendedByAuthor.data.revisions[1].complaint, 'Queixa retificada pela autora');
+      assert.equal(amendedByAuthor.data.revisions[1].reason, 'Complemento de queixa');
+
+      // Versão desatualizada retorna 409 CONFLICT
+      const stale = await call(patientIds[0], {
+        method: 'POST', token: adminToken, resource: `assessments/${partnerAssessment.id}/amendments`,
+        body: { expectedVersion: 1, reason: 'Edição concorrente', assessmentDate: partnerAssessment.assessmentDate,
+          complaint: 'Conflito', specific: partnerAssessment.specific },
+      });
+      assert.equal(stale.status, 409);
+
+      // Administradora retifica evolução de parceira (v1 -> v2) e parceira não retifica evolução da admin (403)
+      const evolutions = await callEvolution(patientIds[0], { token: adminToken });
+      const adminEvolution = evolutions.data.items.find((item) => item.author.id === professionalIds[0]);
+      const partnerEvolution = evolutions.data.items.find((item) => item.author.id === professionalIds[1]);
+      assert.equal((await call(patientIds[0], {
+        method: 'POST', token: partnerToken, resource: `evolutions/${adminEvolution.id}/amendments`,
+        body: { expectedVersion: 1, reason: 'Indevido', evolutionDate: adminEvolution.evolutionDate, notes: 'Tentativa' },
+      })).status, 403);
+      const amendedEvolution = await call(patientIds[0], {
+        method: 'POST', token: adminToken, resource: `evolutions/${partnerEvolution.id}/amendments`,
+        body: { expectedVersion: 1, reason: 'Ajuste administrativo', evolutionDate: partnerEvolution.evolutionDate, notes: 'Evolução retificada' },
+      });
+      assert.equal(amendedEvolution.status, 201);
+      assert.equal(amendedEvolution.data.version, 2);
+      assert.equal(amendedEvolution.data.revisions.length, 2);
+      assert.equal(amendedEvolution.data.revisions[0].notes, partnerEvolution.notes);
+      assert.equal(amendedEvolution.data.revisions[1].notes, 'Evolução retificada');
+      assert.equal(amendedEvolution.data.revisions[1].reason, 'Ajuste administrativo');
+      assert.equal(amendedEvolution.data.revisions[1].author.id, professionalIds[0]);
+    });
   } finally {
     if (prisma) {
       await prisma.evolution.deleteMany({ where: { patientId: { in: patientIds } } });
