@@ -111,3 +111,33 @@ it('compara reavaliações cronologicamente agrupando medidas de mesmo nome e un
   expect(within(comparison).getByText(/Motor \(v1\)/)).toBeInTheDocument();
   expect(within(comparison).getByText(/Motor \(v2\)/)).toBeInTheDocument();
 });
+
+it('indica divergência de status com justificativa preservando a evolução e pré-seleciona sessão pendente', async () => {
+  const divergent: ClinicalEvolution = {
+    ...evolution,
+    session: { ...visit, status: 'CANCELLED' },
+    statusDivergence: {
+      currentStatus: 'CANCELLED',
+      reason: 'Correção administrativa',
+      changedAt: '2025-01-02T12:00:00Z',
+      changedBy: { id: 'admin', name: 'Admin Fictícia' },
+    },
+  };
+  vi.spyOn(clinicalApi, 'loadAssessments').mockResolvedValue([]);
+  vi.spyOn(clinicalApi, 'loadEvolutions').mockResolvedValue([divergent]);
+  vi.spyOn(clinicalApi, 'listEvolutionSessions').mockResolvedValue({ items: [visit], hasMore: false });
+
+  render(
+    <ConnectedMedicalRecord
+      token="token-ficticio"
+      patientId="patient"
+      tab="evolucoes"
+      drafts={new Map()}
+      initialSessionId="session"
+    />,
+  );
+
+  expect(await screen.findByText(/Divergência de status: atendimento alterado para CANCELLED · Justificativa: Correção administrativa\. Evolução clínica preservada\./)).toBeInTheDocument();
+  expect(screen.getByText(/Evolução: Registro fictício/)).toBeInTheDocument();
+  expect(await screen.findByLabelText('Atendimento', { exact: true })).toHaveValue('session');
+});

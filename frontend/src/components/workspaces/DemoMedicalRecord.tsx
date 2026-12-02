@@ -6,9 +6,10 @@ import { extractLocalCivilDate, formatHumanDate, formatTimeInterval, generateLoc
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 
-export function DemoMedicalRecord({ patientId, tab, drafts, sessions, professional, assessment, evolutions, onSaveAssessment, onSaveEvolution, birthDate }: {
+export function DemoMedicalRecord({ patientId, tab, drafts, sessions, professional, assessment, evolutions, onSaveAssessment, onSaveEvolution, birthDate, initialSessionId }: {
   patientId: string; tab: 'avaliacao' | 'evolucoes'; drafts: ClinicalDraftStore; sessions: ApiSession[];
   professional: AuthProfessional; assessment?: DemoAssessment; evolutions: DemoEvolution[]; birthDate?: string;
+  initialSessionId?: string | null;
   onSaveAssessment: (patientId: string, assessment: DemoAssessment) => void;
   onSaveEvolution: (evolution: DemoEvolution) => void;
 }) {
@@ -64,7 +65,7 @@ export function DemoMedicalRecord({ patientId, tab, drafts, sessions, profession
             <FormField label={type === 'MOTOR' ? 'Equilíbrio' : 'Esforço respiratório'} htmlFor="demo-specific2"><input id="demo-specific2" name="specific2" defaultValue={draft?.specific2 ?? ''} maxLength={2000} /></FormField>
             <p className="form-note">Preencha ao menos um campo específico do modelo selecionado.</p>
           </> : <>
-            <FormField label="Atendimento" htmlFor="demo-session"><select id="demo-session" name="sessionId" defaultValue={draft?.sessionId ?? ''} required><option value="" disabled>Selecione um atendimento</option>{eligibleSessions.map((item) => <option key={item.id} value={item.id}>{formatHumanDate(extractLocalCivilDate(item.startsAt, item.timeZone))} · {formatTimeInterval(item.startsAt, item.endsAt, item.timeZone)} · Realizado</option>)}</select></FormField>
+            <FormField label="Atendimento" htmlFor="demo-session"><select id="demo-session" name="sessionId" defaultValue={draft?.sessionId ?? initialSessionId ?? ''} required><option value="" disabled>Selecione um atendimento</option>{eligibleSessions.map((item) => <option key={item.id} value={item.id}>{formatHumanDate(extractLocalCivilDate(item.startsAt, item.timeZone))} · {formatTimeInterval(item.startsAt, item.endsAt, item.timeZone)} · Realizado</option>)}</select></FormField>
             <FormField label="Evolução da sessão" htmlFor="demo-notes" fullWidth><textarea id="demo-notes" name="notes" defaultValue={draft?.notes ?? ''} maxLength={2000} required /></FormField>
           </>}
         </div>

@@ -57,6 +57,21 @@ export class OperationalReportsController {
 
   @ApiOperation({
     summary:
+      'Listar sessões realizadas (COMPLETED) pendentes de evolução clínica no escopo da profissional autenticada',
+  })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'fromDate', required: false, type: String })
+  @ApiQuery({ name: 'toDate', required: false, type: String })
+  @ApiQuery({ name: 'professionalId', required: false, type: String })
+  @Get('sessions/pending-evolutions')
+  @Header('Cache-Control', 'no-store')
+  listPendingEvolutions(@Req() request: AuthenticatedRequest, @Query() query: unknown) {
+    return this.reports.listPendingEvolutions(request.user, query);
+  }
+
+  @ApiOperation({
+    summary:
       'Consultar resumo semanal operacional (realizados, faltas e desmarcações), respeitando o escopo da profissional e sem valores financeiros',
   })
   @ApiQuery({ name: 'week', required: false, type: String, description: 'Data de referência YYYY-MM-DD' })

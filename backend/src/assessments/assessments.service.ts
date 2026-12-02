@@ -25,6 +25,11 @@ const evolutionRevisionSelect = {
 } satisfies Prisma.EvolutionRevisionSelect;
 const evolutionInclude = { author: { select: { id: true, name: true } }, session: { select: {
   id: true, startsAt: true, endsAt: true, timeZone: true, status: true, professional: { select: { id: true, name: true } },
+  statusChanges: {
+    select: { previousStatus: true, newStatus: true, reason: true, changedAt: true, changedBy: { select: { id: true, name: true } } },
+    orderBy: [{ changedAt: 'desc' as const }, { id: 'desc' as const }],
+    take: 1,
+  },
 } }, revisions: { select: evolutionRevisionSelect, orderBy: { version: 'asc' as const } } } satisfies Prisma.EvolutionInclude;
 
 function normalizeMeasurements(value: Prisma.JsonValue | null): AssessmentMeasurement[] {
@@ -402,11 +407,27 @@ export class AssessmentsService {
 }
 
 function presentEvolution(record: Prisma.EvolutionGetPayload<{ include: typeof evolutionInclude }>) {
+  const latestChange = record.session.statusChanges[0] ?? null;
+  const statusDivergence = record.session.status !== SessionStatus.COMPLETED
+    ? {
+        currentStatus: record.session.status,
+        reason: latestChange?.reason ?? null,
+        changedAt: latestChange?.changedAt?.toISOString() ?? null,
+        changedBy: latestChange?.changedBy ?? null,
+      }
+    : null;
   return { id: record.id, patientId: record.patientId, sessionId: record.sessionId,
     evolutionDate: record.evolutionDate.toISOString().slice(0, 10), notes: record.notes,
     version: record.version, author: record.author, createdAt: record.createdAt.toISOString(),
-    session: { ...record.session,
-      startsAt: record.session.startsAt.toISOString(), endsAt: record.session.endsAt.toISOString() },
+    statusDivergence,
+    session: {
+      id: record.session.id,
+      startsAt: record.session.startsAt.toISOString(),
+      endsAt: record.session.endsAt.toISOString(),
+      timeZone: record.session.timeZone,
+      status: record.session.status,
+      professional: record.session.professional,
+    },
     revisions: record.revisions.map((rev) => ({
       id: rev.id,
       version: rev.version,

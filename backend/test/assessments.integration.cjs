@@ -313,6 +313,64 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       assert.ok(list.data.items.some((item) => item.templateVersion === 1 && Array.isArray(item.measurements)));
       assert.ok(list.data.items.some((item) => item.templateVersion === 2 && item.measurements.length === 1));
     });
+    await t.test('pendências de evolução respeitam escopo e correção de status preserva evolução com divergência justificada', async () => {
+      const base = `http://127.0.0.1:${app.getHttpServer().address().port}/api/v1`;
+      const pendingSessionId = randomUUID();
+      await prisma.session.create({
+        data: {
+          id: pendingSessionId,
+          patientId: patientIds[0],
+          professionalId: professionalIds[1],
+          status: 'COMPLETED',
+          timeZone: 'America/Fortaleza',
+          startsAt: new Date('2025-03-01T12:00:00Z'),
+          endsAt: new Date('2025-03-01T12:30:00Z'),
+        },
+      });
+
+      // Sessão aparece como pendente no escopo da parceira e da administradora
+      const partnerPending = await (await fetch(`${base}/sessions/pending-evolutions`, { headers: { authorization: `Bearer ${partnerToken}` } })).json();
+      assert.ok(partnerPending.items.some((item) => item.sessionId === pendingSessionId));
+      assert.ok(partnerPending.items.every((item) => item.professional.id === professionalIds[1]));
+
+      // Parceira não acessa pendências de outra profissional (403)
+      const forbiddenPending = await fetch(`${base}/sessions/pending-evolutions?professionalId=${professionalIds[0]}`, {
+        headers: { authorization: `Bearer ${partnerToken}` },
+      });
+      assert.equal(forbiddenPending.status, 403);
+
+      // Registrar evolução remove a sessão das pendências
+      const createdEv = await callEvolution(patientIds[0], {
+        method: 'POST', token: partnerToken,
+        body: { sessionId: pendingSessionId, evolutionDate: '2025-03-01', notes: 'Evolução vinculada à sessão pendente' },
+      });
+      assert.equal(createdEv.status, 201);
+      const afterPending = await (await fetch(`${base}/sessions/pending-evolutions`, { headers: { authorization: `Bearer ${partnerToken}` } })).json();
+      assert.equal(afterPending.items.some((item) => item.sessionId === pendingSessionId), false);
+
+      // Corrigir status de sessão com evolução sem justificativa retorna 400
+      const noReasonCorrection = await fetch(`${base}/sessions/${pendingSessionId}/status`, {
+        method: 'PATCH',
+        headers: { authorization: `Bearer ${adminToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'CANCELLED', scope: 'SINGLE', correction: true }),
+      });
+      assert.equal(noReasonCorrection.status, 400);
+
+      // Corrigir status com justificativa preserva a evolução e registra statusDivergence
+      const validCorrection = await fetch(`${base}/sessions/${pendingSessionId}/status`, {
+        method: 'PATCH',
+        headers: { authorization: `Bearer ${adminToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'CANCELLED', scope: 'SINGLE', correction: true, reason: 'Atendimento remarcado por engano' }),
+      });
+      assert.equal(validCorrection.status, 200);
+
+      const evolutionsAfter = await callEvolution(patientIds[0], { token: adminToken });
+      const tracked = evolutionsAfter.data.items.find((item) => item.id === createdEv.data.id);
+      assert.ok(tracked);
+      assert.equal(tracked.notes, 'Evolução vinculada à sessão pendente');
+      assert.equal(tracked.statusDivergence.currentStatus, 'CANCELLED');
+      assert.equal(tracked.statusDivergence.reason, 'Atendimento remarcado por engano');
+    });
   } finally {
     if (prisma) {
       await prisma.evolution.deleteMany({ where: { patientId: { in: patientIds } } });
