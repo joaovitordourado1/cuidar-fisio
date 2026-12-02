@@ -128,6 +128,8 @@ Acesse <http://localhost:3000> e entre com uma das contas fictícias do seed. Pa
 
 Quando a sessão expira, entre novamente para continuar. Rascunhos clínicos conectados permanecem somente na memória da página e voltam ao acessar a mesma conta; não são enviados automaticamente. Encerrar a sessão, entrar em outra conta ou recarregar a página descarta os rascunhos não salvos.
 
+Se um agendamento ou status for salvo, mas a atualização da tela falhar, o aviso confirma a gravação e oferece nova consulta. Os relatórios conectados usam os resumos da API; quando uma consulta falha, ela pode ser repetida sem substituir o resultado por dados parciais da agenda.
+
 ## Uso deste repositório
 
 Para consultar a proposta, leia os arquivos Markdown no GitHub ou clone o repositório com Git. O protótipo permite explorar a interface e as funções de demonstração descritas acima.
