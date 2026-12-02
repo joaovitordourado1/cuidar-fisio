@@ -2,9 +2,12 @@ import { parseCivilDate } from '../validation/fields';
 import { BadRequestException } from '@nestjs/common';
 import { AssessmentType } from '@prisma/client';
 
+export type AssessmentMeasurement = { name: string; value: string; unit: string };
+
 type Detail = { field: string; message: string };
 type Data = {
-  type: AssessmentType; assessmentDate: Date; complaint: string; history: string | null; goals: string | null;
+  type: AssessmentType; templateVersion: number; assessmentDate: Date; complaint: string; history: string | null; goals: string | null;
+  findings: string | null; limitations: string | null; treatmentPlan: string | null; measurements: AssessmentMeasurement[];
   respiratoryPattern: string | null; respiratoryEffort: string | null; motorMovement: string | null; motorBalance: string | null;
 };
 
@@ -23,9 +26,39 @@ function optionalText(value: unknown, field: string, errors: Detail[]): string |
   return value.trim() || null;
 }
 
+function validateMeasurements(value: unknown, errors: Detail[]): AssessmentMeasurement[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 30) {
+    errors.push({ field: 'measurements', message: 'Informe até 30 medidas válidas.' });
+    return [];
+  }
+  const result: AssessmentMeasurement[] = [];
+  value.forEach((item, index) => {
+    if (!record(item) || Object.keys(item).some((k) => !['name', 'value', 'unit'].includes(k))) {
+      errors.push({ field: `measurements[${index}]`, message: 'Cada medida deve conter nome, valor e unidade.' });
+      return;
+    }
+    const clean = (raw: unknown, max: number) =>
+      typeof raw === 'string' && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(raw) && raw.trim().length > 0 && raw.trim().length <= max
+        ? raw.trim()
+        : '';
+    const name = clean(item.name, 80);
+    const val = clean(item.value, 40);
+    const unit = clean(item.unit, 30);
+    if (!name || !val || !unit) {
+      errors.push({ field: `measurements[${index}]`, message: 'Informe nome, valor e unidade da medida.' });
+      return;
+    }
+    result.push({ name, value: val, unit });
+  });
+  return result;
+}
+
+const ASSESSMENT_ALLOWED_FIELDS = ['type', 'templateVersion', 'assessmentDate', 'complaint', 'history', 'goals', 'findings', 'limitations', 'treatmentPlan', 'measurements', 'specific'];
+
 export function validateAssessment(body: unknown): Data {
   if (!record(body)) return invalid([{ field: 'body', message: 'Envie um objeto JSON.' }]);
-  if (Object.keys(body).some((key) => !['type', 'assessmentDate', 'complaint', 'history', 'goals', 'specific'].includes(key))) {
+  if (Object.keys(body).some((key) => !ASSESSMENT_ALLOWED_FIELDS.includes(key))) {
     return invalid([{ field: 'body', message: 'A avaliação contém campos não permitidos.' }]);
   }
   const errors: Detail[] = [];
@@ -38,6 +71,19 @@ export function validateAssessment(body: unknown): Data {
   if (!complaint && !errors.some((error) => error.field === 'complaint')) errors.push({ field: 'complaint', message: 'Informe a queixa principal.' });
   const history = optionalText(body.history, 'history', errors);
   const goals = optionalText(body.goals, 'goals', errors);
+  const findings = optionalText(body.findings, 'findings', errors);
+  const limitations = optionalText(body.limitations, 'limitations', errors);
+  const treatmentPlan = optionalText(body.treatmentPlan, 'treatmentPlan', errors);
+  const measurements = validateMeasurements(body.measurements, errors);
+
+  let templateVersion = findings || limitations || treatmentPlan || measurements.length > 0 ? 2 : 1;
+  if (body.templateVersion !== undefined && body.templateVersion !== null) {
+    if (body.templateVersion !== 1 && body.templateVersion !== 2) {
+      errors.push({ field: 'templateVersion', message: 'Versão de modelo inválida (use 1 ou 2).' });
+    } else {
+      templateVersion = body.templateVersion;
+    }
+  }
 
   let respiratoryPattern: string | null = null, respiratoryEffort: string | null = null;
   let motorMovement: string | null = null, motorBalance: string | null = null;
@@ -59,7 +105,8 @@ export function validateAssessment(body: unknown): Data {
     }
   }
   if (errors.length) return invalid(errors);
-  return { type: type!, assessmentDate: assessmentDate!, complaint: complaint!, history, goals,
+  return { type: type!, templateVersion, assessmentDate: assessmentDate!, complaint: complaint!, history, goals,
+    findings, limitations, treatmentPlan, measurements,
     respiratoryPattern, respiratoryEffort, motorMovement, motorBalance };
 }
 
@@ -78,17 +125,22 @@ export function validateAmendmentMeta(body: Record<string, unknown>, errors: Det
 
 export function validateAssessmentAmendment(body: unknown, existingType: AssessmentType): Data & { expectedVersion: number; reason: string } {
   if (!record(body)) return invalid([{ field: 'body', message: 'Envie um objeto JSON.' }]);
-  if (Object.keys(body).some((key) => !['expectedVersion', 'reason', 'assessmentDate', 'complaint', 'history', 'goals', 'specific'].includes(key))) {
+  if (Object.keys(body).some((key) => !['expectedVersion', 'reason', 'templateVersion', 'assessmentDate', 'complaint', 'history', 'goals', 'findings', 'limitations', 'treatmentPlan', 'measurements', 'specific'].includes(key))) {
     return invalid([{ field: 'body', message: 'A retificação contém campos não permitidos.' }]);
   }
   const errors: Detail[] = [];
   const { expectedVersion, reason } = validateAmendmentMeta(body, errors);
   const assessmentData = validateAssessment({
     type: existingType,
+    templateVersion: body.templateVersion,
     assessmentDate: body.assessmentDate,
     complaint: body.complaint,
     history: body.history,
     goals: body.goals,
+    findings: body.findings,
+    limitations: body.limitations,
+    treatmentPlan: body.treatmentPlan,
+    measurements: body.measurements,
     specific: body.specific,
   });
   if (errors.length) return invalid(errors);

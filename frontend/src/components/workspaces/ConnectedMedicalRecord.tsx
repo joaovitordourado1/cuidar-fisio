@@ -4,7 +4,8 @@ import { clinicalApi, ApiClientError } from '../../lib/api';
 import { clinicalDraftKey, type ClinicalDraftStore } from '../../lib/clinical-drafts';
 import { extractLocalCivilDate, formatHumanDate, formatTimeInterval } from '../../lib/date-time';
 import type { AuthProfessional } from '../../types/agenda';
-import type { ClinicalAssessment, ClinicalEvolution, EvolutionSession } from '../../types/clinical';
+import type { AssessmentMeasurement, ClinicalAssessment, ClinicalEvolution, EvolutionSession } from '../../types/clinical';
+import { AssessmentComparison } from './AssessmentComparison';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 
@@ -54,6 +55,7 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
   const [amendError, setAmendError] = useState('');
   const [amendSaving, setAmendSaving] = useState(false);
   const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
+  const [measurements, setMeasurements] = useState<AssessmentMeasurement[]>([]);
   const draftKey = clinicalDraftKey(patientId, tab, tab === 'avaliacao' ? type : '');
   const draft = drafts.get(draftKey);
 
@@ -101,13 +103,30 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
     setSaving(true);
     try {
       if (tab === 'avaliacao') {
+        const cleanMeasurements = measurements
+          .map((m) => ({ name: m.name.trim(), value: m.value.trim(), unit: m.unit.trim() }))
+          .filter((m) => m.name || m.value || m.unit);
+        if (cleanMeasurements.some((m) => !m.name || !m.value || !m.unit)) {
+          setSubmitError('Preencha nome, valor e unidade de cada medida adicionada ou remova a linha.');
+          setSaving(false);
+          return;
+        }
         await clinicalApi.createAssessment(token, patientId, {
-          type: type, assessmentDate: text('date'), complaint: text('complaint'),
-          history: text('history'), goals: text('goals'),
+          type: type,
+          templateVersion: 2,
+          assessmentDate: text('date'),
+          complaint: text('complaint'),
+          history: text('history'),
+          goals: text('goals'),
+          findings: text('findings'),
+          limitations: text('limitations'),
+          treatmentPlan: text('treatmentPlan'),
+          measurements: cleanMeasurements,
           specific: type === 'MOTOR'
             ? { movement: text('specific1'), balance: text('specific2') }
             : { pattern: text('specific1'), effort: text('specific2') },
         });
+        setMeasurements([]);
       } else {
         await clinicalApi.createEvolution(token, patientId, {
           sessionId: text('sessionId'), evolutionDate: text('date'), notes: text('notes'),
@@ -186,11 +205,20 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
       id: a.id, data: a.assessmentDate, createdAt: a.createdAt, author: a.author.name, authorId: a.author.id,
       version: a.version ?? 1,
       revisions: a.revisions ?? [],
-      title: a.type === 'MOTOR' ? 'Avaliação motora' : 'Avaliação respiratória',
-      lines: [`Queixa: ${a.complaint}`, a.history ? `História: ${a.history}` : '', a.goals ? `Objetivos: ${a.goals}` : '', ...Object.entries(a.specific).map(([key, value]) => {
-        const labels: Record<string, string> = { movement: 'Movimento', balance: 'Equilíbrio', pattern: 'Padrão', effort: 'Esforço' };
-        return value ? `${labels[key] ?? key}: ${value}` : '';
-      })],
+      title: `${a.type === 'MOTOR' ? 'Avaliação motora' : 'Avaliação respiratória'} · Modelo v${a.templateVersion ?? 1}`,
+      lines: [
+        `Queixa: ${a.complaint}`,
+        a.history ? `História: ${a.history}` : '',
+        a.findings ? `Achados: ${a.findings}` : '',
+        a.limitations ? `Limitações: ${a.limitations}` : '',
+        a.goals ? `Objetivos: ${a.goals}` : '',
+        a.treatmentPlan ? `Plano terapêutico: ${a.treatmentPlan}` : '',
+        ...(a.measurements ?? []).map((m) => `Medida · ${m.name}: ${m.value} ${m.unit}`),
+        ...Object.entries(a.specific).map(([key, value]) => {
+          const labels: Record<string, string> = { movement: 'Movimento', balance: 'Equilíbrio', pattern: 'Padrão', effort: 'Esforço' };
+          return value ? `${labels[key] ?? key}: ${value}` : '';
+        }),
+      ],
     })),
     ...(evolutions ?? []).map((e) => ({
       kind: 'evolution' as const,
@@ -236,13 +264,70 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
                     <FormField label="Objetivos" htmlFor="clinica-objetivos">
                       <textarea id="clinica-objetivos" name="goals" defaultValue={draft?.goals ?? ''} maxLength={2000} />
                     </FormField>
+                    <FormField label="Achados clínicos (opcional)" htmlFor="clinica-achados">
+                      <textarea id="clinica-achados" name="findings" defaultValue={draft?.findings ?? ''} maxLength={2000} />
+                    </FormField>
+                    <FormField label="Limitações funcionais (opcional)" htmlFor="clinica-limitacoes">
+                      <textarea id="clinica-limitacoes" name="limitations" defaultValue={draft?.limitations ?? ''} maxLength={2000} />
+                    </FormField>
+                    <FormField label="Plano terapêutico (opcional)" htmlFor="clinica-plano" fullWidth>
+                      <textarea id="clinica-plano" name="treatmentPlan" defaultValue={draft?.treatmentPlan ?? ''} maxLength={2000} />
+                    </FormField>
                     <FormField label={type === 'MOTOR' ? 'Movimento' : 'Padrão respiratório'} htmlFor="clinica-especifico1">
                       <input id="clinica-especifico1" name="specific1" defaultValue={draft?.specific1 ?? ''} maxLength={2000} />
                     </FormField>
                     <FormField label={type === 'MOTOR' ? 'Equilíbrio' : 'Esforço respiratório'} htmlFor="clinica-especifico2">
                       <input id="clinica-especifico2" name="specific2" defaultValue={draft?.specific2 ?? ''} maxLength={2000} />
                     </FormField>
-                    <p className="form-note">Preencha ao menos um campo específico do modelo selecionado.</p>
+                    <div className="field full">
+                      <div className="inline-actions" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                        <label>Medidas opcionais (nome, valor e unidade)</label>
+                        <Button
+                          type="button"
+                          onClick={() => setMeasurements((prev) => [...prev, { name: '', value: '', unit: '' }])}
+                        >
+                          ＋ Adicionar medida
+                        </Button>
+                      </div>
+                      {measurements.map((item, idx) => (
+                        <div key={idx} className="inline-actions" style={{ marginTop: 8 }}>
+                          <input
+                            aria-label={`Nome da medida ${idx + 1}`}
+                            placeholder="Ex.: Flexão de ombro"
+                            value={item.name}
+                            maxLength={80}
+                            onChange={(e) =>
+                              setMeasurements((prev) => prev.map((m, i) => (i === idx ? { ...m, name: e.target.value } : m)))
+                            }
+                          />
+                          <input
+                            aria-label={`Valor da medida ${idx + 1}`}
+                            placeholder="Ex.: 120"
+                            value={item.value}
+                            maxLength={40}
+                            onChange={(e) =>
+                              setMeasurements((prev) => prev.map((m, i) => (i === idx ? { ...m, value: e.target.value } : m)))
+                            }
+                          />
+                          <input
+                            aria-label={`Unidade da medida ${idx + 1}`}
+                            placeholder="Ex.: graus"
+                            value={item.unit}
+                            maxLength={30}
+                            onChange={(e) =>
+                              setMeasurements((prev) => prev.map((m, i) => (i === idx ? { ...m, unit: e.target.value } : m)))
+                            }
+                          />
+                          <Button
+                            type="button"
+                            onClick={() => setMeasurements((prev) => prev.filter((_, i) => i !== idx))}
+                          >
+                            Remover
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="form-note">Preencha ao menos um campo específico do modelo selecionado. Campos estruturados e medidas são opcionais.</p>
                   </>
                 ) : (
                   <>
@@ -272,6 +357,9 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
         </>
       )}
       {submitError && <p role="alert" className="error">{submitError}</p>}
+      {tab === 'avaliacao' && assessments && assessments.length >= 2 && (
+        <AssessmentComparison assessments={assessments} />
+      )}
       <h3 className="prontuario-historico-titulo">Histórico clínico</h3>
       {assessmentError && <p role="alert" className="error">Não foi possível carregar avaliações: {assessmentError} <Button type="button" onClick={() => retryAssessments((value) => value + 1)}>Tentar novamente avaliações</Button></p>}
       {evolutionError && <p role="alert" className="error">Não foi possível carregar evoluções: {evolutionError} <Button type="button" onClick={() => retryEvolutions((value) => value + 1)}>Tentar novamente evoluções</Button></p>}

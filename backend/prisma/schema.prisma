@@ -96,10 +96,15 @@ model Assessment {
   patientId          String               @db.Uuid
   authorId           String               @db.Uuid
   type               AssessmentType
+  templateVersion    Int                  @default(1)
   assessmentDate     DateTime             @db.Date
   complaint          String
   history            String?
   goals              String?
+  findings           String?
+  limitations        String?
+  treatmentPlan      String?
+  measurements       Json?
   respiratoryPattern String?
   respiratoryEffort  String?
   motorMovement      String?
@@ -117,10 +122,15 @@ model AssessmentRevision {
   id                 String       @id @default(uuid()) @db.Uuid
   assessmentId       String       @db.Uuid
   version            Int
+  templateVersion    Int          @default(1)
   assessmentDate     DateTime     @db.Date
   complaint          String
   history            String?
   goals              String?
+  findings           String?
+  limitations        String?
+  treatmentPlan      String?
+  measurements       Json?
   respiratoryPattern String?
   respiratoryEffort  String?
   motorMovement      String?
