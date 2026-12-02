@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   SessionFormData,
   ApiSession,
+  ApiSessionPackageChange,
   AuthProfessional,
   PatientCatalogItem,
   ProfessionalCatalogItem,
@@ -14,8 +15,9 @@ import type {
   SessionStatus,
 } from '../types/agenda';
 import { saveAppointmentToApi } from '../lib/save-appointment';
-import { saveLocalAppointment, changeLocalStatus } from '../demo/local-agenda';
-import { agendaApi, clinicalApi } from '../lib/api';
+import { saveLocalAppointment, changeLocalStatus, updateLocalPackageConsumption } from '../demo/local-agenda';
+import { agendaApi, clinicalApi, expireSession, onSessionExpired } from '../lib/api';
+import type { ClinicalDraftStore } from '../lib/clinical-drafts';
 import {
   DEFAULT_TIME_ZONE,
   extractLocalCivilDate,
@@ -55,30 +57,39 @@ function patientFromApi(p: ClinicalPatient): DemoPatient {
     plan: 'Particular', used: 0, total: 0, paid: false };
 }
 
+function initialSelectedDate() {
+  const now = new Date();
+  return toIsoDate(now.getDay() === 0 || now.getDay() === 6 ? getMonday(now) : now);
+}
+
 export function CuidarApp() {
+  const [showLogin, setShowLogin] = useState(true);
   const [recordInitial, setRecordInitial] = useState<string | null>(null);
   const [sectionActive, setSectionActive] = useState<SectionNavigation>('Agenda');
   const [menuSidebarOpen, setMenuSidebarOpen] = useState(false);
   const [modalAuthOpen, setModalAuthOpen] = useState(false);
   const [messageNotice, setMessageNotice] = useState<string | null>(null);
+  const [refreshWarning, setRefreshWarning] = useState<string | null>(null);
 
   const [token, setToken] = useState<string | null>(null);
-  const [tokenExpiresAt, setTokenExpiresAt] = useState<number | null>(null);
+  const activeToken = useRef<string | null>(null);
+  const loginGeneration = useRef(0);
+  const clinicalDrafts = useRef<ClinicalDraftStore>(new Map());
+  const [sessionDeadline, setSessionDeadline] = useState<number | null>(null);
+  const [sessionLocked, setSessionLocked] = useState(false);
   const [apiOnline, setApiOnline] = useState(false);
-  const [demoMode, setDemoMode] = useState(false);
-  const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const [loadingAgenda, setLoadingAgenda] = useState(false);
   const [userCurrent, setUserCurrent] = useState<AuthProfessional>(DEMO_ADMIN);
 
-  const [dataSelected, setDataSelected] = useState<string>(() => {
-    const now = new Date();
-    const target = now.getDay() === 0 || now.getDay() === 6 ? getMonday(now) : now;
-    return toIsoDate(target);
-  });
+  const [dataSelected, setDataSelected] = useState<string>(initialSelectedDate);
   const [professionalFilter, setFilterProfessional] = useState<string>('');
+  const selectedDateRef = useRef(dataSelected);
+  const professionalFilterRef = useRef(professionalFilter);
+  const agendaRequest = useRef(0);
 
   const [sessions, setSessions] = useState<ApiSession[]>(INITIAL_SESSIONS);
   const [packages, setPackages] = useState<ApiPackage[]>(INITIAL_PACKAGES);
+  const [localPackageHistory, setLocalPackageHistory] = useState<ApiSessionPackageChange[]>([]);
   const [patients, setPatients] = useState<DemoPatient[]>(INITIAL_DEMO_PATIENTS);
   const [patientsFromApi, setPatientsFromApi] = useState<PatientCatalogItem[]>([]);
   const [professionals, setProfessionals] =
@@ -115,6 +126,26 @@ export function CuidarApp() {
     },
   ]);
 
+  useEffect(() => onSessionExpired((expiredToken) => {
+    if (activeToken.current !== expiredToken) return;
+    setSessionLocked(true);
+    setModalAuthOpen(false);
+    setMessageNotice(null);
+  }), []);
+
+  useEffect(() => {
+    if (!token || sessionDeadline === null || sessionLocked) return;
+    const checkExpiration = () => {
+      if (Date.now() >= sessionDeadline) expireSession(token);
+    };
+    const timer = window.setTimeout(checkExpiration, Math.max(0, sessionDeadline - Date.now()));
+    document.addEventListener('visibilitychange', checkExpiration);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', checkExpiration);
+    };
+  }, [token, sessionDeadline, sessionLocked]);
+
   const showToast = useCallback((message: string) => {
     setMessageNotice(message);
   }, []);
@@ -127,6 +158,7 @@ export function CuidarApp() {
 
   const fetchWeekFromApi = useCallback(
     async (tokenActive: string, weekDate: string, professionalFilter: string) => {
+      const request = ++agendaRequest.current;
       setLoadingAgenda(true);
       try {
         const response = await agendaApi.listSessionsByWeek(
@@ -135,84 +167,100 @@ export function CuidarApp() {
           DEFAULT_TIME_ZONE,
           professionalFilter || undefined,
         );
-        setSessions(response.items);
+        if (request === agendaRequest.current && activeToken.current === tokenActive) {
+          setSessions(response.items);
+          return true;
+        }
+        return false;
+      } catch (error) {
+        if (request === agendaRequest.current && activeToken.current === tokenActive) throw error;
+        return false;
       } finally {
-        setLoadingAgenda(false);
+        if (request === agendaRequest.current && activeToken.current === tokenActive) setLoadingAgenda(false);
       }
     },
     [],
   );
 
-  const resetClientSession = useCallback((notice?: string) => {
-    setToken(null);
-    setTokenExpiresAt(null);
-    setApiOnline(false);
-    setDemoMode(false);
-    setModalAuthOpen(false);
-    setUserCurrent(DEMO_ADMIN);
-    setPatients(INITIAL_DEMO_PATIENTS);
-    setPatientsFromApi([]);
-    setSessions(INITIAL_SESSIONS);
-    setPackages(INITIAL_PACKAGES);
-    setRecordInitial(null);
-    setFilterProfessional('');
-    setSectionActive('Agenda');
-    if (notice) setLoginNotice(notice);
-  }, []);
-
-  useEffect(() => {
-    if (!token || !tokenExpiresAt) return;
-    const remainingMs = tokenExpiresAt - Date.now();
-    if (remainingMs <= 0) {
-      resetClientSession('Sua sessão JWT expirou. Faça login novamente.');
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      resetClientSession('Sua sessão JWT expirou. Faça login novamente.');
-    }, remainingMs);
-    return () => window.clearTimeout(timer);
-  }, [token, tokenExpiresAt, resetClientSession]);
-
   const loginToApi = useCallback(
     async (username: string, password: string) => {
+      const generation = ++loginGeneration.current;
+      const loginStartedAt = Date.now();
       const loginRes = await agendaApi.login(username, password);
+      const sameAccount = apiOnline && loginRes.professional.id === userCurrent.id;
+      const appliedFilter =
+        sameAccount && isClinicManager(loginRes.professional.role) ? professionalFilter : '';
+      const appliedDate = sameAccount ? dataSelected : initialSelectedDate();
+      let patientsResponse, professionalsResponse, packagesResponse, weekResponse;
+      try {
+        if (generation !== loginGeneration.current) throw new Error('Solicitação de acesso substituída.');
+        [patientsResponse, professionalsResponse, packagesResponse, weekResponse] = await Promise.all([
+          agendaApi.listPatients(loginRes.accessToken),
+          agendaApi.listProfessionals(loginRes.accessToken),
+          agendaApi.listPackages(loginRes.accessToken),
+          agendaApi.listSessionsByWeek(loginRes.accessToken, appliedDate, DEFAULT_TIME_ZONE, appliedFilter || undefined),
+        ]);
+        if (generation !== loginGeneration.current) throw new Error('Solicitação de acesso substituída.');
+      } catch (error) {
+        await agendaApi.logout(loginRes.accessToken).catch(() => undefined);
+        throw error;
+      }
+      const previousToken = activeToken.current;
+      activeToken.current = loginRes.accessToken;
+      if (previousToken && previousToken !== loginRes.accessToken) expireSession(previousToken);
+      const selectedFilter =
+        sameAccount && isClinicManager(loginRes.professional.role) ? professionalFilterRef.current : '';
+      const selectedDate = sameAccount ? selectedDateRef.current : appliedDate;
+      const needsWeekRefresh = selectedFilter !== appliedFilter || selectedDate !== appliedDate;
+      agendaRequest.current++;
+      setLoadingAgenda(false);
+      professionalFilterRef.current = selectedFilter;
+      selectedDateRef.current = selectedDate;
+      setFilterProfessional(selectedFilter);
       if (
         loginRes.professional.role === 'PARTNER' &&
         (sectionActive === 'Financeiro' || sectionActive === 'Usuários')
       ) {
         setSectionActive('Agenda');
       }
-
-      const [patientsResponse, professionalsResponse, packagesResponse] = await Promise.all([
-        agendaApi.listPatients(loginRes.accessToken),
-        agendaApi.listProfessionals(loginRes.accessToken),
-        agendaApi.listPackages(loginRes.accessToken).catch(() => ({ items: [] })),
-      ]);
+      if (!sameAccount) {
+        clinicalDrafts.current = new Map();
+        setRefreshWarning(null);
+        setDataSelected(appliedDate);
+        setLoadingAgenda(false);
+        setMenuSidebarOpen(false);
+        setSectionActive('Agenda');
+        setRecordInitial(null);
+        setAssessments({});
+        setEvolutions([]);
+      }
       const remainingMs = getJwtRemainingMs(loginRes.accessToken, loginRes.expiresIn);
       setPatientsFromApi(patientsResponse.items);
       setPackages(packagesResponse.items);
       setToken(loginRes.accessToken);
-      setTokenExpiresAt(Date.now() + remainingMs);
+      setSessionDeadline(Math.min(loginStartedAt + loginRes.expiresIn * 1000, Date.now() + remainingMs));
+      setSessionLocked(false);
       setUserCurrent(loginRes.professional);
       setApiOnline(true);
-      setDemoMode(false);
-      setLoginNotice(null);
-
       setPatients(patientsResponse.items.map((p) => patientFromApi({
-        ...p, birthDate: null, cpf: null, phone: null, address: null, guardian: null,
+        ...p, birthDate: null, cpf: null, phone: null, address: null, guardian: p.guardian ?? null,
       })));
-      setRecordInitial(null);
-      setSessions([]);
+      setSessions(needsWeekRefresh ? [] : weekResponse.items);
+      if (!needsWeekRefresh) setRefreshWarning(null);
       setProfessionals(professionalsResponse.items);
-
-      const appliedFilter = loginRes.professional.role === 'PARTNER' ? '' : professionalFilter;
-      await fetchWeekFromApi(loginRes.accessToken, dataSelected, appliedFilter);
+      setShowLogin(false);
       showToast(`Conectada como ${loginRes.professional.name}.`);
+      if (needsWeekRefresh) {
+        void fetchWeekFromApi(loginRes.accessToken, selectedDate, selectedFilter).catch(() => {
+          if (activeToken.current === loginRes.accessToken) showToast('Não foi possível consultar a semana na API.');
+        });
+      }
     },
-    [sectionActive, fetchWeekFromApi, professionalFilter, dataSelected, showToast],
+    [apiOnline, userCurrent.id, professionalFilter, dataSelected, sectionActive, showToast, fetchWeekFromApi],
   );
 
   const changeDataSelected = async (nextDate: string) => {
+    selectedDateRef.current = nextDate;
     setDataSelected(nextDate);
     if (token && apiOnline) {
       await fetchWeekFromApi(
@@ -220,16 +268,17 @@ export function CuidarApp() {
         nextDate,
         userCurrent.role === 'PARTNER' ? '' : professionalFilter,
       ).catch(() => {
-        showToast('Não foi possível consultar a semana na API.');
+        if (activeToken.current === token) showToast('Não foi possível consultar a semana na API.');
       });
     }
   };
 
   const changeFilterProfessional = async (professionalId: string) => {
+    professionalFilterRef.current = professionalId;
     setFilterProfessional(professionalId);
     if (token && apiOnline) {
       await fetchWeekFromApi(token, dataSelected, professionalId).catch(() => {
-        showToast('Falha ao filtrar agenda por profissional.');
+        if (activeToken.current === token) showToast('Falha ao filtrar agenda por profissional.');
       });
     }
   };
@@ -241,9 +290,16 @@ export function CuidarApp() {
 
     const { session, message } = await saveAppointmentToApi(token, data);
     const appointmentDate = extractLocalCivilDate(session.startsAt, session.timeZone);
+    selectedDateRef.current = appointmentDate;
     setDataSelected(appointmentDate);
-    await fetchWeekFromApi(token, appointmentDate, userCurrent.role === 'PARTNER' ? '' : professionalFilter);
-    showToast(message);
+    try {
+      const updated = await fetchWeekFromApi(token, appointmentDate, userCurrent.role === 'PARTNER' ? '' : professionalFilter);
+      if (activeToken.current !== token) return;
+      if (!updated) throw new Error('Atualização substituída.');
+      showToast(message);
+    } catch {
+      if (activeToken.current === token) setRefreshWarning(`${message} Não foi possível atualizar os dados exibidos. Tente atualizar novamente.`);
+    }
   };
 
   const handleUpdateStatus = async (
@@ -260,29 +316,63 @@ export function CuidarApp() {
         scope,
         correction,
       );
-      await Promise.all([
-        fetchWeekFromApi(
-          token,
-          dataSelected,
-          userCurrent.role === 'PARTNER' ? '' : professionalFilter,
-        ),
-        agendaApi
-          .listPackages(token)
-          .then((res) => setPackages(res.items))
-          .catch(() => undefined),
-      ]);
       const count = response.updatedItems?.length || 1;
-      showToast(
-        correction
-          ? 'Status corrigido e saldo do pacote atualizado.'
-          : count > 1
-            ? `${count} ocorrências da série atualizadas.`
-            : 'Status atualizado.',
-      );
+      const message = correction
+        ? 'Status corrigido e saldo do pacote atualizado.'
+        : count > 1
+          ? `${count} ocorrências da série atualizadas.`
+          : 'Status atualizado.';
+      try {
+        const [updated, refreshedPackages] = await Promise.all([
+          fetchWeekFromApi(token, dataSelected, userCurrent.role === 'PARTNER' ? '' : professionalFilter),
+          agendaApi.listPackages(token),
+        ]);
+        if (activeToken.current !== token) return;
+        setPackages(refreshedPackages.items);
+        if (!updated) throw new Error('Atualização substituída.');
+        showToast(message);
+      } catch {
+        if (activeToken.current === token) setRefreshWarning(`${message} Não foi possível atualizar os dados exibidos. Tente atualizar novamente.`);
+      }
       return;
     }
 
+    const target = sessions.find((item) => item.id === sessionId);
+    const updatedPackages = target && target.status !== nextStatus
+      ? updateLocalPackageConsumption(packages, target, nextStatus, target.packageId, userCurrent) : packages;
     changeLocalStatus(sessionId, nextStatus, scope, localAgendaState, correction);
+    setPackages(updatedPackages);
+  };
+
+  const reassignPackage = async (sessionId: string, packageId: string | null, reason: string) => {
+    if (token && apiOnline) {
+      await agendaApi.reassignSessionPackage(token, sessionId, packageId, reason);
+      try {
+        const [updated, refreshed] = await Promise.all([
+          fetchWeekFromApi(token, dataSelected, userCurrent.role === 'PARTNER' ? '' : professionalFilter),
+          agendaApi.listPackages(token),
+        ]);
+        if (activeToken.current !== token) return;
+        setPackages(refreshed.items);
+        if (!updated) throw new Error('Atualização substituída.');
+        showToast('Pacote atualizado.');
+      } catch {
+        if (activeToken.current === token) setRefreshWarning('Pacote atualizado. Não foi possível atualizar os dados exibidos. Tente atualizar novamente.');
+      }
+      return;
+    }
+    const target = sessions.find((item) => item.id === sessionId);
+    if (!target) throw new Error('Atendimento não encontrado.');
+    if (userCurrent.role === 'PARTNER' && target.professionalId !== userCurrent.id) throw new Error('Acesso negado.');
+    if (target.status !== 'CONFIRMED' && !isClinicManager(userCurrent.role)) throw new Error('Apenas a administradora pode corrigir atendimentos encerrados.');
+    if (target.status !== 'CONFIRMED' && !reason.trim()) throw new Error('Informe a justificativa da correção.');
+    if (target.packageId === packageId) return;
+    const updated = updateLocalPackageConsumption(packages, target, target.status, packageId, userCurrent);
+    setPackages(updated);
+    setSessions((previous) => previous.map((item) => item.id === sessionId ? { ...item, packageId } : item));
+    setLocalPackageHistory((previous) => [...previous, { id: generateLocalId(), sessionId, previousPackageId: target.packageId,
+      newPackageId: packageId, reason: reason.trim() || null, changedAt: new Date().toISOString(), changedBy: userCurrent }]);
+    showToast('Pacote atualizado.');
   };
 
   const cancelSession = async (
@@ -297,6 +387,7 @@ export function CuidarApp() {
       role === 'ADMIN' ? DEMO_ADMIN : role === 'USER' ? DEMO_USER : DEMO_PARTNER;
     setUserCurrent(nextUser);
     if (role === 'PARTNER') {
+      professionalFilterRef.current = '';
       setFilterProfessional('');
       if (sectionActive === 'Financeiro' || sectionActive === 'Usuários') {
         setSectionActive('Agenda');
@@ -305,54 +396,112 @@ export function CuidarApp() {
     showToast(`Perfil alterado para ${nextUser.name}.`);
   };
 
+  const resetDemo = () => {
+    loginGeneration.current++;
+    agendaRequest.current++;
+    clinicalDrafts.current = new Map();
+    setRefreshWarning(null);
+    const previousToken = activeToken.current;
+    activeToken.current = null;
+    if (previousToken) expireSession(previousToken);
+    setToken(null);
+    setSessionDeadline(null);
+    setSessionLocked(false);
+    setApiOnline(false);
+    setUserCurrent(DEMO_ADMIN);
+    setPatients(INITIAL_DEMO_PATIENTS);
+    setPatientsFromApi([]);
+    setSessions(INITIAL_SESSIONS);
+    setPackages(INITIAL_PACKAGES);
+    setLocalPackageHistory([]);
+    setProfessionals(INITIAL_PROFESSIONALS);
+    setAssessments({});
+    setEvolutions([]);
+    setRecordInitial(null);
+    setFilterProfessional('');
+    professionalFilterRef.current = '';
+    selectedDateRef.current = initialSelectedDate();
+    setDataSelected(selectedDateRef.current);
+    setLoadingAgenda(false);
+    setMenuSidebarOpen(false);
+    setSectionActive('Agenda');
+  };
+
+  const reloadData = async () => {
+    if (!token || !apiOnline) {
+      resetDemo();
+      showToast('Dados de demonstração restaurados.');
+      return;
+    }
+    const request = ++agendaRequest.current;
+    setLoadingAgenda(true);
+    try {
+      const [patientList, professionalList, packageList, week] = await Promise.all([
+        agendaApi.listPatients(token),
+        agendaApi.listProfessionals(token),
+        agendaApi.listPackages(token),
+        agendaApi.listSessionsByWeek(token, dataSelected, DEFAULT_TIME_ZONE,
+          userCurrent.role === 'PARTNER' ? undefined : professionalFilter || undefined),
+      ]);
+      setPatientsFromApi(patientList.items);
+      setPatients(patientList.items.map((p) => patientFromApi({
+        ...p, birthDate: null, cpf: null, phone: null, address: null, guardian: p.guardian ?? null,
+      })));
+      setProfessionals(professionalList.items);
+      setPackages(packageList.items);
+      if (request === agendaRequest.current) setSessions(week.items);
+      if (request === agendaRequest.current) setRefreshWarning(null);
+      showToast('Dados atualizados pela API.');
+    } catch {
+      if (activeToken.current === token) showToast('Não foi possível atualizar os dados pela API.');
+    } finally {
+      if (request === agendaRequest.current && activeToken.current === token) setLoadingAgenda(false);
+    }
+  };
+
   const catalogPatients: PatientCatalogItem[] = patients.map((p) => ({
     id: p.id,
     name: p.name,
   }));
 
-  if (!apiOnline && !demoMode) {
-    return (
-      <LoginScreen
-        initialNotice={loginNotice}
-        onLogin={async (username, password) => {
-          await loginToApi(username, password);
-        }}
-        onEnterDemoMode={() => {
-          setDemoMode(true);
-          setLoginNotice(null);
-          showToast('Modo demonstração offline ativado.');
-        }}
-      />
-    );
+  const loadWeeklySummary = useCallback((weekDate: string, professionalId?: string) => {
+    if (!token) return Promise.reject(new Error('Sessão indisponível.'));
+    return agendaApi.getSummaryWeekly(token, weekDate, DEFAULT_TIME_ZONE, professionalId);
+  }, [token]);
+  const loadMonthlySummary = useCallback((month: string, professionalId?: string) => {
+    if (!token) return Promise.reject(new Error('Sessão indisponível.'));
+    return agendaApi.getSummaryMonthly(token, month, DEFAULT_TIME_ZONE, professionalId);
+  }, [token]);
+
+  if (showLogin) {
+    return <LoginScreen onLogin={loginToApi} onDemo={() => { resetDemo(); setShowLogin(false); }} />;
   }
 
   return (
     <>
+      {sessionLocked && (
+        <LoginScreen expired onLogin={loginToApi} onDemo={() => undefined} onExit={() => { resetDemo(); setShowLogin(true); }} />
+      )}
+      <div hidden={sessionLocked} inert={sessionLocked}>
       <AppShell
+        key={apiOnline ? userCurrent.id : 'demonstracao'}
         sectionActive={sectionActive}
         onSelectSection={(section) => { setRecordInitial(null); setSectionActive(section); }}
         nameUser={userCurrent.name}
         roleUser={userCurrent.role}
-        labelConnection={apiOnline ? 'CONECTADO À API (JWT)' : 'MODO DEMONSTRAÇÃO'}
+        labelConnection={apiOnline ? 'CONECTADO À API' : 'MODO DEMONSTRAÇÃO'}
         menuSidebarOpen={menuSidebarOpen}
         onToggleMenuSidebar={() => setMenuSidebarOpen((open) => !open)}
         onCloseMenuSidebar={() => setMenuSidebarOpen(false)}
         onOpenModalAuth={() => setModalAuthOpen(true)}
-        onResetDemo={async () => {
-          if (token && apiOnline) {
-            await fetchWeekFromApi(
-              token,
-              dataSelected,
-              userCurrent.role === 'PARTNER' ? '' : professionalFilter,
-            );
-            showToast('Agenda sincronizada com a API.');
-          } else {
-            setSessions(INITIAL_SESSIONS);
-            setPatients(INITIAL_DEMO_PATIENTS);
-            showToast('Dados de demonstração restaurados.');
-          }
-        }}
+        onResetDemo={() => { void reloadData(); }}
       >
+        {refreshWarning && (
+          <div className="notice" role="status">
+            <p>{refreshWarning}</p>
+            <button type="button" className="btn" onClick={() => { void reloadData(); }}>Atualizar dados</button>
+          </div>
+        )}
         {sectionActive === 'Agenda' && (
           <AgendaView
             key={apiOnline ? userCurrent.id : 'demonstracao'}
@@ -369,6 +518,10 @@ export function CuidarApp() {
             onChangeFilterProfessional={changeFilterProfessional}
             onCreateOrReschedule={createOrReschedule}
             onUpdateStatus={handleUpdateStatus}
+            onReassignPackage={reassignPackage}
+            onLoadPackageHistory={async (sessionId) => token && apiOnline
+              ? (await agendaApi.listSessionPackageHistory(token, sessionId)).items
+              : localPackageHistory.filter((item) => item.sessionId === sessionId)}
             onCancelSession={cancelSession}
             onLoadHistoryStatus={async (sessionId) => {
               if (token && apiOnline) {
@@ -382,7 +535,8 @@ export function CuidarApp() {
 
         {sectionActive === 'Pacientes' && (
           <PatientsWorkspace
-            key={token ?? 'demonstracao'}
+            key={apiOnline ? userCurrent.id : 'demonstracao'}
+            clinicalDrafts={clinicalDrafts.current}
             clinicalToken={apiOnline ? token : null}
             recordInitial={recordInitial}
             patients={patients}
@@ -401,12 +555,15 @@ export function CuidarApp() {
                 : [...previous, saved]);
               if (apiOnline) {
                 setPatientsFromApi((previous) => [
-                  ...previous.filter((p) => p.id !== saved.id), { id: saved.id, name: saved.name },
+                  ...previous.filter((p) => p.id !== saved.id), { id: saved.id, name: saved.name, guardian: saved.responsible || null },
                 ]);
               }
               showToast(apiOnline ? 'Paciente salvo na API.' : 'Paciente salvo no modo demonstração.');
             }}
             onCreatePackage={async (dataPackage) => {
+              if (!Number.isSafeInteger(dataPackage.totalSessions) || dataPackage.totalSessions < 1 || dataPackage.totalSessions > 200) {
+                throw new Error('Informe uma quantidade inteira de sessões entre 1 e 200.');
+              }
               if (token && apiOnline) {
                 const newPackage = await agendaApi.createPackage(token, dataPackage);
                 setPackages((previous) => [newPackage, ...previous]);
@@ -460,7 +617,12 @@ export function CuidarApp() {
         )}
 
         {sectionActive === 'Financeiro' && isClinicManager(userCurrent.role) && (
-          <FinanceWorkspace ledger={INITIAL_ENTRIES} patients={patients} />
+          apiOnline ? (
+            <section className="panel detail-section">
+              <h1>Financeiro</h1>
+              <p>O controle financeiro ainda não está disponível na conta conectada.</p>
+            </section>
+          ) : <FinanceWorkspace ledger={INITIAL_ENTRIES} patients={patients} />
         )}
 
         {sectionActive === 'Usuários' && isClinicManager(userCurrent.role) && (
@@ -540,28 +702,8 @@ export function CuidarApp() {
             userRole={userCurrent.role}
             currentUserId={userCurrent.id}
             selectedWeekDate={dataSelected}
-            onLoadWeeklySummary={
-              token && apiOnline
-                ? (weekDate, professionalId) =>
-                    agendaApi.getSummaryWeekly(
-                      token,
-                      weekDate,
-                      DEFAULT_TIME_ZONE,
-                      professionalId,
-                    )
-                : undefined
-            }
-            onLoadMonthlySummary={
-              token && apiOnline
-                ? (month, professionalId) =>
-                    agendaApi.getSummaryMonthly(
-                      token,
-                      month,
-                      DEFAULT_TIME_ZONE,
-                      professionalId,
-                    )
-                : undefined
-            }
+            onLoadWeeklySummary={token && apiOnline ? loadWeeklySummary : undefined}
+            onLoadMonthlySummary={token && apiOnline ? loadMonthlySummary : undefined}
           />
         )}
 
@@ -570,10 +712,7 @@ export function CuidarApp() {
             userRole={userCurrent.role}
             apiOnline={apiOnline}
             onOpenAuth={() => setModalAuthOpen(true)}
-            onReset={() => {
-              setSessions(INITIAL_SESSIONS);
-              showToast('Dados recarregados.');
-            }}
+            onReset={() => { void reloadData(); }}
           />
         )}
       </AppShell>
@@ -582,7 +721,7 @@ export function CuidarApp() {
         <AuthModal
           userCurrent={userCurrent}
           apiAvailable={apiOnline}
-          tokenExpiresAt={tokenExpiresAt}
+          tokenExpiresAt={sessionDeadline}
           onClose={() => setModalAuthOpen(false)}
           onLogin={async (username, password) => {
             await loginToApi(username, password);
@@ -591,7 +730,9 @@ export function CuidarApp() {
             if (token) {
               await agendaApi.logout(token).catch(() => undefined);
             }
-            resetClientSession('Sessão encerrada com sucesso.');
+            resetDemo();
+            setShowLogin(true);
+            showToast('Sessão encerrada na API.');
           }}
           onToggleRoleDemo={toggleRoleDemo}
         />
@@ -602,6 +743,7 @@ export function CuidarApp() {
           {messageNotice}
         </div>
       )}
+      </div>
     </>
   );
 }

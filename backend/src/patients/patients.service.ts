@@ -32,7 +32,7 @@ export class PatientsService {
     if (Object.keys(query).some((key) => !['page', 'limit'].includes(key))) {
       throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Parâmetro inválido.', details: [] } });
     }
-    return this.findPatients(query);
+    return this.findPatients(query, true);
   }
 
   async find(body: unknown) {
@@ -43,10 +43,10 @@ export class PatientsService {
     if (typeof query.q !== 'string' || !query.q.trim()) {
       throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Informe um nome para a busca.', details: [] } });
     }
-    return this.findPatients(query);
+    return this.findPatients(query, false);
   }
 
-  private async findPatients(query: Record<string, unknown>) {
+  private async findPatients(query: Record<string, unknown>, includeGuardian: boolean) {
     if (Object.keys(query).some((key) => !['q', 'page', 'limit'].includes(key)) ||
         (query.q !== undefined && (typeof query.q !== 'string' || query.q.length > 100 || /[\x00-\x1f\x7f]/.test(query.q)))) {
       throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Parâmetro de busca inválido.', details: [] } });
@@ -57,7 +57,7 @@ export class PatientsService {
     const limit = pagination(query.limit, 20, 50, 'limit');
     const found = await this.prisma.patient.findMany({
       where: q ? { name: { contains: q, mode: 'insensitive' } } : undefined,
-      select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: (page - 1) * limit, take: limit + 1,
+      select: { id: true, name: true, guardian: includeGuardian }, orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: (page - 1) * limit, take: limit + 1,
     });
     return { items: found.slice(0, limit), page, limit: limit, hasMore: found.length > limit };
   }

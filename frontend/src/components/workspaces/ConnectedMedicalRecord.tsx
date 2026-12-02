@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { clinicalApi, ApiClientError } from '../../lib/api';
+import { clinicalDraftKey, type ClinicalDraftStore } from '../../lib/clinical-drafts';
 import { extractLocalCivilDate, formatHumanDate } from '../../lib/date-time';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
@@ -15,16 +16,28 @@ function message(error: unknown) {
   return 'Não foi possível comunicar com a API.';
 }
 
-export function ConnectedMedicalRecord({ token, patientId, tab }: {
+export function ConnectedMedicalRecord({ token, patientId, tab, drafts }: {
   token: string; patientId: string; tab: 'avaliacao' | 'evolucoes';
+  drafts: ClinicalDraftStore;
 }) {
   const [history, setHistory] = useState<ClinicalHistory | null>(null);
   const [error, setError] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [notice, setNotice] = useState('');
   const [rev, setRevision] = useState(0);
-  const [type, setType] = useState<'MOTOR' | 'RESPIRATORY'>('MOTOR');
+  const modelKey = clinicalDraftKey(patientId, 'model');
+  const [type, setType] = useState<'MOTOR' | 'RESPIRATORY'>(
+    drafts.get(modelKey)?.value === 'RESPIRATORY' ? 'RESPIRATORY' : 'MOTOR',
+  );
   const [saving, setSaving] = useState(false);
+  const draftKey = clinicalDraftKey(patientId, tab, tab === 'avaliacao' ? type : '');
+  const draft = drafts.get(draftKey);
+
+  function rememberDraft(form: HTMLFormElement) {
+    const values: Record<string, string> = {};
+    new FormData(form).forEach((value, key) => { values[key] = String(value); });
+    drafts.set(draftKey, values);
+  }
 
   useEffect(() => {
     let isActive = true;
@@ -58,6 +71,7 @@ export function ConnectedMedicalRecord({ token, patientId, tab }: {
           sessionId: text('sessionId'), evolutionDate: text('date'), notes: text('notes'),
         });
       }
+      drafts.delete(draftKey);
       form.reset();
       setNotice('Registro salvo no prontuário.');
       setRevision((previous) => previous + 1);
@@ -91,38 +105,42 @@ export function ConnectedMedicalRecord({ token, patientId, tab }: {
           {tab === 'evolucoes' && !history.sessions.length ? (
             <p className="notice">Não há atendimentos disponíveis para vincular uma evolução.</p>
           ) : (
-            <form onSubmit={save} key={tab}>
+            <form onSubmit={save} onChange={(event) => rememberDraft(event.currentTarget)} key={`${tab}-${type}-${rev}`}>
               <div className="form-grid">
                 <FormField label="Data do registro" htmlFor="clinica-data">
-                  <input id="clinica-data" type="date" name="date" defaultValue={today()} required />
+                  <input id="clinica-data" type="date" name="date" defaultValue={draft?.date ?? today()} required />
                 </FormField>
                 {tab === 'avaliacao' ? (
                   <>
                     <FormField label="Modelo" htmlFor="clinica-tipo">
-                      <select id="clinica-tipo" value={type} onChange={(e) => setType(e.target.value === 'MOTOR' ? 'MOTOR' : 'RESPIRATORY')}>
+                      <select id="clinica-tipo" value={type} onChange={(e) => {
+                        const next = e.target.value === 'MOTOR' ? 'MOTOR' : 'RESPIRATORY';
+                        drafts.set(modelKey, { value: next });
+                        setType(next);
+                      }}>
                         <option value="MOTOR">Motor</option><option value="RESPIRATORY">Respiratório</option>
                       </select>
                     </FormField>
                     <FormField label="Queixa principal" htmlFor="clinica-queixa" fullWidth>
-                      <textarea id="clinica-queixa" name="complaint" maxLength={2000} required />
+                      <textarea id="clinica-queixa" name="complaint" defaultValue={draft?.complaint ?? ''} maxLength={2000} required />
                     </FormField>
                     <FormField label="História clínica" htmlFor="clinica-historia">
-                      <textarea id="clinica-historia" name="history" maxLength={2000} />
+                      <textarea id="clinica-historia" name="history" defaultValue={draft?.history ?? ''} maxLength={2000} />
                     </FormField>
                     <FormField label="Objetivos" htmlFor="clinica-objetivos">
-                      <textarea id="clinica-objetivos" name="goals" maxLength={2000} />
+                      <textarea id="clinica-objetivos" name="goals" defaultValue={draft?.goals ?? ''} maxLength={2000} />
                     </FormField>
                     <FormField label={type === 'MOTOR' ? 'Movimento' : 'Padrão respiratório'} htmlFor="clinica-especifico1">
-                      <input id="clinica-especifico1" name="specific1" key={type} maxLength={2000} />
+                      <input id="clinica-especifico1" name="specific1" defaultValue={draft?.specific1 ?? ''} maxLength={2000} />
                     </FormField>
                     <FormField label={type === 'MOTOR' ? 'Equilíbrio' : 'Esforço respiratório'} htmlFor="clinica-especifico2">
-                      <input id="clinica-especifico2" name="specific2" key={type} maxLength={2000} />
+                      <input id="clinica-especifico2" name="specific2" defaultValue={draft?.specific2 ?? ''} maxLength={2000} />
                     </FormField>
                   </>
                 ) : (
                   <>
                     <FormField label="Atendimento" htmlFor="clinica-sessao">
-                      <select id="clinica-sessao" name="sessionId" required defaultValue="">
+                      <select id="clinica-sessao" name="sessionId" required defaultValue={draft?.sessionId ?? ''}>
                         <option value="" disabled>Selecione um atendimento</option>
                         {history.sessions.map((s) => (
                           <option key={s.id} value={s.id}>{new Date(s.startsAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: s.timeZone })}</option>
@@ -130,7 +148,7 @@ export function ConnectedMedicalRecord({ token, patientId, tab }: {
                       </select>
                     </FormField>
                     <FormField label="Evolução da sessão" htmlFor="clinica-notas" fullWidth>
-                      <textarea id="clinica-notas" name="notes" maxLength={2000} required />
+                      <textarea id="clinica-notas" name="notes" defaultValue={draft?.notes ?? ''} maxLength={2000} required />
                     </FormField>
                   </>
                 )}

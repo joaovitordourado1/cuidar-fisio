@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Role as Role, Session as Appointment, SessionStatus as StateAppointment } from '@prisma/client';
+import { Role as Role, Session as Appointment, SessionStatus as StateAppointment, ServiceLocation } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgendaConflictsService } from './agenda-conflicts.service';
 import { SerializedSession, CurrentUser } from './agenda.types';
@@ -27,6 +27,7 @@ export class AgendaRulesService {
     const professionalId = body.professionalId;
     const packageId = body.packageId;
     const timeZone = body.timeZone;
+    const serviceLocation = body.serviceLocation;
     const startsAt = parseZonedInstant(body.startsAt);
     const end = parseZonedInstant(body.endsAt);
 
@@ -54,6 +55,9 @@ export class AgendaRulesService {
     if (!isValidTimeZone(timeZone)) {
       details.push({ field: 'timeZone', message: 'Fuso horário IANA inválido.' });
     }
+    if (serviceLocation !== ServiceLocation.CLINIC && serviceLocation !== ServiceLocation.HOME) {
+      details.push({ field: 'serviceLocation', message: 'Informe clínica ou domicílio.' });
+    }
 
     if (
       details.length > 0 ||
@@ -62,6 +66,7 @@ export class AgendaRulesService {
       !startsAt ||
       !end ||
       !isValidTimeZone(timeZone)
+      || (serviceLocation !== ServiceLocation.CLINIC && serviceLocation !== ServiceLocation.HOME)
     ) {
       throw validationError('Dados inválidos.', details);
     }
@@ -73,6 +78,7 @@ export class AgendaRulesService {
       startsAt: startsAt,
       endsAt: end,
       timeZone: timeZone,
+      serviceLocation,
     };
   }
 
@@ -150,6 +156,7 @@ export class AgendaRulesService {
       startsAt: appointment.startsAt.toISOString(),
       endsAt: appointment.endsAt.toISOString(),
       timeZone: appointment.timeZone,
+      serviceLocation: appointment.serviceLocation,
       status: appointment.status,
       statusUpdatedAt: appointment.statusUpdatedAt ? appointment.statusUpdatedAt.toISOString() : null,
       statusUpdatedById: appointment.statusUpdatedById ?? null,

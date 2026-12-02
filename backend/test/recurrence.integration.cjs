@@ -15,8 +15,11 @@ process.env.DATABASE_URL = testDatabaseUrl;
 const { NestFactory } = require('@nestjs/core');
 const { AppModule } = require('../dist/app.module');
 const { PrismaService } = require('../dist/prisma/prisma.service');
+const { extendTestJwt } = require('./test-jwt.cjs');
 
 test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservação de histórico e relatório de conflitos', async (t) => {
+  // Os horários fixos exercitam o calendário de dezembro; o relógio também precisa ser fixo.
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-30T12:00:00.000Z') });
   const app = await NestFactory.create(AppModule, { logger: false });
   app.setGlobalPrefix('api/v1');
   await app.listen(0, '127.0.0.1');
@@ -72,8 +75,16 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
       data: { id: idPackageA, patientId: idPatientA, totalSessions: 10 },
     });
 
-    adminToken = (await request('/auth/login', { method: 'POST', body: { username: username('admin'), password: password } })).data.accessToken;
-    tokenPartner = (await request('/auth/login', { method: 'POST', body: { username: username('parceira'), password: password } })).data.accessToken;
+    adminToken = await extendTestJwt(
+      app,
+      prisma,
+      (await request('/auth/login', { method: 'POST', body: { username: username('admin'), password: password } })).data.accessToken,
+    );
+    tokenPartner = await extendTestJwt(
+      app,
+      prisma,
+      (await request('/auth/login', { method: 'POST', body: { username: username('parceira'), password: password } })).data.accessToken,
+    );
 
     await t.test('cria série semanal de 1 mês mantendo minuto de início (17h20) e duração (30m) em todas as ocorrências', async () => {
       // Parceira não pode criar série recorrente (apenas administradora, conforme US05)
@@ -85,7 +96,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
           professionalId: idPartner,
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:50:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           repeatMonths: 1,
         },
       });
@@ -100,7 +111,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
           professionalId: adminId,
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:50:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           repeatMonths: 4,
         },
       });
@@ -117,7 +128,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
           packageId: idPackageA,
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:50:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           repeatMonths: 1,
         },
       });
@@ -145,7 +156,9 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
         check.equal(item.startsAt, expectedUtcStarts[index]);
         check.equal(item.endsAt, expectedUtcEnds[index]);
         check.equal(item.status, 'CONFIRMED');
+        check.equal(item.serviceLocation, 'CLINIC');
       });
+      check.equal((await prisma.sessionSeries.findUniqueOrThrow({ where: { id: createdAt.data.seriesId } })).serviceLocation, 'CLINIC');
       oneMonthSeries = createdAt.data;
     });
 
@@ -153,6 +166,12 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
       const [occurrence1, occurrence2, occurrence3, occurrence4, occurrence5] = oneMonthSeries.items;
 
       // 1) Marca a 1ª ocorrência (01/12) como COMPLETED (atendimento histórico já realizado)
+      t.mock.timers.setTime(Date.parse('2026-12-01T20:50:00Z'));
+      adminToken = await extendTestJwt(
+        app,
+        prisma,
+        (await request('/auth/login', { method: 'POST', body: { username: username('admin'), password } })).data.accessToken,
+      );
       const firstCompletedOccurrence = await request(`/sessions/${occurrence1.id}/status`, {
         method: 'PATCH',
         token: adminToken,
@@ -160,6 +179,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
       });
       check.equal(firstCompletedOccurrence.status, 200);
       check.equal(firstCompletedOccurrence.data.status, 'COMPLETED');
+      t.mock.timers.setTime(Date.parse('2026-11-30T12:00:00Z'));
 
       // 2) Remarca SOMENTE a 2ª ocorrência (08/12) para 16h10–16h40 (scope: SINGLE)
       const singleRescheduling = await request(`/sessions/${occurrence2.id}`, {
@@ -244,7 +264,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
           professionalId: adminId,
           startsAt: '2026-12-01T17:40:00-03:00',
           endsAt: '2026-12-01T18:10:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           repeatMonths: 2,
         },
       });
@@ -272,7 +292,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
           professionalId: adminId,
           startsAt: '2026-12-01T17:50:00-03:00',
           endsAt: '2026-12-01T18:20:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           repeatMonths: 3,
         },
       });

@@ -34,7 +34,7 @@ export class AgendaController {
     return this.appointments.listAppointments(request.user, query);
   }
 
-  @ApiBody({ description: 'Escolha um horário futuro livre. packageId é opcional.', schema: { type: 'object', example: appointment } })
+  @ApiBody({ description: 'Escolha um horário futuro livre e serviceLocation CLINIC ou HOME. packageId é opcional.', schema: { type: 'object', example: appointment } })
   @Post()
   @HttpCode(201)
   create(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
@@ -42,7 +42,7 @@ export class AgendaController {
   }
 
   @Roles(Role.ADMIN, Role.USER)
-  @ApiBody({ description: 'Série semanal de 1 a 3 meses. Requer perfil ADMIN.', schema: { type: 'object', example: { ...appointment, repeatMonths: 1 } } })
+  @ApiBody({ description: 'Série semanal de 1 a 3 meses com serviceLocation CLINIC ou HOME. Requer perfil ADMIN ou USER.', schema: { type: 'object', example: { ...appointment, repeatMonths: 1 } } })
   @Post('series')
   @HttpCode(201)
   createSeries(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
@@ -91,6 +91,19 @@ export class AgendaController {
     @Param('sessionId') appointmentId: string,
   ) {
     return this.attendance.listHistoryStatus(request.user, appointmentId);
+  }
+
+  @ApiOperation({ summary: 'Trocar pacote ou definir sessão avulsa; correções em sessões encerradas exigem administradora e justificativa' })
+  @ApiBody({ schema: { type: 'object', example: { packageId: null, reason: 'Correção do vínculo' } } })
+  @Patch(':sessionId/package')
+  reassignPackage(@Req() request: AuthenticatedRequest, @Param('sessionId') id: string, @Body() body: unknown) {
+    return this.attendance.reassignPackage(request.user, id, body);
+  }
+
+  @ApiOperation({ summary: 'Consultar histórico de alterações do pacote da sessão' })
+  @Get(':sessionId/package-history')
+  packageHistory(@Req() request: AuthenticatedRequest, @Param('sessionId') id: string) {
+    return this.attendance.listPackageChanges(request.user, id);
   }
 
   @ApiBody({ required: false, schema: { type: 'object', example: { scope: 'SINGLE' } } })

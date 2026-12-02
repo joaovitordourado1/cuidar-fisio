@@ -1,14 +1,15 @@
 # Contrato inicial da API — Demo Web II
 
-Este documento é o acordo para implementação paralela, versão `v1`. Estão implementados a verificação de saúde, login, identificação, logout, controle de acesso, cadastro de pacientes, registro e consulta de avaliações, o módulo de agenda (consulta por período/data/semana, criação, recorrência semanal, remarcação, frequência e cancelamento com proteção contra conflitos concorrentes) e o módulo de pacotes e consumo de sessões; os endpoints de evoluções ainda são contratos de trabalho. Não enviar dados reais para o ambiente de desenvolvimento.
+Este documento é o acordo para implementação paralela, versão `v1`. Estão implementados a verificação de saúde, login, identificação, logout, controle de acesso, cadastro de pacientes, registro e consulta de avaliações, o módulo de agenda (consulta por período/data/semana, criação, recorrência semanal, remarcação, frequência e cancelamento com proteção contra conflitos concorrentes) e o módulo de pacotes e consumo de sessões; os endpoints de criação e consulta de evoluções também estão implementados. Não enviar dados reais para o ambiente de desenvolvimento.
 
 ## Convenções compartilhadas
 
 - Base local: `http://127.0.0.1:3333/api/v1`; JSON em UTF-8 e `Content-Type: application/json` para corpos JSON. O frontend Next.js poderá usar `http://localhost:3000`; a origem permitida no desenvolvimento é definida por `FRONTEND_ORIGIN`.
 - IDs são strings UUID v4 opacas geradas no servidor; `patientId`, `professionalId`, `sessionId` e `packageId` referenciam as respectivas entidades. Não usar nomes nem IDs do protótipo como chave. O pacote, quando informado, deve pertencer ao paciente da sessão; o banco já garante esse vínculo.
 - Os instantes `startsAt` e `endsAt` usam RFC 3339 com offset explícito na entrada e UTC com `Z` na saída. `endsAt` deve ser posterior a `startsAt`; os intervalos são semiabertos `[startsAt, endsAt)`. `timeZone` é um identificador IANA, por exemplo `America/Fortaleza`, usado para exibir e gerar recorrências no horário local. Datas civis sem hora, quando introduzidas, usam `YYYY-MM-DD` e não representam um instante.
-- Status de sessão: `CONFIRMED` (agendado), `COMPLETED` (presença), `MISSED` (falta), `CANCELLED` (desmarcado, libera horário). Falta não é presença; não presumir que toda falta consome pacote. Os módulos de agenda e pacotes implementarão a regra de consumo e a auditoria em transação; a restrição de conflitos concorrentes também será implementada junto da agenda.
-- Os perfis são `ADMIN` (desenvolvedor/administrador do sistema), `USER` (fisioterapeuta responsável pela clínica) e `PARTNER` (fisioterapeuta parceiro). Autorização é feita no servidor em cada operação, inclusive acesso ao registro específico; ocultar botões não é proteção. `ADMIN` possui acesso completo e pode criar/gerenciar contas de qualquer papel (`ADMIN`, `USER`, `PARTNER`). `USER` possui gestão operacional e financeira completa da clínica e pode criar/gerenciar exclusivamente contas `PARTNER`. `PARTNER` atua apenas na própria agenda, não gerencia usuários e não recebe dados financeiros. Para avaliações nesta fase, ela precisa de ao menos um atendimento próprio não cancelado com o paciente. Outros registros clínicos exigem regra de acesso própria.
+- Status de sessão: `CONFIRMED` (agendado), `COMPLETED` (presença), `MISSED` (falta), `CANCELLED` (desmarcado, libera horário). Falta não é presença; não presumir que toda falta consome pacote. Os módulos de agenda e pacotes aplicam consumo e auditoria em transação, e o banco restringe conflitos concorrentes.
+- Transições para `COMPLETED` ou `MISSED`, inclusive correções, são rejeitadas antes de `endsAt`; cancelamento antecipado continua permitido.
+- Os perfis são `ADMIN` (desenvolvedor/administrador do sistema), `USER` (fisioterapeuta responsável pela clínica) e `PARTNER` (fisioterapeuta parceiro). Autorização é feita no servidor em cada operação, inclusive acesso ao registro específico; ocultar botões não é proteção. `ADMIN` possui acesso completo e pode criar/gerenciar contas de qualquer papel (`ADMIN`, `USER`, `PARTNER`). `USER` possui gestão operacional e financeira completa da clínica e pode criar/gerenciar exclusivamente contas `PARTNER`. `PARTNER` atua apenas na própria agenda, não gerencia usuários e não recebe dados financeiros. Para avaliações e evoluções, ela precisa de ao menos um atendimento próprio não cancelado com o paciente; o vínculo da evolução deve ser a uma de suas sessões não canceladas.
 - Quando uma rota/atributo opcional não estiver definido, a implementação deve documentar antes de liberar seu uso. Mudanças incompatíveis requerem acordo da dupla e nova versão do contrato.
 
 ## Autenticação
@@ -16,6 +17,8 @@ Este documento é o acordo para implementação paralela, versão `v1`. Estão i
 `POST /auth/login` é público e recebe `{"username":"admin","password":"CuidarDemo123!"}`. Resposta `200`: `{"accessToken":"<jwt>","tokenType":"Bearer","expiresIn":900,"professional":{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo","username":"admin","role":"ADMIN"}}`. O seed local fornece essa conta (`admin`) e `parceira`, com a mesma senha fictícia; não use essas credenciais fora do banco local de demonstração.
 
 O token de acesso é um **JWT (RFC 7519)** assinado com algoritmo explícito `HS256` (`sub`, `jti`, `username`, `role`, `iss`, `aud`, `iat`, `exp`), expira em 900 segundos (configurável por `JWT_EXPIRES_IN`) e deve ser enviado como `Authorization: Bearer <jwt>` nas demais rotas, exceto saúde e login. Em produção, `JWT_SECRET` é obrigatório com pelo menos 32 bytes. Somente o hash SHA-256 do token (vinculado ao `jti`) é armazenado no servidor em `AuthSession`, permitindo revogação imediata em `POST /auth/logout` e validação do estado atual da conta e perfil a cada requisição. `GET /auth/me` identifica a profissional autenticada (`id`, `name`, `username`, `role`). Ao expirar, faça novo login. Não persista o token em `localStorage`. Credenciais inválidas retornam `401` sem indicar se o usuário existe; o login aceita até 10 tentativas por IP por minuto e retorna `429` ao exceder o limite. Esse limite é local a cada processo. HTTPS é necessário fora do ambiente local.
+
+No frontend, o prazo informado em `expiresIn` ou um `401` de uma requisição autenticada bloqueia a sessão e apresenta novo login; credenciais inválidas no login não são tratadas como expiração de outra sessão. O token expirado não é reutilizado em novas requisições. A sessão conectada não muda automaticamente para demonstração.
 
 Rotas são privadas por padrão. Cada novo recurso privado deve declarar seus perfis com `@Roles(...)`; sem uma política explícita, a API nega acesso mesmo ao usuário autenticado. A sessão é validada no banco a cada requisição, então a desativação da conta e alterações de perfil têm efeito imediato. O módulo financeiro futuro deve manter a restrição `@Roles(Role.ADMIN)` no servidor e proteger todas as respostas, exportações e operações financeiras.
 
@@ -41,13 +44,16 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 | `POST /users` | Criar conta de usuário (`ADMIN` cria `ADMIN`/`USER`/`PARTNER`; `USER` cria apenas `PARTNER`); **já implementada** | corpo `{"name":"...","username":"...","password":"...","role":"PARTNER"}`; `201 <usuário>` |
 | `PATCH /users/{userId}/status` | Ativar ou desativar conta gerenciável (desativar revoga JWTs ativos imediatamente); **já implementada** | corpo `{"active":false}`; `200 <usuário>` |
 | `GET /finance` | Ponto protegido; funcionalidade financeira ainda não implementada | `403` para parceira; `501` para administradora |
-| `GET /patients?page=1&limit=20` | Listar pacientes | `200 {"items":[{"id":"33333333-3333-4333-8333-333333333333","name":"Paciente Exemplo"}],"page":1,"limit":20,"hasMore":false}` |
-| `POST /patients/search` | Buscar por nome sem distinguir maiúsculas e minúsculas; corpo `{"q":"Exemplo","page":1,"limit":20}` | `200` com o mesmo formato da listagem |
+| `GET /patients?page=1&limit=20` | Listar pacientes com responsável quando informado | `200 {"items":[{"id":"33333333-3333-4333-8333-333333333333","name":"Paciente Exemplo","guardian":"Responsável Exemplo"}],"page":1,"limit":20,"hasMore":false}`; `guardian` pode ser `null` |
+| `POST /patients/search` | Buscar por nome sem distinguir maiúsculas e minúsculas; corpo `{"q":"Exemplo","page":1,"limit":20}` | `200` paginado com itens contendo apenas `id` e `name` |
 | `GET /patients/{patientId}` | Consultar dados cadastrais | `200 <paciente>`; `404` se não existir |
 | `POST /patients` | Cadastrar paciente; apenas administradora | `201 <paciente>`; `409 PATIENT_CONFLICT` se CPF já cadastrado |
 | `PATCH /patients/{patientId}` | Editar campos cadastrais | `200 <paciente>`; `400` para dados inválidos ou registro incompleto |
 | `GET /patients/{patientId}/assessments?page=1&limit=20` | Consultar avaliações autorizadas, em ordem decrescente de data | `200 {"items":[<avaliação>],"page":1,"limit":20,"hasMore":false}` |
 | `POST /patients/{patientId}/assessments` | Registrar avaliação de paciente autorizado | `201 <avaliação>`; autoria vem da sessão autenticada |
+| `GET /patients/{patientId}/evolutions?page=1&limit=20` | Listar evoluções autorizadas | `200 {"items":[<evolução>],"page":1,"limit":20,"hasMore":false}` |
+| `GET /patients/{patientId}/evolutions/sessions` | Listar até 50 atendimentos não cancelados elegíveis | `200 {"items":[<atendimento>]}` |
+| `POST /patients/{patientId}/evolutions` | Registrar evolução vinculada a atendimento elegível | corpo `{"sessionId":"<uuid>","evolutionDate":"YYYY-MM-DD","notes":"..."}`; `201 <evolução>` |
 | `GET /patients/{patientId}/attendance-history?page=1&limit=20` | Listar histórico paginado de datas de comparecimento (`COMPLETED`) do paciente para atestado, sem limite de 90 dias (exclui faltas e desmarcações), aceitando filtro opcional `fromDate=YYYY-MM-DD`, `toDate=YYYY-MM-DD` ou `date=YYYY-MM-DD`; **já implementada** | `200 {"patientId":"<uuid>","patientName":"...","totalCompleted":3,"items":[<presença>],"page":1,"limit":20,"hasMore":false}` |
 | `GET /reports/weekly-summary?week=YYYY-MM-DD` | Resumo semanal operacional separando realizados (`completed`), faltas (`missed`), desmarcações (`cancelled`), confirmados e pacientes ausentes, respeitando o escopo da parceira sem valores financeiros; **já implementada** | `200 {"weekStart":"YYYY-MM-DD","weekEnd":"YYYY-MM-DD","timeZone":"America/Fortaleza","scope":{...},"totals":{"completed":2,"missed":1,"cancelled":1,"confirmed":0,"totalScheduled":4},"absentPatients":[...]}` |
 | `GET /reports/monthly-summary?month=YYYY-MM` | Totais operacionais do mês (`completed`, `missed`, `cancelled`, `confirmed`) no escopo autorizado e sem dados financeiros; **já implementada** | `200 {"month":"YYYY-MM","timeZone":"America/Fortaleza","scope":{...},"totals":{"completed":10,"missed":1,"cancelled":1,"confirmed":0,"totalScheduled":12}}` |
@@ -62,15 +68,17 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 | `PATCH /sessions/{sessionId}/status` | Alterar status (`CONFIRMED`, `COMPLETED`, `MISSED`, `CANCELLED`), registrando autora e ajustando o consumo do pacote na mesma transação; **já implementada** | corpo `{"status":"COMPLETED"}`; `200 <sessão>` |
 | `PATCH /sessions/{sessionId}/status/correction` | Corrigir status de sessão encerrada e ajustar o saldo do pacote sem duplicar débito (restrito à administradora); **já implementada** | corpo `{"status":"CANCELLED"}`; `200 <sessão>` |
 | `GET /sessions/{sessionId}/status-history` | Consultar trilha de auditoria das mudanças de status da sessão autorizada; **já implementada** | `200 {"items":[{"id":"<uuid>","sessionId":"<uuid>","previousStatus":"CONFIRMED","newStatus":"COMPLETED","changedById":"<uuid>","changedBy":{"id":"<uuid>","name":"...","role":"..."},"changedAt":"<instante>"}]}` |
+| `PATCH /sessions/{sessionId}/package` | Alterar vínculo explicitamente com `packageId` UUID ou `null` (avulsa). Parceira apenas em sessão própria confirmada; correção de sessão encerrada exige ADMIN e `reason` não vazio. Ajuste de consumo e histórico são transacionais. | `200 <sessão>`; validação `400`; acesso negado `403`; concorrência `409` |
+| `GET /sessions/{sessionId}/package-history` | Consultar histórico de alterações de pacote da sessão autorizada, incluindo pacote anterior, novo, justificativa, autoria e instante. | `200 {"items":[<alteração>]}` |
 | `POST /sessions/{sessionId}/cancel` | Atalho semântico para cancelar sessão (ou próximas da série via `scope`) e liberar o intervalo preservando o registro; **já implementada** | `200 <sessão>` com `status: "CANCELLED"` |
 
 Ao alterar, remarcar ou cancelar atendimentos, uma mudança concorrente no mesmo registro pode retornar `409 CONFLICT`; o cliente deve atualizar os dados antes de tentar novamente. Em operações de série, uma ocorrência alterada concorrentemente cancela a operação inteira, sem alterações parciais ou histórico duplicado. `409 SCHEDULE_CONFLICT` continua identificando um horário ocupado.
 
-As listas retornam `items: []` quando vazias. Em pacientes, `page` começa em 1 e `limit` varia entre 1 e 50, com padrão 20; a listagem contém somente identificador e nome. A busca recebe `q` no corpo, evitando nomes na URL; não registrar corpos de requisição ou resposta em logs. Administradora e parceira podem listar, consultar e editar todos os pacientes nesta entrega; apenas a administradora pode criar. As respostas de pacientes e avaliações usam `Cache-Control: no-store`. Criação de pacotes e evoluções ainda exigem contrato próprio antes da implementação. Todas as rotas previstas, exceto health e login, exigem token.
+As listas retornam `items: []` quando vazias. Em pacientes, `page` começa em 1 e `limit` varia entre 1 e 50, com padrão 20; a listagem contém somente identificador e nome. A busca recebe `q` no corpo, evitando nomes na URL; não registrar corpos de requisição ou resposta em logs. Administradora e parceira podem listar, consultar e editar todos os pacientes nesta entrega; apenas a administradora pode criar. As respostas de pacientes e avaliações usam `Cache-Control: no-store`. Criação de pacotes e evoluções já está implementada. Todas as rotas previstas, exceto health e login, exigem token.
 
 ### Avaliações e histórico clínico
 
-O histórico desta entrega contém avaliações; evoluções ainda não foram implementadas. A administradora acessa avaliações de todos os pacientes. A parceira pode ler e escrever avaliações somente se houver ao menos um atendimento dela com o paciente em status `CONFIRMED`, `COMPLETED` ou `MISSED`, independentemente da data. Um atendimento `CANCELLED` não concede acesso; se todos forem cancelados, a parceira perde acesso imediatamente. A permissão dá acesso ao histórico de avaliações do paciente, inclusive às escritas por outra profissional. Para não revelar a existência do prontuário, paciente inexistente e paciente fora do escopo retornam o mesmo `404`. A verificação ocorre no servidor em toda leitura ou gravação.
+O histórico desta entrega contém avaliações e evoluções. A administradora acessa avaliações de todos os pacientes. A parceira pode ler e escrever avaliações somente se houver ao menos um atendimento dela com o paciente em status `CONFIRMED`, `COMPLETED` ou `MISSED`, independentemente da data. Um atendimento `CANCELLED` não concede acesso; se todos forem cancelados, a parceira perde acesso imediatamente. A permissão dá acesso ao histórico de avaliações do paciente, inclusive às escritas por outra profissional. Para não revelar a existência do prontuário, paciente inexistente e paciente fora do escopo retornam o mesmo `404`. A verificação ocorre no servidor em toda leitura ou gravação.
 
 Há dois modelos **demonstrativos, ainda sujeitos à validação clínica**. Ambos aceitam `assessmentDate` (`YYYY-MM-DD`), `complaint` (obrigatório), `history` e `goals` (opcionais). `type` é `RESPIRATORY` ou `MOTOR`; `specific` deve ter pelo menos um campo preenchido. O modelo respiratório aceita `pattern` e `effort`; o motor aceita `movement` e `balance`. Cada texto admite até 2000 caracteres. Campos de outro modelo, identificador de autoria enviado pelo cliente e campos desconhecidos são rejeitados. A autoria é sempre a profissional autenticada. Não há edição, exclusão ou envio para IA nesta entrega.
 
@@ -143,7 +151,7 @@ Resposta `201` (todos os dados são fictícios; ID ilustrativo):
 
 `name`, `birthDate`, `cpf`, `phone` e `address` são obrigatórios. `birthDate` é uma data civil válida (`YYYY-MM-DD`), não futura, avaliada em `America/Fortaleza`. CPF é validado pelos dígitos verificadores, deve ser único e é salvo com 11 dígitos. Telefone brasileiro exige DDD e é salvo somente com 10 ou 11 dígitos; código de país 55 opcional é removido. `guardian` é obrigatório para menores de 18 anos e pode ser `null` para adultos. `PATCH` aceita apenas os campos cadastráveis e valida o registro completo após aplicar as mudanças. Cadastros anteriores à migração podem retornar `null` nos novos campos; devem ser completados na edição. As buscas por nome e os dados de pacientes não devem ser registrados em logs.
 
-### Exemplo de criação de sessão (planejado)
+### Exemplo de criação de sessão
 
 ```http
 POST /api/v1/sessions HTTP/1.1
@@ -156,7 +164,8 @@ Content-Type: application/json
   "packageId": "44444444-4444-4444-8444-444444444444",
   "startsAt": "2026-12-01T17:20:00-03:00",
   "endsAt": "2026-12-01T17:50:00-03:00",
-  "timeZone": "America/Fortaleza"
+  "timeZone": "America/Fortaleza",
+  "serviceLocation": "CLINIC"
 }
 ```
 
@@ -171,8 +180,11 @@ Resposta `201` (IDs gerados pelo servidor; o ID abaixo é ilustrativo):
   "startsAt": "2026-12-01T20:20:00.000Z",
   "endsAt": "2026-12-01T20:50:00.000Z",
   "timeZone": "America/Fortaleza",
+  "serviceLocation": "CLINIC",
   "status": "CONFIRMED"
 }
 ```
+
+`serviceLocation` é obrigatório na criação de sessão ou série: `CLINIC` (clínica) ou `HOME` (domicílio). Cada ocorrência da série recebe o local escolhido; sessões anteriores à migração retornam `null`, sem atribuição presumida. Remarcações preservam o local.
 
 `packageId` pode ser omitido ou `null` na criação e é devolvido como `null` quando ausente. A sessão do seed já ocupa esse horário: implementações futuras devem rejeitar a criação duplicada com `409`.

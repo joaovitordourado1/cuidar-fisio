@@ -191,6 +191,9 @@ export class PackagesService {
   ): Promise<void> {
     if (!appointment.packageId) return;
 
+    // Serializa leituras do saldo entre atendimentos concorrentes do mesmo pacote.
+    await tx.$queryRaw`SELECT id FROM "Package" WHERE id = ${appointment.packageId}::uuid FOR UPDATE`;
+
     const packageRecord = await tx.package.findUnique({
       where: { id: appointment.packageId },
       include: { consumptions: { select: { id: true, sessionId: true } } },

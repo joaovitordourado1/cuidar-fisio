@@ -1,0 +1,49 @@
+name: Validation
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: cuidar_test
+          POSTGRES_PASSWORD: cuidar_test_local
+          POSTGRES_DB: cuidar_test
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U cuidar_test -d cuidar_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - run: npm run db:generate
+        working-directory: backend
+      - run: npm run db:migrate
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://cuidar_test:cuidar_test_local@127.0.0.1:55433/cuidar_test?schema=public
+      - run: npm run build && npm test && npm run test:integration
+        working-directory: backend
+        env:
+          DATABASE_URL_TEST: postgresql://cuidar_test:cuidar_test_local@127.0.0.1:55433/cuidar_test?schema=public
+      - run: npm ci
+        working-directory: frontend
+      - run: npm test && npm run test:components && npm run typecheck && npm run build
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: ./scripts/test-e2e

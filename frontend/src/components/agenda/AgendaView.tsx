@@ -3,6 +3,7 @@ import { isClinicManager } from '../../lib/roles';
 import type {
   ApiSession,
   ApiSessionStatusChange,
+  ApiSessionPackageChange,
   PatientCatalogItem,
   ProfessionalCatalogItem,
   SessionFormData,
@@ -54,6 +55,8 @@ export interface AgendaViewProps {
   ) => Promise<void>;
   onCancelSession: (sessionId: string, scope?: SeriesEditScope) => Promise<void>;
   onLoadHistoryStatus?: (sessionId: string) => Promise<ApiSessionStatusChange[]>;
+  onReassignPackage: (sessionId: string, packageId: string | null, reason: string) => Promise<void>;
+  onLoadPackageHistory: (sessionId: string) => Promise<ApiSessionPackageChange[]>;
 }
 
 export function AgendaView({
@@ -72,6 +75,8 @@ export function AgendaView({
   onUpdateStatus,
   onCancelSession,
   onLoadHistoryStatus,
+  onReassignPackage,
+  onLoadPackageHistory,
 }: AgendaViewProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [sessionInEditing, setSessionInEditing] = useState<ApiSession | null>(null);
@@ -86,7 +91,7 @@ export function AgendaView({
   const referenceDate = useMemo(() => parseCivilDate(dataSelected), [dataSelected]);
   const weekDates = useMemo(() => getWeekDates(referenceDate), [referenceDate]);
   const firstDayIso = toIsoDate(weekDates[0]);
-  const lastDayIso = toIsoDate(weekDates[4]);
+  const lastDayIso = toIsoDate(weekDates[6]);
 
   const patientMap = useMemo(
     () => new Map(patients.map((p) => [p.id, p.name])),
@@ -246,7 +251,7 @@ export function AgendaView({
                 ‹
               </button>
               <span className="date-label">
-                {formatShortDate(weekDates[0])} — {formatShortDate(weekDates[4])}
+                {formatShortDate(weekDates[0])} — {formatShortDate(weekDates[6])}
               </span>
               <button
                 type="button"
@@ -368,6 +373,7 @@ export function AgendaView({
           packages={packages}
           idUserCurrent={idUserCurrent}
           roleUserCurrent={roleUserCurrent}
+          professionalFilter={professionalFilter}
           onClose={() => {
             setFormOpen(false);
             setSessionInEditing(null);
@@ -391,6 +397,12 @@ export function AgendaView({
               : null
           }
           summaryPackage={getSummaryPackage(activeSession.packageId)}
+          packages={packages}
+          onLoadPackageHistory={onLoadPackageHistory}
+          onReassignPackage={async (sessionId, packageId, reason) => {
+            await onReassignPackage(sessionId, packageId, reason);
+            setIdSessionActive(null);
+          }}
           idUserCurrent={idUserCurrent}
           roleUserCurrent={roleUserCurrent}
           canModify={

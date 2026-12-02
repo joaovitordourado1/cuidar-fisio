@@ -14,7 +14,7 @@
 | Agenda e frequência | Horários, recorrência, remarcação, status e indicadores de presença. | [#5](https://github.com/joaovitordourado1/cuidar-fisio/issues/5), [#6](https://github.com/joaovitordourado1/cuidar-fisio/issues/6), [#8](https://github.com/joaovitordourado1/cuidar-fisio/issues/8), [#10](https://github.com/joaovitordourado1/cuidar-fisio/issues/10) |
 | Pacotes | Regra de consumo, correção e saldo de sessões. Saldo não é quitação financeira. | [#9](https://github.com/joaovitordourado1/cuidar-fisio/issues/9) |
 
-Divisão combinada: **João** em acesso, pacientes e prontuário; **Marcelo** em agenda, frequência e pacotes. A dupla fecha a base e o contrato na [#1](https://github.com/joaovitordourado1/cuidar-fisio/issues/1), desenvolve em paralelo e integra na [#12](https://github.com/joaovitordourado1/cuidar-fisio/issues/12). A legibilidade no celular ([#4](https://github.com/joaovitordourado1/cuidar-fisio/issues/4)) permanece no frontend. Financeiro completo, WhatsApp, Pix, voz e PDF ficam fora desta demo.
+Divisão combinada: **João** em acesso, pacientes e prontuário; **Marcelo** em agenda, frequência e pacotes. A dupla fecha a base e o contrato na [#1](https://github.com/joaovitordourado1/cuidar-fisio/issues/1), desenvolve em paralelo e integra na [#12](https://github.com/joaovitordourado1/cuidar-fisio/issues/12). A legibilidade no celular ([#4](https://github.com/joaovitordourado1/cuidar-fisio/issues/4)) permanece no frontend. O financeiro completo ainda não está implementado; sua versão manual está prevista no plano de implementação. Integrações externas continuam fora do escopo acordado.
 
 ### Como aplicar SOLID sem criar camadas desnecessárias
 
@@ -45,7 +45,7 @@ No frontend, migrar o visual e os fluxos do protótipo para componentes React, c
 
 No backend, começar com `module`, `controller`, `service` e DTOs por funcionalidade. Um módulo não deve depender dos detalhes internos de outro; use operações públicas do módulo ou um caso de uso que coordene os dois.
 
-A implementação atual da agenda fica em `backend/src/agenda/`: o controlador encaminha as requisições aos serviços de atendimentos, recorrências e frequência; validações e regras compartilhadas ficam em arquivos próprios. Os identificadores internos estão em português. Os nomes de rotas, campos HTTP e modelos do Prisma seguem os contratos existentes. Os serviços de domínio são exportados pelo módulo de agenda; integrações internas antigas com `AgendaService` devem usar os serviços específicos.
+A implementação atual da agenda fica em `backend/src/agenda/`: o controlador encaminha as requisições aos serviços de atendimentos, recorrências e frequência; validações e regras compartilhadas ficam em arquivos próprios. Os identificadores internos seguem a padronização em inglês. Os nomes de rotas, campos HTTP e modelos do Prisma seguem os contratos existentes. Os serviços de domínio são exportados pelo módulo de agenda; integrações internas antigas com `AgendaService` devem usar os serviços específicos.
 
 ### Regras que precisam sobreviver a requisições concorrentes
 
@@ -62,7 +62,7 @@ Na #12, seguir: login → cadastrar paciente → agendar série às 17h20 → re
 
 ### Ambiente e segurança
 
-- Desenvolvimento: Node.js 22 e **npm** para instalar dependências e executar scripts nas duas aplicações; PostgreSQL local com Docker Compose. A base do backend já inclui lockfile, migração e seed fictício; comandos estão no [README](../../README.md). O frontend Next.js ainda precisa ser criado.
+- Desenvolvimento: Node.js 22 e **npm** para instalar dependências e executar scripts nas duas aplicações; PostgreSQL local com Docker Compose. A base do backend já inclui lockfile, migração e seed fictício; comandos estão no [README](../../README.md). O frontend Next.js já existe e está integrado à API nos fluxos disponíveis.
 - Segurança: autenticar e autorizar cada operação na API. Ocultar ações na interface melhora a experiência, mas não substitui a autorização no servidor. Não incluir dados financeiros nas respostas à parceira nem dados clínicos fora do escopo autorizado.
 - Dados: não versionar credenciais ou dados reais. Registrar alterações clínicas relevantes sem copiar informações sensíveis para logs. Antes de produção, definir retenção, criptografia em trânsito e backups com restauração testada.
 - Fora do escopo da demo: microsserviços, filas e Redis. Não são necessários para montar a base ou integrar a interface.

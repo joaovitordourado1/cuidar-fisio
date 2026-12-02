@@ -14,9 +14,12 @@ export async function saveAppointmentToApi(token: string, data: SessionFormData)
     return { session: session, message: message };
   }
 
+  if (!data.serviceLocation) throw new Error('Informe o local do atendimento.');
+
   const appointment = {
     ...timeHHMM,
     patientId: data.patientId,
+    serviceLocation: data.serviceLocation,
     ...(data.packageId !== undefined ? { packageId: data.packageId } : {}),
   };
   if (data.repeatMonths) {

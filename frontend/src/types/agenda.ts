@@ -146,6 +146,7 @@ export interface ApiSession {
   startsAt: string;
   endsAt: string;
   timeZone: string;
+  serviceLocation?: 'CLINIC' | 'HOME' | null;
   status: SessionStatus;
   statusUpdatedAt?: string | null;
   statusUpdatedById?: string | null;
@@ -165,6 +166,16 @@ export interface ApiSessionStatusChange {
   changedAt: string;
 }
 
+export interface ApiSessionPackageChange {
+  id: string;
+  sessionId: string;
+  previousPackageId: string | null;
+  newPackageId: string | null;
+  reason: string | null;
+  changedAt: string;
+  changedBy: { id: string; name: string; role: Role };
+}
+
 export interface ApiSeriesCreateResponse {
   seriesId: string;
   repeatMonths: number;
@@ -174,6 +185,7 @@ export interface ApiSeriesCreateResponse {
 export interface PatientCatalogItem {
   id: string;
   name: string;
+  guardian?: string | null;
 }
 
 export interface ProfessionalCatalogItem {
@@ -206,6 +218,7 @@ export interface SessionFormData {
   startsAt: string;
   endsAt: string;
   timeZone: string;
+  serviceLocation?: 'CLINIC' | 'HOME';
   repeatMonths?: RepeatMonths;
   scope?: SeriesEditScope;
 }

@@ -1,4 +1,4 @@
-import { ApiTags, ApiBearerAuth, ApiQuery, ApiBody } from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiQuery, ApiBody, ApiOkResponse } from '@nestjs/swagger';
 import { patient } from '../documentation/examples';
 import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
@@ -14,6 +14,13 @@ export class PatientsController {
 
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiOkResponse({ description: 'Lista paginada com responsável quando informado.', schema: {
+    type: 'object', required: ['items', 'page', 'limit', 'hasMore'], properties: {
+      items: { type: 'array', items: { type: 'object', required: ['id', 'name', 'guardian'], properties: {
+        id: { type: 'string', format: 'uuid' }, name: { type: 'string' }, guardian: { type: 'string', nullable: true },
+      } } }, page: { type: 'integer' }, limit: { type: 'integer' }, hasMore: { type: 'boolean' },
+    },
+  } })
   @Get()
   @Header('Cache-Control', 'no-store')
   list(@Query() query: Record<string, unknown>) { return this.patients.list(query); }

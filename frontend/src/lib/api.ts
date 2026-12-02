@@ -5,6 +5,7 @@ import type {
   ApiSeriesCreateResponse,
   ApiSession,
   ApiSessionStatusChange,
+  ApiSessionPackageChange,
   AuthProfessional,
   LoginResponse,
   PatientCatalogItem,
@@ -23,6 +24,20 @@ import type {
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3333/api/v1').replace(/\/$/, '');
 
+const expiredTokens = new Set<string>();
+const expirationListeners = new Set<(token: string) => void>();
+
+export function expireSession(token: string) {
+  if (expiredTokens.has(token)) return;
+  expiredTokens.add(token);
+  expirationListeners.forEach((listener) => listener(token));
+}
+
+export function onSessionExpired(listener: (token: string) => void) {
+  expirationListeners.add(listener);
+  return () => { expirationListeners.delete(listener); };
+}
+
 export class ApiClientError extends Error {
   readonly status: number;
   readonly code: string;
@@ -36,10 +51,17 @@ export class ApiClientError extends Error {
   }
 }
 
+function ensureSessionActive(token?: string | null) {
+  if (token && expiredTokens.has(token)) {
+    throw new ApiClientError(401, { error: { code: 'UNAUTHENTICATED', message: 'Sessão encerrada. Entre novamente.', details: [] } });
+  }
+}
+
 async function requestJson<T>(
   path: string,
   options: { method?: string; token?: string | null; body?: unknown } = {},
 ): Promise<T> {
+  ensureSessionActive(options.token);
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: options.method || 'GET',
     headers: {
@@ -49,6 +71,7 @@ async function requestJson<T>(
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   });
 
+  ensureSessionActive(options.token);
   if (response.status === 204) {
     return undefined as T;
   }
@@ -60,7 +83,10 @@ async function requestJson<T>(
     data = null;
   }
 
+  ensureSessionActive(options.token);
+
   if (!response.ok) {
+    if (response.status === 401 && options.token) expireSession(options.token);
     throw new ApiClientError(response.status, data as ApiErrorResponse);
   }
 
@@ -181,6 +207,7 @@ export const agendaApi = {
       patientId: string;
       professionalId: string;
       packageId?: string | null;
+      serviceLocation: 'CLINIC' | 'HOME';
       startsAt: string;
       endsAt: string;
       timeZone: string;
@@ -199,6 +226,7 @@ export const agendaApi = {
       patientId: string;
       professionalId: string;
       packageId?: string | null;
+      serviceLocation: 'CLINIC' | 'HOME';
       startsAt: string;
       endsAt: string;
       timeZone: string;
@@ -255,6 +283,14 @@ export const agendaApi = {
       `/sessions/${sessionId}/status-history`,
       { token },
     );
+  },
+
+  reassignSessionPackage(token: string, sessionId: string, packageId: string | null, reason?: string): Promise<ApiSession> {
+    return requestJson<ApiSession>(`/sessions/${sessionId}/package`, { method: 'PATCH', token, body: { packageId, reason } });
+  },
+
+  listSessionPackageHistory(token: string, sessionId: string): Promise<{ items: ApiSessionPackageChange[] }> {
+    return requestJson<{ items: ApiSessionPackageChange[] }>(`/sessions/${sessionId}/package-history`, { token });
   },
 
   listHistoryAttendancePatient(

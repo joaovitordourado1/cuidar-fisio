@@ -17,8 +17,11 @@ const { AppModule } = require('../dist/app.module');
 const { PrismaService } = require('../dist/prisma/prisma.service');
 const { AgendaRulesService } = require('../dist/agenda/agenda-rules.service');
 const { AgendaConflictsService } = require('../dist/agenda/agenda-conflicts.service');
+const { extendTestJwt } = require('./test-jwt.cjs');
 
 test('frequência e status (US07): distingue os 4 status, registra autoria da mudança, protege escopo e retorna na consulta', async (t) => {
+  const initialTime = Date.parse('2026-12-01T12:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now: initialTime });
   const app = await NestFactory.create(AppModule, { logger: false });
   app.setGlobalPrefix('api/v1');
   await app.listen(0, '127.0.0.1');
@@ -32,7 +35,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
   const idPartnerA = generateUuid();
   const idPartnerB = generateUuid();
   const patientId = generateUuid();
-  const futureDate = (day, timeHHMM) => `${new Date().getUTCFullYear() + 2}-12-${day}T${timeHHMM}:00-03:00`;
+  const futureDate = (day, timeHHMM) => `2028-12-${day}T${timeHHMM}:00-03:00`;
 
   const username = (role) => `${role}_st_${suffix.slice(0, 12)}`;
   const request = async (path, { method: method = 'GET', token, body: body } = {}) => {
@@ -72,9 +75,21 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
       data: { id: patientId, name: 'Paciente Frequência' },
     });
 
-    adminToken = (await request('/auth/login', { method: 'POST', body: { username: username('admin'), password: password } })).data.accessToken;
-    tokenPartnerA = (await request('/auth/login', { method: 'POST', body: { username: username('parceira_a'), password: password } })).data.accessToken;
-    tokenPartnerB = (await request('/auth/login', { method: 'POST', body: { username: username('parceira_b'), password: password } })).data.accessToken;
+    adminToken = await extendTestJwt(
+      app,
+      prisma,
+      (await request('/auth/login', { method: 'POST', body: { username: username('admin'), password: password } })).data.accessToken,
+    );
+    tokenPartnerA = await extendTestJwt(
+      app,
+      prisma,
+      (await request('/auth/login', { method: 'POST', body: { username: username('parceira_a'), password: password } })).data.accessToken,
+    );
+    tokenPartnerB = await extendTestJwt(
+      app,
+      prisma,
+      (await request('/auth/login', { method: 'POST', body: { username: username('parceira_b'), password: password } })).data.accessToken,
+    );
 
     await t.test('cria sessões iniciando como CONFIRMED com registro de quem criou', async () => {
       const appointmentPartner = await request('/sessions', {
@@ -85,7 +100,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
           professionalId: idPartnerA,
           startsAt: '2026-12-10T09:00:00-03:00',
           endsAt: '2026-12-10T09:40:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
         },
       });
       check.equal(appointmentPartner.status, 201);
@@ -102,7 +117,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
           professionalId: adminId,
           startsAt: '2026-12-10T10:00:00-03:00',
           endsAt: '2026-12-10T10:40:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
         },
       });
       check.equal(adminAppointment.status, 201);
@@ -131,7 +146,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
             professionalId: idPartnerA,
             startsAt: '2026-12-10T11:00:00-03:00',
             endsAt: '2026-12-10T11:40:00-03:00',
-            timeZone: 'America/Fortaleza',
+            timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           },
         })
       ).data;
@@ -145,11 +160,12 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
             professionalId: idPartnerA,
             startsAt: '2026-12-10T14:00:00-03:00',
             endsAt: '2026-12-10T14:40:00-03:00',
-            timeZone: 'America/Fortaleza',
+            timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           },
         })
       ).data;
 
+      t.mock.timers.setTime(Date.parse('2026-12-10T14:40:00Z'));
       // 1) Sessão 1: Parceira A marca como COMPLETED (Realizado) -> fica bloqueada
       const completedSession = await request(`/sessions/${idAppointmentPartnerA}/status`, {
         method: 'PATCH',
@@ -236,15 +252,17 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
           ['CONFIRMED', 'MISSED', adminId],
         ],
       );
+      t.mock.timers.setTime(initialTime);
     });
 
     await t.test('mudanças simultâneas não sobrescrevem um atendimento encerrado nem duplicam a auditoria', async () => {
       const createdItem = await request('/sessions', {
         method: 'POST', token: adminToken,
         body: { patientId: patientId, professionalId: adminId, startsAt: futureDate('11', '10:00'),
-          endsAt: futureDate('11', '10:40'), timeZone: 'America/Fortaleza' },
+          endsAt: futureDate('11', '10:40'), timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC' },
       });
       check.equal(createdItem.status, 201);
+      t.mock.timers.setTime(Date.parse(createdItem.data.endsAt));
       const rules = app.get(AgendaRulesService);
       const findOriginal = rules.findAppointmentAuthorized;
       let reads = 0;
@@ -269,13 +287,14 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
         check.equal(history[1].newStatus, responses.find((response) => response.status === 200).data.status);
       } finally {
         rules.findAppointmentAuthorized = findOriginal;
+        t.mock.timers.setTime(initialTime);
       }
     });
 
     await t.test('remarcação não altera atendimento encerrado durante a operação', async () => {
       const createdItem = await request('/sessions', { method: 'POST', token: adminToken,
         body: { patientId: patientId, professionalId: adminId, startsAt: futureDate('11', '11:00'),
-          endsAt: futureDate('11', '11:40'), timeZone: 'America/Fortaleza' } });
+          endsAt: futureDate('11', '11:40'), timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC' } });
       check.equal(createdItem.status, 201);
       const rules = app.get(AgendaRulesService);
       const findOriginal = rules.findAppointmentAuthorized;
@@ -296,6 +315,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
         const rescheduling = request(`/sessions/${createdItem.data.id}`, { method: 'PATCH', token: adminToken,
           body: { startsAt: futureDate('11', '12:00'), endsAt: futureDate('11', '12:40') } });
         await readOperation;
+        t.mock.timers.setTime(Date.parse(createdItem.data.endsAt));
         const closing = await request(`/sessions/${createdItem.data.id}/status`, { method: 'PATCH', token: adminToken, body: { status: 'COMPLETED' } });
         resume();
         check.equal(closing.status, 200);
@@ -306,13 +326,14 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
       } finally {
         resume();
         rules.findAppointmentAuthorized = findOriginal;
+        t.mock.timers.setTime(initialTime);
       }
     });
 
     await t.test('remarcação de série é revertida se uma ocorrência for encerrada em paralelo', async () => {
       const createdItem = await request('/sessions/series', { method: 'POST', token: adminToken,
         body: { patientId: patientId, professionalId: adminId, startsAt: futureDate('15', '10:00'),
-          endsAt: futureDate('15', '10:40'), timeZone: 'America/Fortaleza', repeatMonths: 1 } });
+          endsAt: futureDate('15', '10:40'), timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC', repeatMonths: 1 } });
       check.equal(createdItem.status, 201);
       const conflicts = app.get(AgendaConflictsService);
       const checkOriginal = conflicts.checkConflicts;
@@ -332,6 +353,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
         const rescheduling = request(`/sessions/${createdItem.data.items[0].id}`, { method: 'PATCH', token: adminToken,
           body: { startsAt: futureDate('15', '11:00'), endsAt: futureDate('15', '11:40'), scope: 'THIS_AND_FUTURE' } });
         await verification;
+        t.mock.timers.setTime(Date.parse(createdItem.data.items[1].endsAt));
         const closing = await request(`/sessions/${createdItem.data.items[1].id}/status`, { method: 'PATCH', token: adminToken, body: { status: 'COMPLETED' } });
         resume();
         check.equal(closing.status, 200);
@@ -342,13 +364,14 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
       } finally {
         resume();
         conflicts.checkConflicts = checkOriginal;
+        t.mock.timers.setTime(initialTime);
       }
     });
 
     await t.test('cancelamento de série é revertido se uma ocorrência for encerrada em paralelo', async () => {
       const createdItem = await request('/sessions/series', { method: 'POST', token: adminToken,
         body: { patientId: patientId, professionalId: adminId, startsAt: futureDate('15', '12:00'),
-          endsAt: futureDate('15', '12:40'), timeZone: 'America/Fortaleza', repeatMonths: 1 } });
+          endsAt: futureDate('15', '12:40'), timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC', repeatMonths: 1 } });
       check.equal(createdItem.status, 201);
       const executeOriginal = prisma.$transaction;
       let notifyTransaction, resume;
@@ -367,6 +390,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
         const cancellation = request(`/sessions/${createdItem.data.items[0].id}/cancel`, { method: 'POST', token: adminToken,
           body: { scope: 'THIS_AND_FUTURE' } });
         await transactionStarted;
+        t.mock.timers.setTime(Date.parse(createdItem.data.items[1].endsAt));
         const closing = await request(`/sessions/${createdItem.data.items[1].id}/status`, { method: 'PATCH', token: adminToken, body: { status: 'COMPLETED' } });
         resume();
         check.equal(closing.status, 200);
@@ -377,6 +401,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
       } finally {
         resume();
         prisma.$transaction = executeOriginal;
+        t.mock.timers.setTime(initialTime);
       }
     });
 
