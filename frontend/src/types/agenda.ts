@@ -61,6 +61,33 @@ export interface ApiAttendanceHistoryResponse {
   hasMore: boolean;
 }
 
+export interface ApiPatientSessionItem {
+  sessionId: string;
+  patientId: string;
+  sessionDate: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  status: SessionStatus;
+  serviceLocation: 'CLINIC' | 'HOME' | null;
+  professional: {
+    id: string;
+    name: string;
+  };
+  packageId: string | null;
+  consumptionReason: PackageConsumptionReason | null;
+}
+
+export interface ApiPatientSessionsResponse {
+  patientId: string;
+  patientName: string;
+  totalSessions: number;
+  items: ApiPatientSessionItem[];
+  page: number;
+  limit: number;
+  hasMore: boolean;
+}
+
 export interface ApiWeeklyOperationalSummary {
   weekStart: string;
   weekEnd: string;

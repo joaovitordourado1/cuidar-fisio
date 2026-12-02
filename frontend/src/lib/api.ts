@@ -15,6 +15,7 @@ import type {
   ApiPackage,
   PackageCoverageType,
   ApiAttendanceHistoryResponse,
+  ApiPatientSessionsResponse,
   ApiWeeklyOperationalSummary,
   ApiMonthlyOperationalSummary,
 } from '../types/agenda';
@@ -270,6 +271,7 @@ export const agendaApi = {
     pageNumber = 1,
     limit = 10,
     fromDate?: string,
+    toDate?: string,
   ): Promise<ApiAttendanceHistoryResponse> {
     const parameters = new URLSearchParams({
       page: String(pageNumber),
@@ -278,8 +280,70 @@ export const agendaApi = {
     if (fromDate) {
       parameters.set('fromDate', fromDate);
     }
+    if (toDate) {
+      parameters.set('toDate', toDate);
+    }
     return requestJson<ApiAttendanceHistoryResponse>(
       `/patients/${patientId}/attendance-history?${parameters.toString()}`,
+      { token },
+    );
+  },
+
+  async loadAllAttendanceHistory(
+    token: string,
+    patientId: string,
+    filters: { fromDate?: string; toDate?: string } = {},
+  ): Promise<ApiAttendanceHistoryResponse> {
+    const items: ApiAttendanceHistoryResponse['items'] = [];
+    let patientName = '';
+    let totalCompleted = 0;
+    for (let page = 1; page <= 10000; page++) {
+      const response = await this.listHistoryAttendancePatient(
+        token,
+        patientId,
+        page,
+        50,
+        filters.fromDate,
+        filters.toDate,
+      );
+      patientName = response.patientName;
+      totalCompleted = response.totalCompleted;
+      items.push(...response.items);
+      if (!response.hasMore) {
+        return {
+          patientId: response.patientId,
+          patientName,
+          totalCompleted,
+          items,
+          page: 1,
+          limit: items.length,
+          hasMore: false,
+        };
+      }
+    }
+    throw new Error('O histórico de comparecimentos excede o limite de consulta.');
+  },
+
+  listPatientSessions(
+    token: string,
+    patientId: string,
+    params: {
+      page?: number;
+      limit?: number;
+      fromDate?: string;
+      toDate?: string;
+      status?: SessionStatus | '';
+    } = {},
+  ): Promise<ApiPatientSessionsResponse> {
+    const parameters = new URLSearchParams({
+      page: String(params.page ?? 1),
+      limit: String(params.limit ?? 20),
+    });
+    if (params.fromDate) parameters.set('fromDate', params.fromDate);
+    if (params.toDate) parameters.set('toDate', params.toDate);
+    if (params.status) parameters.set('status', params.status);
+    return requestJson<ApiPatientSessionsResponse>(
+      `/patients/${patientId}/sessions?${parameters.toString()}`,
       { token },
     );
   },
