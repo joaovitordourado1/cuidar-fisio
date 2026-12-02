@@ -32,7 +32,7 @@ test('parceira registra avaliação e encontra o histórico após novo acesso', 
   await page.reload();
   await login();
   await openRecord();
-  await expect(page.getByText('Queixa de teste E2E')).toBeVisible();
+  await expect(page.getByText('Queixa: Queixa de teste E2E')).toBeVisible();
 });
 
 test('demonstração exige escolha explícita e informa o modo no celular', async ({ page }) => {
@@ -62,13 +62,19 @@ test('recarregar dados conectado consulta a API sem inserir dados fictícios', a
 });
 
 test('restaurar demonstração remove evoluções criadas durante o uso', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T22:00:00Z'));
   await page.goto('/');
   await page.getByRole('button', { name: 'Entrar na demonstração' }).click();
+  await page.locator('.schedule-item').filter({ hasText: 'Paciente Exemplo' }).click();
+  await page.getByRole('radio', { name: 'Realizado' }).click();
+  await page.getByRole('button', { name: 'Salvar status' }).click();
   await page.getByRole('button', { name: /Prontuários/ }).click();
   await page.getByRole('button', { name: 'Abrir ficha →' }).first().click();
   await page.getByRole('button', { name: 'Evoluções', exact: true }).click();
-  await page.getByRole('button', { name: /Nova evolução rápida/ }).click();
-  await expect(page.getByText('Atividades de equilíbrio e mobilidade funcional com boa resposta.')).toBeVisible();
+  await page.getByLabel('Atendimento', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Evolução da sessão').fill('Evolução fictícia registrada manualmente.');
+  await page.getByRole('button', { name: 'Salvar evolução' }).click();
+  await expect(page.getByText('Evolução fictícia registrada manualmente.')).toBeVisible();
   await page.getByRole('button', { name: 'Restaurar dados' }).click();
   await page.getByRole('button', { name: /Prontuários/ }).click();
   await page.getByRole('button', { name: 'Abrir ficha →' }).first().click();

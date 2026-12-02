@@ -32,6 +32,7 @@ export interface SessionFormModalProps {
   packages?: ApiPackage[];
   idUserCurrent: string;
   roleUserCurrent: Role;
+  professionalFilter?: string;
   onClose: () => void;
   onSubmit: (payload: SessionFormData) => Promise<void>;
 }
@@ -52,6 +53,7 @@ export function SessionFormModal({
   packages = [],
   idUserCurrent,
   roleUserCurrent,
+  professionalFilter,
   onClose,
   onSubmit,
 }: SessionFormModalProps) {
@@ -71,26 +73,27 @@ export function SessionFormModal({
     : '';
 
   const [patientId, setIdPatient] = useState<string>(
-    sessionInitial?.patientId || patients[0]?.id || '',
+    sessionInitial?.patientId || '',
   );
   const packagesOfPatient = packages.filter((pkg) => pkg.patientId === patientId);
   const [packageId, setIdPackage] = useState<string>(
-    sessionInitial?.packageId || packagesOfPatient[0]?.id || '',
+    sessionInitial?.packageId || '',
   );
   const [professionalId, setIdProfessional] = useState<string>(
     sessionInitial?.professionalId ||
-      (roleUserCurrent === 'PARTNER' ? idUserCurrent : professionals[0]?.id || idUserCurrent),
+      (roleUserCurrent === 'PARTNER' ? idUserCurrent : professionals.some((p) => p.id === professionalFilter) ? professionalFilter! : ''),
   );
   const [data, setData] = useState<string>(dataInitial);
   const [timeInitial, setTimeInitial] = useState<string>(startInitial);
   const [timeEnd, setTimeEnd] = useState<string>(endInitial);
+  const [serviceLocation, setServiceLocation] = useState<'' | 'CLINIC' | 'HOME'>('');
   const [repeatMonths, setMonthsRepeat] = useState<RepeatMonths>(0);
   const [scope, setScope] = useState<SeriesEditScope>('SINGLE');
   const [submitting, setSubmitting] = useState(false);
   const [messageError, setMessageError] = useState<string>('');
   const [detailsConflict, setDetailsConflict] = useState<ApiErrorDetail[]>([]);
-  const initialValues = useRef({ patientId, packageId, professionalId, data, timeInitial, timeEnd, repeatMonths, scope });
-  const dirty = JSON.stringify({ patientId, packageId, professionalId, data, timeInitial, timeEnd, repeatMonths, scope }) !== JSON.stringify(initialValues.current);
+  const initialValues = useRef({ patientId, packageId, professionalId, data, timeInitial, timeEnd, repeatMonths, scope, serviceLocation });
+  const dirty = JSON.stringify({ patientId, packageId, professionalId, data, timeInitial, timeEnd, repeatMonths, scope, serviceLocation }) !== JSON.stringify(initialValues.current);
 
   const professionalsAvailable =
     roleUserCurrent === 'PARTNER'
@@ -113,6 +116,14 @@ export function SessionFormModal({
       setMessageError('Preencha paciente, profissional, data, horário de início e fim.');
       return;
     }
+    if (!isEditing && !packageId) {
+      setMessageError('Escolha um pacote ou informe que a sessão é avulsa.');
+      return;
+    }
+    if (!isEditing && !serviceLocation) {
+      setMessageError('Escolha o local do atendimento.');
+      return;
+    }
 
     const startsAt = buildFortalezaRfc3339(data, timeInitial);
     const end = buildFortalezaRfc3339(data, timeEnd);
@@ -133,7 +144,8 @@ export function SessionFormModal({
         sessionId: sessionInitial?.id,
         patientId: patientId,
         professionalId: professionalId,
-        ...(!isEditing ? { packageId: packageId || null } : {}),
+        ...(!isEditing ? { packageId: packageId === 'none' ? null : packageId } : {}),
+        ...(!isEditing && serviceLocation ? { serviceLocation } : {}),
         startsAt: startsAt,
         endsAt: end,
         timeZone: DEFAULT_TIME_ZONE,
@@ -190,10 +202,10 @@ export function SessionFormModal({
             onChange={(e) => {
               const newId = e.target.value;
               setIdPatient(newId);
-              const firstPackage = packages.find((pkg) => pkg.patientId === newId);
-              setIdPackage(firstPackage?.id || '');
+              setIdPackage('');
             }}
           >
+            <option value="" disabled>Selecione um paciente</option>
             {patients.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -203,20 +215,31 @@ export function SessionFormModal({
         </FormField>
 
         {!isEditing && (
-          <FormField label="Pacote de sessões (opcional)" htmlFor="session-packageRecord" fullWidth>
+          <FormField label="Pacote de sessões" htmlFor="session-packageRecord" fullWidth>
             <select
               id="session-packageRecord"
               value={packageId}
               onChange={(e) => setIdPackage(e.target.value)}
             >
-              <option value="">Sem pacote vinculado (sessão avulsa)</option>
+              <option value="" disabled>Selecione uma opção</option>
+              <option value="none">Sem pacote vinculado (sessão avulsa)</option>
               {packagesOfPatient.map((pkg) => (
-                <option key={pkg.id} value={pkg.id}>
+                <option key={pkg.id} value={pkg.id} disabled={pkg.remainingSessions <= 0}>
                   {pkg.coverageType === 'HEALTH_PLAN' ? 'Convênio' : 'Particular'} ·{' '}
                   {pkg.usedSessions}/{pkg.totalSessions} utilizadas ({pkg.remainingSessions}{' '}
                   restantes)
                 </option>
               ))}
+            </select>
+          </FormField>
+        )}
+
+        {!isEditing && (
+          <FormField label="Local do atendimento" htmlFor="session-location" fullWidth>
+            <select id="session-location" value={serviceLocation} onChange={(e) => setServiceLocation(e.target.value as '' | 'CLINIC' | 'HOME')}>
+              <option value="" disabled>Selecione o local</option>
+              <option value="CLINIC">Clínica</option>
+              <option value="HOME">Domicílio</option>
             </select>
           </FormField>
         )}
@@ -238,6 +261,7 @@ export function SessionFormModal({
             disabled={roleUserCurrent === 'PARTNER'}
             onChange={(e) => setIdProfessional(e.target.value)}
           >
+            <option value="" disabled>Selecione um profissional</option>
             {professionalsAvailable.map((professional) => (
               <option key={professional.id} value={professional.id}>
                 {professional.name}

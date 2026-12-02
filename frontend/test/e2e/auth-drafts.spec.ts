@@ -91,14 +91,14 @@ test('rascunho de evolução mantém atendimento e texto após reautenticação'
   await login(page, 'admin-e2e');
   await openRecord(page);
   await page.getByRole('button', { name: 'Evoluções', exact: true }).click();
-  await page.getByLabel('Atendimento').selectOption({ index: 1 });
-  const sessionId = await page.getByLabel('Atendimento').inputValue();
+  await page.getByLabel('Atendimento', { exact: true }).selectOption({ index: 1 });
+  const sessionId = await page.getByLabel('Atendimento', { exact: true }).inputValue();
   await page.getByLabel('Evolução da sessão').fill('Evolução em rascunho fictícia');
   await page.getByRole('button', { name: 'Avaliação', exact: true }).click();
   await page.getByRole('button', { name: 'Evoluções', exact: true }).click();
   await expect(page.getByLabel('Evolução da sessão')).toHaveValue('Evolução em rascunho fictícia');
   await expireViaReload(page);
   await login(page, 'admin-e2e');
-  await expect(page.getByLabel('Atendimento')).toHaveValue(sessionId);
+  await expect(page.getByLabel('Atendimento', { exact: true })).toHaveValue(sessionId);
   await expect(page.getByLabel('Evolução da sessão')).toHaveValue('Evolução em rascunho fictícia');
 });

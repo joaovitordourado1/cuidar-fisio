@@ -25,8 +25,6 @@ const START_HOUR = 8;
 const END_HOUR = 20;
 const HOUR_HEIGHT_PX = 84;
 const PX_PER_MINUTE = HOUR_HEIGHT_PX / 60;
-const HOUR_SLOTS = Array.from({ length: END_HOUR - START_HOUR }, (_, index) => START_HOUR + index);
-const TOTAL_GRID_HEIGHT_PX = HOUR_SLOTS.length * HOUR_HEIGHT_PX;
 
 interface PositionedSession {
   session: ApiSession;
@@ -36,12 +34,23 @@ interface PositionedSession {
   totalColumns: number;
 }
 
-function parseMinutesFromGridStart(hhmm: string): number {
+function parseMinutesFromGridStart(hhmm: string, startHour: number): number {
   const [textHour, textMinute] = hhmm.split(':');
-  return (Number(textHour) - START_HOUR) * 60 + Number(textMinute);
+  return (Number(textHour) - startHour) * 60 + Number(textMinute);
 }
 
-export function calculateDayPositions(daySessions: ApiSession[]): PositionedSession[] {
+export function getGridBounds(sessions: ApiSession[]): { startHour: number; endHour: number } {
+  let startHour = START_HOUR;
+  let endHour = END_HOUR;
+  for (const session of sessions) {
+    const minute = parseMinutesFromGridStart(extractLocalTimeHHMM(session.startsAt, session.timeZone), 0);
+    startHour = Math.min(startHour, Math.floor(minute / 60));
+    endHour = Math.max(endHour, Math.min(24, Math.ceil((minute + getDurationMinutes(session.startsAt, session.endsAt)) / 60)));
+  }
+  return { startHour, endHour };
+}
+
+export function calculateDayPositions(daySessions: ApiSession[], startHour = START_HOUR): PositionedSession[] {
   const sorted = [...daySessions].sort((a, b) => {
     const cmp = a.startsAt.localeCompare(b.startsAt);
     return cmp !== 0 ? cmp : a.endsAt.localeCompare(b.endsAt);
@@ -85,10 +94,10 @@ export function calculateDayPositions(daySessions: ApiSession[]): PositionedSess
     for (const { session: session, columnIndex: indexColumn } of assignments) {
       const startHHMM = extractLocalTimeHHMM(session.startsAt, session.timeZone);
       const durationMin = getDurationMinutes(session.startsAt, session.endsAt);
-      const offsetMinutes = parseMinutesFromGridStart(startHHMM);
-      const minuteStartClamped = Math.max(0, Math.min(HOUR_SLOTS.length * 60 - 10, offsetMinutes));
-      const topPx = Math.round(minuteStartClamped * PX_PER_MINUTE) + 2;
-      const heightRawPx = Math.round(durationMin * PX_PER_MINUTE) - 4;
+      const offsetMinutes = parseMinutesFromGridStart(startHHMM, startHour);
+      const topPx = Math.round(offsetMinutes * PX_PER_MINUTE) + 2;
+      const visibleDurationMin = Math.min(durationMin, 24 * 60 - parseMinutesFromGridStart(startHHMM, 0));
+      const heightRawPx = Math.round(visibleDurationMin * PX_PER_MINUTE) - 4;
       const heightPx = Math.max(26, heightRawPx);
 
       positioned.push({
@@ -112,6 +121,9 @@ export function WeekGrid({
   getProfessionalName: getProfessionalName,
   onSelectSession: onSelectSession,
 }: WeekGridProps) {
+  const { startHour, endHour } = getGridBounds(sessions);
+  const hourSlots = Array.from({ length: endHour - startHour }, (_, index) => startHour + index);
+  const totalGridHeightPx = hourSlots.length * HOUR_HEIGHT_PX;
   const daySessions = (dayIso: string) =>
     sessions.filter(
       (session) => extractLocalCivilDate(session.startsAt, session.timeZone) === dayIso,
@@ -131,8 +143,8 @@ export function WeekGrid({
         })}
 
         {/* Coluna de rótulos de hora */}
-        <div className="time-column" style={{ height: TOTAL_GRID_HEIGHT_PX }}>
-          {HOUR_SLOTS.map((hour) => {
+        <div className="time-column" style={{ height: totalGridHeightPx }}>
+          {hourSlots.map((hour) => {
             const hourLabel = `${pad2(hour)}:00`;
             return (
               <div
@@ -149,15 +161,15 @@ export function WeekGrid({
         {/* Colunas de cada dia com linha do tempo contínua */}
         {weekDates.map((d) => {
           const dayIso = toIsoDate(d);
-          const itensPositioned = calculateDayPositions(daySessions(dayIso));
+          const itensPositioned = calculateDayPositions(daySessions(dayIso), startHour);
 
           return (
             <div
               key={dayIso}
               className="day-timeline-col"
-              style={{ height: TOTAL_GRID_HEIGHT_PX }}
+              style={{ height: totalGridHeightPx }}
             >
-              {HOUR_SLOTS.map((hour) => (
+              {hourSlots.map((hour) => (
                 <div
                   key={`${dayIso}-${hour}`}
                   className="hour-line-cell"

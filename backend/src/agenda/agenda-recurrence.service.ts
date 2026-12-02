@@ -67,6 +67,7 @@ export class AgendaRecurrenceService {
             repeatMonths: validMonths,
             durationMinutes: durationMinutes,
             timeZone: validated.timeZone,
+            serviceLocation: validated.serviceLocation,
           },
         });
 
@@ -81,6 +82,7 @@ export class AgendaRecurrenceService {
               startsAt: interval.startsAt,
               endsAt: interval.endsAt,
               timeZone: validated.timeZone,
+              serviceLocation: validated.serviceLocation,
               status: StateAppointment.CONFIRMED,
               statusUpdatedAt: now,
               statusUpdatedById: user.professionalId,

@@ -91,6 +91,7 @@ export class AgendaAppointmentsService {
           startsAt: validated.startsAt,
           endsAt: validated.endsAt,
           timeZone: validated.timeZone,
+          serviceLocation: validated.serviceLocation,
           status: StateAppointment.CONFIRMED,
           statusUpdatedAt: now,
           statusUpdatedById: user.professionalId,

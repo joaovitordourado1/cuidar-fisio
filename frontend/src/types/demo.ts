@@ -13,6 +13,9 @@ export interface DemoPatient {
 }
 
 export interface DemoAssessment {
+  type?: 'MOTOR' | 'RESPIRATORY';
+  specific1?: string;
+  specific2?: string;
   date: string;
   prem: string;
   conv: string;

@@ -19,6 +19,11 @@ enum SessionStatus {
   CANCELLED
 }
 
+enum ServiceLocation {
+  CLINIC
+  HOME
+}
+
 enum AssessmentType {
   RESPIRATORY
   MOTOR
@@ -42,10 +47,13 @@ model Professional {
   statusUpdatedSessions Session[]            @relation("SessionStatusUpdatedBy")
   statusChanges         SessionStatusChange[]
   packageConsumptions   PackageConsumption[]
+  packageChanges        SessionPackageChange[]
   series                SessionSeries[]
   account               Account?
   assessments           Assessment[]
+  assessmentRevisions   AssessmentRevision[]
   evolutions            Evolution[]
+  evolutionRevisions    EvolutionRevision[]
 }
 
 model Account {
@@ -85,23 +93,57 @@ model Patient {
 }
 
 model Assessment {
-  id                 String         @id @default(uuid()) @db.Uuid
-  patientId          String         @db.Uuid
-  authorId           String         @db.Uuid
+  id                 String               @id @default(uuid()) @db.Uuid
+  patientId          String               @db.Uuid
+  authorId           String               @db.Uuid
   type               AssessmentType
-  assessmentDate     DateTime       @db.Date
+  templateVersion    Int                  @default(1)
+  assessmentDate     DateTime             @db.Date
   complaint          String
   history            String?
   goals              String?
+  findings           String?
+  limitations        String?
+  treatmentPlan      String?
+  measurements       Json?
   respiratoryPattern String?
   respiratoryEffort  String?
   motorMovement      String?
   motorBalance       String?
-  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
-  patient            Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  author             Professional   @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  version            Int                  @default(1)
+  createdAt          DateTime             @default(now()) @db.Timestamptz(3)
+  patient            Patient              @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  author             Professional         @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  revisions          AssessmentRevision[]
 
   @@index([patientId, assessmentDate, createdAt, id])
+}
+
+model AssessmentRevision {
+  id                 String       @id @default(uuid()) @db.Uuid
+  assessmentId       String       @db.Uuid
+  version            Int
+  templateVersion    Int          @default(1)
+  assessmentDate     DateTime     @db.Date
+  complaint          String
+  history            String?
+  goals              String?
+  findings           String?
+  limitations        String?
+  treatmentPlan      String?
+  measurements       Json?
+  respiratoryPattern String?
+  respiratoryEffort  String?
+  motorMovement      String?
+  motorBalance       String?
+  reason             String?
+  authorId           String       @db.Uuid
+  createdAt          DateTime     @default(now()) @db.Timestamptz(3)
+  assessment         Assessment   @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  author             Professional @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentId, version])
+  @@index([assessmentId, version])
 }
 
 model Package {
@@ -141,6 +183,7 @@ model SessionSeries {
   repeatMonths    Int
   durationMinutes Int
   timeZone        String
+  serviceLocation ServiceLocation?
   createdAt       DateTime     @default(now()) @db.Timestamptz(3)
   patient         Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
   professional    Professional @relation(fields: [professionalId], references: [id], onDelete: Restrict)
@@ -157,6 +200,7 @@ model Session {
   startsAt          DateTime              @db.Timestamptz(3)
   endsAt            DateTime              @db.Timestamptz(3)
   timeZone          String
+  serviceLocation   ServiceLocation?
   status            SessionStatus         @default(CONFIRMED)
   statusUpdatedAt   DateTime?             @db.Timestamptz(3)
   statusUpdatedById String?               @db.Uuid
@@ -166,6 +210,7 @@ model Session {
   package           Package?              @relation(fields: [packageId, patientId], references: [id, patientId], onDelete: Restrict)
   series            SessionSeries?        @relation(fields: [seriesId], references: [id], onDelete: Restrict)
   statusChanges     SessionStatusChange[]
+  packageChanges    SessionPackageChange[]
   evolutions        Evolution[]
 
   @@unique([id, patientId])
@@ -173,6 +218,20 @@ model Session {
 
   @@index([professionalId, startsAt])
   @@index([seriesId, startsAt])
+}
+
+model SessionPackageChange {
+  id                String       @id @default(uuid()) @db.Uuid
+  sessionId         String       @db.Uuid
+  previousPackageId String?      @db.Uuid
+  newPackageId      String?      @db.Uuid
+  reason            String?
+  changedById       String       @db.Uuid
+  changedAt         DateTime     @default(now()) @db.Timestamptz(3)
+  session           Session      @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  changedBy         Professional @relation(fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([sessionId, changedAt])
 }
 
 model SessionStatusChange {
@@ -189,16 +248,34 @@ model SessionStatusChange {
 }
 
 model Evolution {
-  id            String       @id @default(uuid()) @db.Uuid
-  sessionId     String       @db.Uuid
-  patientId     String       @db.Uuid
-  authorId      String       @db.Uuid
-  evolutionDate DateTime     @db.Date
+  id            String              @id @default(uuid()) @db.Uuid
+  sessionId     String              @db.Uuid
+  patientId     String              @db.Uuid
+  authorId      String              @db.Uuid
+  evolutionDate DateTime            @db.Date
   notes         String
-  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
-  session       Session      @relation(fields: [sessionId, patientId], references: [id, patientId], onDelete: Restrict, map: "Evolution_session_patient_fkey")
-  author        Professional @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  version       Int                 @default(1)
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  session       Session             @relation(fields: [sessionId, patientId], references: [id, patientId], onDelete: Restrict, map: "Evolution_session_patient_fkey")
+  author        Professional        @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  revisions     EvolutionRevision[]
 
   @@index([patientId, evolutionDate, createdAt, id])
   @@index([sessionId, patientId])
+}
+
+model EvolutionRevision {
+  id            String       @id @default(uuid()) @db.Uuid
+  evolutionId   String       @db.Uuid
+  version       Int
+  evolutionDate DateTime     @db.Date
+  notes         String
+  reason        String?
+  authorId      String       @db.Uuid
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  evolution     Evolution    @relation(fields: [evolutionId], references: [id], onDelete: Cascade)
+  author        Professional @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@unique([evolutionId, version])
+  @@index([evolutionId, version])
 }

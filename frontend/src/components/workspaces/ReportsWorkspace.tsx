@@ -111,7 +111,7 @@ export function ReportsWorkspace({
     if (connected) return null;
     const dates = getWeekDates(parseCivilDate(weekDate));
     const startWeek = toIsoDate(dates[0]);
-    const endWeek = toIsoDate(dates[4]);
+    const endWeek = toIsoDate(dates[6]);
     const effectiveId =
       roleUser === 'PARTNER' ? idUserCurrent : professionalFilter || null;
 

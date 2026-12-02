@@ -4,7 +4,11 @@ import type {
   ApiPackage,
   Role,
   ApiAttendanceHistoryResponse,
+  ApiPatientAttendanceItem,
+  ApiPatientSessionsResponse,
   ApiSession,
+  AuthProfessional,
+  SessionStatus,
 } from '../../types/agenda';
 import type {
   DemoPatient,
@@ -17,10 +21,12 @@ import {
   formatTimeInterval,
   getInitials,
 } from '../../lib/date-time';
-import { clinicalApi } from '../../lib/api';
+import { agendaApi, clinicalApi } from '../../lib/api';
 import type { ClinicalDraftStore } from '../../lib/clinical-drafts';
 import type { ClinicalPatient } from '../../types/clinical';
+import { AttendancePrintReport } from './AttendancePrintReport';
 import { ConnectedMedicalRecord } from './ConnectedMedicalRecord';
+import { DemoMedicalRecord } from './DemoMedicalRecord';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 import { ModalDialog } from '../ui/ModalDialog';
@@ -36,6 +42,7 @@ export interface PatientsWorkspaceProps {
   assessments: Record<string, DemoAssessment>;
   evolutions: DemoEvolution[];
   roleUser: Role;
+  professional: AuthProfessional;
   clinicalToken?: string | null;
   clinicalDrafts: ClinicalDraftStore;
   recordInitial?: string | null;
@@ -49,6 +56,7 @@ export interface PatientsWorkspaceProps {
     patientId: string,
     pageNumber: number,
     fromDate?: string,
+    toDate?: string,
   ) => Promise<ApiAttendanceHistoryResponse | null>;
   onSaveAssessment: (patientId: string, assessment: DemoAssessment) => void;
   onSaveEvolution: (evolution: DemoEvolution) => void;
@@ -61,6 +69,7 @@ export function PatientsWorkspace({
   assessments,
   evolutions,
   roleUser,
+  professional,
   clinicalToken,
   clinicalDrafts,
   recordInitial,
@@ -75,10 +84,27 @@ export function PatientsWorkspace({
   const [tab, setTab] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>(recordInitial ? 'avaliacao' : 'visao');
   const [modeCertificate, setModeCertificate] = useState(true);
   const [dataStartCertificate, setDataStartCertificate] = useState('');
+  const [dataEndCertificate, setDataEndCertificate] = useState('');
   const [pageAttendance, setPageAttendance] = useState(1);
   const [historyAttendanceApi, setHistoryAttendanceApi] =
     useState<ApiAttendanceHistoryResponse | null>(null);
   const [loadingAttendance, setLoadingAttendance] = useState(false);
+  const [attendanceRetry, setAttendanceRetry] = useState(0);
+  const [sessionHistoryFrom, setSessionHistoryFrom] = useState('');
+  const [sessionHistoryTo, setSessionHistoryTo] = useState('');
+  const [sessionHistoryStatus, setSessionHistoryStatus] = useState<SessionStatus | ''>('');
+  const [sessionHistoryPage, setSessionHistoryPage] = useState(1);
+  const [sessionHistoryApi, setSessionHistoryApi] = useState<ApiPatientSessionsResponse | null>(null);
+  const [loadingSessionHistory, setLoadingSessionHistory] = useState(false);
+  const [errorSessionHistory, setErrorSessionHistory] = useState('');
+  const [sessionHistoryRetry, setSessionHistoryRetry] = useState(0);
+  const [printingAttendance, setPrintingAttendance] = useState(false);
+  const [printError, setPrintError] = useState('');
+  const [printableAttendance, setPrintableAttendance] = useState<{
+    items: ApiPatientAttendanceItem[];
+    issuedAt: string;
+  } | null>(null);
+  const [printPending, setPrintPending] = useState(false);
   const [patientInEditing, setPatientInEditing] = useState<DemoPatient | null>(null);
   const [modalPatientOpen, setModalPatientOpen] = useState(false);
   const [modalPackageOpen, setModalPackageOpen] = useState(false);
@@ -110,13 +136,17 @@ export function PatientsWorkspace({
   }, [clinicalToken, idPatientSelected, revisionRegistration]);
   const filtered = patients.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()));
 
-  const getPackagePrimary = (patientId: string): ApiPackage | undefined =>
-    packages.find((pkg) => pkg.patientId === patientId);
-
   useEffect(() => {
     let isActive = true;
-    if (!idPatientSelected || tab !== 'historico' || !onLoadHistoryAttendance) {
+    if (!idPatientSelected || tab !== 'historico' || !modeCertificate || !onLoadHistoryAttendance) {
       setHistoryAttendanceApi(null);
+      setLoadingAttendance(false);
+      return;
+    }
+    if (dataStartCertificate && dataEndCertificate && dataEndCertificate < dataStartCertificate) {
+      setHistoryAttendanceApi(null);
+      setLoadingAttendance(false);
+      setErrorAttendance('A data final deve ser igual ou posterior à data inicial.');
       return;
     }
     setLoadingAttendance(true);
@@ -125,6 +155,7 @@ export function PatientsWorkspace({
       idPatientSelected,
       pageAttendance,
       dataStartCertificate || undefined,
+      dataEndCertificate || undefined,
     )
       .then((res) => {
         if (isActive) setHistoryAttendanceApi(res);
@@ -141,10 +172,70 @@ export function PatientsWorkspace({
   }, [
     idPatientSelected,
     tab,
+    modeCertificate,
     pageAttendance,
     dataStartCertificate,
+    dataEndCertificate,
+    attendanceRetry,
     onLoadHistoryAttendance,
   ]);
+
+  useEffect(() => {
+    let isActive = true;
+    if (!idPatientSelected || tab !== 'historico' || modeCertificate || !clinicalToken) {
+      setSessionHistoryApi(null);
+      setLoadingSessionHistory(false);
+      setErrorSessionHistory('');
+      return;
+    }
+    if (sessionHistoryFrom && sessionHistoryTo && sessionHistoryTo < sessionHistoryFrom) {
+      setSessionHistoryApi(null);
+      setLoadingSessionHistory(false);
+      setErrorSessionHistory('A data final deve ser igual ou posterior à data inicial.');
+      return;
+    }
+    setLoadingSessionHistory(true);
+    setErrorSessionHistory('');
+    agendaApi
+      .listPatientSessions(clinicalToken, idPatientSelected, {
+        page: sessionHistoryPage,
+        limit: 20,
+        fromDate: sessionHistoryFrom || undefined,
+        toDate: sessionHistoryTo || undefined,
+        status: sessionHistoryStatus,
+      })
+      .then((res) => {
+        if (isActive) setSessionHistoryApi(res);
+      })
+      .catch(() => {
+        if (isActive) {
+          setSessionHistoryApi(null);
+          setErrorSessionHistory('Não foi possível consultar o histórico de sessões na API.');
+        }
+      })
+      .finally(() => {
+        if (isActive) setLoadingSessionHistory(false);
+      });
+    return () => {
+      isActive = false;
+    };
+  }, [
+    idPatientSelected,
+    tab,
+    modeCertificate,
+    clinicalToken,
+    sessionHistoryPage,
+    sessionHistoryFrom,
+    sessionHistoryTo,
+    sessionHistoryStatus,
+    sessionHistoryRetry,
+  ]);
+
+  useEffect(() => {
+    if (!printPending || !printableAttendance) return;
+    setPrintPending(false);
+    window.print();
+  }, [printPending, printableAttendance]);
 
   const modalRegistration = modalPatientOpen && (
     <PatientFormModal
@@ -164,25 +255,17 @@ export function PatientsWorkspace({
       .filter((s) => s.patientId === selectedPatient.id)
       .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
     const packagesPatient = packages.filter((pkg) => pkg.patientId === selectedPatient.id);
-    const packageActive = packagesPatient[0];
     const patientEvolutions = evolutions
       .filter((ev) => ev.pid === selectedPatient.id)
       .sort((a, b) => b.date.localeCompare(a.date));
     const assessment = assessments[selectedPatient.id];
 
-    const usedDisplay = packageActive ? packageActive.usedSessions : selectedPatient.used;
-    const totalDisplay = packageActive ? packageActive.totalSessions : selectedPatient.total;
-    const remainingDisplay = packageActive
-      ? packageActive.remainingSessions
-      : Math.max(0, totalDisplay - usedDisplay);
-    const coverageTypeDisplay = packageActive
-      ? packageActive.coverageType === 'HEALTH_PLAN'
-        ? 'Convênio'
-        : 'Particular'
-      : selectedPatient.plan;
-
     const saveNewPackage = async () => {
       setErrorNewPackage('');
+      if (!Number.isSafeInteger(totalNewPackage) || totalNewPackage < 1 || totalNewPackage > 200) {
+        setErrorNewPackage('Informe uma quantidade inteira de sessões entre 1 e 200.');
+        return;
+      }
       setSavingPackage(true);
       try {
         await onCreatePackage({
@@ -197,6 +280,65 @@ export function PatientsWorkspace({
         );
       } finally {
         setSavingPackage(false);
+      }
+    };
+
+    const demoCompletedForPrint = patientSessions
+      .filter((s) => {
+        if (s.status !== 'COMPLETED') return false;
+        const localDate = extractLocalCivilDate(s.startsAt, s.timeZone);
+        if (dataStartCertificate && localDate < dataStartCertificate) return false;
+        if (dataEndCertificate && localDate > dataEndCertificate) return false;
+        return true;
+      })
+      .map<ApiPatientAttendanceItem>((s) => ({
+        sessionId: s.id,
+        patientId: s.patientId,
+        attendanceDate: extractLocalCivilDate(s.startsAt, s.timeZone),
+        startsAt: s.startsAt,
+        endsAt: s.endsAt,
+        timeZone: s.timeZone,
+        status: 'COMPLETED',
+        professional: { id: s.professionalId, name: professional.name },
+        packageId: s.packageId,
+      }));
+
+    const demoFilteredSessions = patientSessions.filter((s) => {
+      const localDate = extractLocalCivilDate(s.startsAt, s.timeZone);
+      if (sessionHistoryFrom && localDate < sessionHistoryFrom) return false;
+      if (sessionHistoryTo && localDate > sessionHistoryTo) return false;
+      if (sessionHistoryStatus && s.status !== sessionHistoryStatus) return false;
+      return true;
+    });
+
+    const canPrintAttendance = modeCertificate
+      && !loadingAttendance
+      && !printingAttendance
+      && !errorAttendance
+      && (clinicalToken
+        ? Boolean(historyAttendanceApi && historyAttendanceApi.totalCompleted > 0)
+        : demoCompletedForPrint.length > 0);
+
+    const handlePrintAttendance = async () => {
+      if (!canPrintAttendance) return;
+      setPrintError('');
+      if (clinicalToken) {
+        setPrintingAttendance(true);
+        try {
+          const full = await agendaApi.loadAllAttendanceHistory(clinicalToken, selectedPatient.id, {
+            fromDate: dataStartCertificate || undefined,
+            toDate: dataEndCertificate || undefined,
+          });
+          setPrintableAttendance({ items: full.items, issuedAt: new Date().toISOString() });
+          setPrintPending(true);
+        } catch {
+          setPrintError('Não foi possível carregar todas as páginas de comparecimento para impressão.');
+        } finally {
+          setPrintingAttendance(false);
+        }
+      } else {
+        setPrintableAttendance({ items: demoCompletedForPrint, issuedAt: new Date().toISOString() });
+        setPrintPending(true);
       }
     };
 
@@ -217,7 +359,7 @@ export function PatientsWorkspace({
               <div className="eyebrow">FICHA DO PACIENTE</div>
               <h2>{selectedPatient.name}</h2>
               <p>
-                {coverageTypeDisplay} · Responsável:{' '}
+                Responsável:{' '}
                 {selectedPatient.responsible || 'não informado'}
               </p>
             </div>
@@ -303,61 +445,33 @@ export function PatientsWorkspace({
               <p className="section-caption">
                 Saldo operacional de sessões (independente de quitação financeira).
               </p>
-              <div className="balance-box">
-                Sessões consumidas ({coverageTypeDisplay})
-                <strong>
-                  {usedDisplay} <small>de {totalDisplay}</small>
-                </strong>
-                <div className="bar">
-                  <i
-                    style={{
-                      width: `${Math.min(100, (usedDisplay / Math.max(1, totalDisplay)) * 100)}%`,
-                    }}
-                  />
-                </div>
-                <small>{remainingDisplay} sessões restantes no pacote</small>
-              </div>
-
-              {packageActive && (
-                <div style={{ marginTop: 14 }}>
-                  <div className="detail-row">
-                    <span>Atendimentos realizados (presença)</span>
-                    <b>{packageActive.completedSessionsCount}</b>
+              {packagesPatient.length === 0 ? (
+                <p>Nenhum pacote cadastrado.</p>
+              ) : packagesPatient.map((pkg, index) => (
+                <div key={pkg.id} style={{ marginTop: 14 }}>
+                  <div className="balance-box">
+                    <b>Pacote {index + 1} · {pkg.coverageType === 'HEALTH_PLAN' ? 'Convênio' : 'Particular'}</b>
+                    <strong>{pkg.usedSessions} <small>de {pkg.totalSessions} sessões consumidas</small></strong>
+                    <div className="bar"><i style={{ width: `${Math.min(100, (pkg.usedSessions / Math.max(1, pkg.totalSessions)) * 100)}%` }} /></div>
+                    <small>{pkg.remainingSessions} sessões restantes{pkg.remainingSessions <= 0 ? ' · Esgotado' : ''}</small>
                   </div>
-                  <div className="detail-row">
-                    <span>Faltas contabilizadas no convênio (RN02)</span>
-                    <b>{packageActive.healthPlanBillableAbsencesCount}</b>
-                  </div>
-                  {packageActive.consumptions.length > 0 && (
+                  <div className="detail-row"><span>Atendimentos realizados (presença)</span><b>{pkg.completedSessionsCount}</b></div>
+                  <div className="detail-row"><span>Faltas contabilizadas no convênio</span><b>{pkg.healthPlanBillableAbsencesCount}</b></div>
+                  {pkg.consumptions.length > 0 && (
                     <div className="status-history-box" style={{ marginTop: 12, marginBottom: 0 }}>
                       <b>Registros que abateram deste pacote</b>
                       <div className="status-history-list">
-                        {packageActive.consumptions.map((consumption) => {
-                          const dataSession = formatHumanDate(
-                            extractLocalCivilDate(consumption.sessionStartsAt),
-                          );
-                          const interval = formatTimeInterval(
-                            consumption.sessionStartsAt,
-                            consumption.sessionEndsAt,
-                          );
-                          return (
-                            <div key={consumption.id} className="status-history-row">
-                              <span>
-                                {dataSession} · {interval}
-                              </span>
-                              <small>
-                                {consumption.reason === 'COMPLETED_ATTENDANCE'
-                                  ? 'Presença realizada'
-                                  : 'Falta sem aviso (convênio)'}
-                              </small>
-                            </div>
-                          );
-                        })}
+                        {pkg.consumptions.map((consumption) => (
+                          <div key={consumption.id} className="status-history-row">
+                            <span>{formatHumanDate(extractLocalCivilDate(consumption.sessionStartsAt))} · {formatTimeInterval(consumption.sessionStartsAt, consumption.sessionEndsAt)}</span>
+                            <small>{consumption.reason === 'COMPLETED_ATTENDANCE' ? 'Presença realizada' : 'Falta sem aviso (convênio)'}</small>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   )}
                 </div>
-              )}
+              ))}
 
               <p className="form-note" style={{ marginTop: 12, marginBottom: 0 }}>
                 Atendimentos realizados abatem 1 sessão. Em convênio, faltas sem aviso contam no
@@ -367,152 +481,390 @@ export function PatientsWorkspace({
           </div>
         )}
 
-        {tab === 'historico' && errorAttendance && <p className="error" role="alert">{errorAttendance}</p>}
-        {tab === 'historico' && !errorAttendance && (
-          <div className="panel detail-section" style={{ marginTop: 18 }}>
-            <div className="section-title">
-              <div>
-                <h3>Histórico de presença para atestado</h3>
-                <p className="section-caption">
-                  Inclui presenças antigas sem janela fixa de 90 dias. No modo atestado, faltas e
-                  desmarcações ficam fora da lista.
-                </p>
-              </div>
-              <div className="inline-actions">
-                <div className="segmented">
-                  <button
-                    type="button"
-                    className={modeCertificate ? 'active' : ''}
-                    onClick={() => setModeCertificate(true)}
-                  >
-                    Atestado (somente presenças)
-                  </button>
-                  <button
-                    type="button"
-                    className={!modeCertificate ? 'active' : ''}
-                    onClick={() => setModeCertificate(false)}
-                  >
-                    Todos os registros
-                  </button>
+        {tab === 'historico' && (
+          <>
+            <div className="panel detail-section no-print" style={{ marginTop: 18 }}>
+              <div className="section-title">
+                <div>
+                  <h3>Histórico de presença e atendimentos</h3>
+                  <p className="section-caption">
+                    Inclui presenças antigas sem janela fixa de 90 dias. No modo atestado, faltas e
+                    desmarcações ficam fora da lista.
+                  </p>
                 </div>
-                <Button onClick={() => window.print()}>↓ Imprimir atestado</Button>
-              </div>
-            </div>
-
-            {modeCertificate && (
-              <div
-                className="inline-actions no-print"
-                style={{
-                  marginBottom: 16,
-                  padding: '12px 14px',
-                  borderRadius: 12,
-                  background: '#f5f9fa',
-                  border: '1px solid #dfeaee',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 12,
-                }}
-              >
-                <div className="inline-actions" style={{ gap: 10, flexWrap: 'wrap' }}>
-                  <label
-                    htmlFor="filtro-data-atestado"
-                    style={{ fontSize: 13, fontWeight: 600, color: '#2b4c5b' }}
-                  >
-                    Emitir atestado a partir do dia:
-                  </label>
-                  <input
-                    id="filtro-data-atestado"
-                    type="date"
-                    className="input"
-                    style={{ width: 'auto', minWidth: 165, padding: '6px 10px' }}
-                    value={dataStartCertificate}
-                    onChange={(event) => {
-                      setDataStartCertificate(event.target.value);
-                      setPageAttendance(1);
-                    }}
-                  />
-                  {dataStartCertificate && (
-                    <Button
+                <div className="inline-actions">
+                  <div className="segmented">
+                    <button
+                      type="button"
+                      className={modeCertificate ? 'active' : ''}
                       onClick={() => {
-                        setDataStartCertificate('');
-                        setPageAttendance(1);
+                        setModeCertificate(true);
+                        setPrintError('');
                       }}
                     >
-                      Limpar filtro de data
+                      Atestado (somente presenças)
+                    </button>
+                    <button
+                      type="button"
+                      className={!modeCertificate ? 'active' : ''}
+                      onClick={() => {
+                        setModeCertificate(false);
+                        setPrintError('');
+                      }}
+                    >
+                      Todos os registros
+                    </button>
+                  </div>
+                  {modeCertificate && (
+                    <Button disabled={!canPrintAttendance} onClick={handlePrintAttendance}>
+                      {printingAttendance ? 'Carregando todas as páginas…' : '↓ Imprimir relatório'}
                     </Button>
                   )}
                 </div>
-                <small style={{ color: '#53717f' }}>
-                  {dataStartCertificate
-                    ? `Exibindo comparecimentos realizados a partir de ${formatHumanDate(dataStartCertificate)}.`
-                    : 'Você também pode clicar em "Atestado a partir deste dia" em qualquer presença abaixo.'}
-                </small>
               </div>
-            )}
 
-            {modeCertificate ? (
-              <>
-                <div className="timeline">
-                  {loadingAttendance ? (
-                    <div className="empty">Carregando datas de comparecimento...</div>
-                  ) : historyAttendanceApi ? (
-                    historyAttendanceApi.items.length > 0 ? (
-                      historyAttendanceApi.items.map((item) => {
-                        const isStartDate = dataStartCertificate === item.attendanceDate;
-                        return (
-                          <div key={item.sessionId} className="timeline-item">
-                            <div className="timeline-date">
-                              {formatHumanDate(item.attendanceDate)}
-                              <br />
-                              {formatTimeInterval(item.startsAt, item.endsAt, item.timeZone)}
+              {printError && <p className="error" role="alert">{printError}</p>}
+
+              {modeCertificate ? (
+                <>
+                  <div
+                    className="inline-actions no-print"
+                    style={{
+                      marginBottom: 16,
+                      padding: '12px 14px',
+                      borderRadius: 12,
+                      background: '#f5f9fa',
+                      border: '1px solid #dfeaee',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 12,
+                    }}
+                  >
+                    <div className="inline-actions" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <label
+                        htmlFor="filtro-data-atestado"
+                        style={{ fontSize: 13, fontWeight: 600, color: '#2b4c5b' }}
+                      >
+                        A partir do dia:
+                      </label>
+                      <input
+                        id="filtro-data-atestado"
+                        type="date"
+                        className="input"
+                        style={{ width: 'auto', minWidth: 155, padding: '6px 10px' }}
+                        value={dataStartCertificate}
+                        onChange={(event) => {
+                          setDataStartCertificate(event.target.value);
+                          setPageAttendance(1);
+                          setPrintError('');
+                        }}
+                      />
+                      <label
+                        htmlFor="filtro-data-fim-atestado"
+                        style={{ fontSize: 13, fontWeight: 600, color: '#2b4c5b' }}
+                      >
+                        Até o dia:
+                      </label>
+                      <input
+                        id="filtro-data-fim-atestado"
+                        type="date"
+                        className="input"
+                        style={{ width: 'auto', minWidth: 155, padding: '6px 10px' }}
+                        value={dataEndCertificate}
+                        onChange={(event) => {
+                          setDataEndCertificate(event.target.value);
+                          setPageAttendance(1);
+                          setPrintError('');
+                        }}
+                      />
+                      {(dataStartCertificate || dataEndCertificate) && (
+                        <Button
+                          onClick={() => {
+                            setDataStartCertificate('');
+                            setDataEndCertificate('');
+                            setPageAttendance(1);
+                            setPrintError('');
+                          }}
+                        >
+                          Limpar período
+                        </Button>
+                      )}
+                    </div>
+                    <small style={{ color: '#53717f' }}>
+                      {dataStartCertificate || dataEndCertificate
+                        ? 'A impressão inclui todas as páginas do período selecionado.'
+                        : 'Você também pode clicar em "Atestado a partir deste dia" em qualquer presença abaixo.'}
+                    </small>
+                  </div>
+
+                  {errorAttendance ? (
+                    <p className="error" role="alert">
+                      {errorAttendance}{' '}
+                      <Button type="button" onClick={() => setAttendanceRetry((value) => value + 1)}>
+                        Tentar novamente
+                      </Button>
+                    </p>
+                  ) : (
+                    <>
+                      <div className="timeline">
+                        {loadingAttendance ? (
+                          <div className="empty">Carregando datas de comparecimento...</div>
+                        ) : historyAttendanceApi ? (
+                          historyAttendanceApi.items.length > 0 ? (
+                            historyAttendanceApi.items.map((item) => {
+                              const isStartDate = dataStartCertificate === item.attendanceDate;
+                              return (
+                                <div key={item.sessionId} className="timeline-item">
+                                  <div className="timeline-date">
+                                    {formatHumanDate(item.attendanceDate)}
+                                    <br />
+                                    {formatTimeInterval(item.startsAt, item.endsAt, item.timeZone)}
+                                  </div>
+                                  <div className="timeline-main">
+                                    <b>Comparecimento confirmado · {item.professional.name}</b>
+                                    <p>
+                                      Apto para emissão de relatório de comparecimentos
+                                      {dataStartCertificate
+                                        ? ` (a partir de ${formatHumanDate(dataStartCertificate)})`
+                                        : ''}
+                                    </p>
+                                    <div className="inline-actions" style={{ marginTop: 6, gap: 8 }}>
+                                      <StatusPill status="COMPLETED" />
+                                      <Button
+                                        variant="link"
+                                        onClick={() => {
+                                          setDataStartCertificate(
+                                            isStartDate ? '' : item.attendanceDate,
+                                          );
+                                          setPageAttendance(1);
+                                        }}
+                                      >
+                                        {isStartDate
+                                          ? '✓ Data inicial do atestado (remover filtro)'
+                                          : 'Atestado a partir deste dia'}
+                                      </Button>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })
+                          ) : (
+                            <div className="empty">
+                              {dataStartCertificate || dataEndCertificate
+                                ? 'Nenhuma presença realizada no período selecionado.'
+                                : 'Nenhuma presença realizada registrada para este paciente.'}
                             </div>
-                            <div className="timeline-main">
-                              <b>Comparecimento confirmado · {item.professional.name}</b>
-                              <p>
-                                Apto para emissão de atestado de presença
-                                {dataStartCertificate
-                                  ? ` (período a partir de ${formatHumanDate(dataStartCertificate)})`
-                                  : ''}
-                              </p>
-                              <div className="inline-actions" style={{ marginTop: 6, gap: 8 }}>
-                                <StatusPill status="COMPLETED" />
-                                <Button
-                                  variant="link"
-                                  onClick={() => {
-                                    setDataStartCertificate(
-                                      isStartDate ? '' : item.attendanceDate,
-                                    );
-                                    setPageAttendance(1);
-                                  }}
-                                >
-                                  {isStartDate
-                                    ? '✓ Data inicial do atestado (remover filtro)'
-                                    : 'Atestado a partir deste dia'}
-                                </Button>
+                          )
+                        ) : demoCompletedForPrint.length > 0 ? (
+                          demoCompletedForPrint.map((item) => {
+                            const isStartDate = dataStartCertificate === item.attendanceDate;
+                            return (
+                              <div key={item.sessionId} className="timeline-item">
+                                <div className="timeline-date">
+                                  {formatHumanDate(item.attendanceDate)}
+                                  <br />
+                                  {formatTimeInterval(item.startsAt, item.endsAt, item.timeZone)}
+                                </div>
+                                <div className="timeline-main">
+                                  <b>Comparecimento confirmado · {item.professional.name}</b>
+                                  <p>
+                                    Apto para emissão de relatório de comparecimentos
+                                    {dataStartCertificate
+                                      ? ` (a partir de ${formatHumanDate(dataStartCertificate)})`
+                                      : ''}
+                                  </p>
+                                  <div className="inline-actions" style={{ marginTop: 6, gap: 8 }}>
+                                    <StatusPill status="COMPLETED" />
+                                    <Button
+                                      variant="link"
+                                      onClick={() => {
+                                        setDataStartCertificate(isStartDate ? '' : item.attendanceDate);
+                                        setPageAttendance(1);
+                                      }}
+                                    >
+                                      {isStartDate
+                                        ? '✓ Data inicial do atestado (remover filtro)'
+                                        : 'Atestado a partir deste dia'}
+                                    </Button>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <div className="empty">
+                            {dataStartCertificate || dataEndCertificate
+                              ? 'Nenhuma presença realizada no período selecionado.'
+                              : 'Nenhuma presença realizada registrada para este paciente.'}
+                          </div>
+                        )}
+                      </div>
+
+                      {historyAttendanceApi && (
+                        <div
+                          className="section-title"
+                          style={{ marginTop: 14, marginBottom: 0, paddingTop: 12, borderTop: '1px solid #edf2f4' }}
+                        >
+                          <small style={{ color: '#8297a1' }}>
+                            Total de comparecimentos registrados: <b>{historyAttendanceApi.totalCompleted}</b> · Página{' '}
+                            {historyAttendanceApi.page}
+                          </small>
+                          <div className="inline-actions">
+                            <Button
+                              disabled={pageAttendance <= 1 || loadingAttendance}
+                              onClick={() => setPageAttendance((p) => Math.max(1, p - 1))}
+                            >
+                              ← Página anterior
+                            </Button>
+                            <Button
+                              disabled={!historyAttendanceApi.hasMore || loadingAttendance}
+                              onClick={() => setPageAttendance((p) => p + 1)}
+                            >
+                              Próxima página →
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="filterbar no-print">
+                    <FormField label="De" htmlFor="hist-sessoes-de">
+                      <input
+                        id="hist-sessoes-de"
+                        type="date"
+                        value={sessionHistoryFrom}
+                        onChange={(e) => {
+                          setSessionHistoryFrom(e.target.value);
+                          setSessionHistoryPage(1);
+                        }}
+                      />
+                    </FormField>
+                    <FormField label="Até" htmlFor="hist-sessoes-ate">
+                      <input
+                        id="hist-sessoes-ate"
+                        type="date"
+                        value={sessionHistoryTo}
+                        onChange={(e) => {
+                          setSessionHistoryTo(e.target.value);
+                          setSessionHistoryPage(1);
+                        }}
+                      />
+                    </FormField>
+                    <FormField label="Status" htmlFor="hist-sessoes-status">
+                      <select
+                        id="hist-sessoes-status"
+                        value={sessionHistoryStatus}
+                        onChange={(e) => {
+                          setSessionHistoryStatus(e.target.value as SessionStatus | '');
+                          setSessionHistoryPage(1);
+                        }}
+                      >
+                        <option value="">Todos os status</option>
+                        <option value="CONFIRMED">Confirmado</option>
+                        <option value="COMPLETED">Realizado</option>
+                        <option value="MISSED">Faltou</option>
+                        <option value="CANCELLED">Desmarcado</option>
+                      </select>
+                    </FormField>
+                    {(sessionHistoryFrom || sessionHistoryTo || sessionHistoryStatus) && (
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          setSessionHistoryFrom('');
+                          setSessionHistoryTo('');
+                          setSessionHistoryStatus('');
+                          setSessionHistoryPage(1);
+                        }}
+                      >
+                        Limpar filtros
+                      </Button>
+                    )}
+                  </div>
+
+                  {errorSessionHistory ? (
+                    <p className="error" role="alert">
+                      {errorSessionHistory}{' '}
+                      <Button type="button" onClick={() => setSessionHistoryRetry((value) => value + 1)}>
+                        Tentar novamente
+                      </Button>
+                    </p>
+                  ) : clinicalToken ? (
+                    <>
+                      <div className="timeline">
+                        {loadingSessionHistory ? (
+                          <div className="empty">Carregando histórico completo de atendimentos...</div>
+                        ) : sessionHistoryApi && sessionHistoryApi.items.length > 0 ? (
+                          sessionHistoryApi.items.map((item) => (
+                            <div key={item.sessionId} className="timeline-item">
+                              <div className="timeline-date">
+                                {formatHumanDate(item.sessionDate)}
+                                <br />
+                                {formatTimeInterval(item.startsAt, item.endsAt, item.timeZone)}
+                              </div>
+                              <div className="timeline-main">
+                                <b>Atendimento · {item.professional.name}</b>
+                                <p>
+                                  Local:{' '}
+                                  {item.serviceLocation === 'CLINIC'
+                                    ? 'Clínica'
+                                    : item.serviceLocation === 'HOME'
+                                      ? 'Domicílio'
+                                      : 'Não informado'}
+                                  {item.consumptionReason
+                                    ? ` · Abateu 1 sessão (${
+                                        item.consumptionReason === 'COMPLETED_ATTENDANCE'
+                                          ? 'presença'
+                                          : 'falta convênio'
+                                      })`
+                                    : item.status === 'CANCELLED'
+                                      ? ' · Desmarcação prévia (não abateu pacote)'
+                                      : ''}
+                                </p>
+                                <StatusPill status={item.status} />
                               </div>
                             </div>
-                          </div>
-                        );
-                      })
-                    ) : (
-                      <div className="empty">
-                        {dataStartCertificate
-                          ? `Nenhuma presença realizada a partir de ${formatHumanDate(dataStartCertificate)}.`
-                          : 'Nenhuma presença realizada registrada para este paciente.'}
+                          ))
+                        ) : (
+                          <div className="empty">Nenhum atendimento encontrado com os filtros selecionados.</div>
+                        )}
                       </div>
-                    )
+                      {sessionHistoryApi && (
+                        <div
+                          className="section-title"
+                          style={{ marginTop: 14, marginBottom: 0, paddingTop: 12, borderTop: '1px solid #edf2f4' }}
+                        >
+                          <small style={{ color: '#8297a1' }}>
+                            Total de atendimentos: <b>{sessionHistoryApi.totalSessions}</b> · Página{' '}
+                            {sessionHistoryApi.page}
+                          </small>
+                          <div className="inline-actions">
+                            <Button
+                              disabled={sessionHistoryPage <= 1 || loadingSessionHistory}
+                              onClick={() => setSessionHistoryPage((p) => Math.max(1, p - 1))}
+                            >
+                              ← Página anterior
+                            </Button>
+                            <Button
+                              disabled={!sessionHistoryApi.hasMore || loadingSessionHistory}
+                              onClick={() => setSessionHistoryPage((p) => p + 1)}
+                            >
+                              Próxima página →
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </>
                   ) : (
-                    (() => {
-                      const onlyCompleted = patientSessions.filter((s) => {
-                        if (s.status !== 'COMPLETED') return false;
-                        if (!dataStartCertificate) return true;
-                        const localDate = extractLocalCivilDate(s.startsAt, s.timeZone);
-                        return localDate >= dataStartCertificate;
-                      });
-                      return onlyCompleted.length > 0 ? (
-                        onlyCompleted.map((s) => {
+                    <div className="timeline">
+                      {demoFilteredSessions.length > 0 ? (
+                        demoFilteredSessions.map((s) => {
                           const localDate = extractLocalCivilDate(s.startsAt, s.timeZone);
-                          const isStartDate = dataStartCertificate === localDate;
+                          const consumptionLinked = packagesPatient.flatMap((pkg) => pkg.consumptions).find(
+                            (c) => c.sessionId === s.id,
+                          );
                           return (
                             <div key={s.id} className="timeline-item">
                               <div className="timeline-date">
@@ -521,200 +873,58 @@ export function PatientsWorkspace({
                                 {formatTimeInterval(s.startsAt, s.endsAt, s.timeZone)}
                               </div>
                               <div className="timeline-main">
-                                <b>Comparecimento confirmado</b>
+                                <b>Atendimento</b>
                                 <p>
-                                  Apto para emissão de atestado de presença
-                                  {dataStartCertificate
-                                    ? ` (período a partir de ${formatHumanDate(dataStartCertificate)})`
-                                    : ''}
+                                  Local:{' '}
+                                  {s.serviceLocation === 'CLINIC'
+                                    ? 'Clínica'
+                                    : s.serviceLocation === 'HOME'
+                                      ? 'Domicílio'
+                                      : 'Não informado'}
+                                  {consumptionLinked
+                                    ? ` · Abateu 1 sessão (${
+                                        consumptionLinked.reason === 'COMPLETED_ATTENDANCE'
+                                          ? 'presença'
+                                          : 'falta convênio'
+                                      })`
+                                    : s.status === 'CANCELLED'
+                                      ? ' · Desmarcação prévia (não abateu pacote)'
+                                      : ''}
                                 </p>
-                                <div className="inline-actions" style={{ marginTop: 6, gap: 8 }}>
-                                  <StatusPill status="COMPLETED" />
-                                  <Button
-                                    variant="link"
-                                    onClick={() => {
-                                      setDataStartCertificate(isStartDate ? '' : localDate);
-                                      setPageAttendance(1);
-                                    }}
-                                  >
-                                    {isStartDate
-                                      ? '✓ Data inicial do atestado (remover filtro)'
-                                      : 'Atestado a partir deste dia'}
-                                  </Button>
-                                </div>
+                                <StatusPill status={s.status} />
                               </div>
                             </div>
                           );
                         })
                       ) : (
-                        <div className="empty">
-                          {dataStartCertificate
-                            ? `Nenhuma presença realizada a partir de ${formatHumanDate(dataStartCertificate)}.`
-                            : 'Nenhuma presença realizada registrada para este paciente.'}
-                        </div>
-                      );
-                    })()
-                  )}
-                </div>
-
-                {historyAttendanceApi && (
-                  <div
-                    className="section-title"
-                    style={{ marginTop: 14, marginBottom: 0, paddingTop: 12, borderTop: '1px solid #edf2f4' }}
-                  >
-                    <small style={{ color: '#8297a1' }}>
-                      Total de comparecimentos registrados: <b>{historyAttendanceApi.totalCompleted}</b> · Página{' '}
-                      {historyAttendanceApi.page}
-                    </small>
-                    <div className="inline-actions">
-                      <Button
-                        disabled={pageAttendance <= 1 || loadingAttendance}
-                        onClick={() => setPageAttendance((p) => Math.max(1, p - 1))}
-                      >
-                        ← Página anterior
-                      </Button>
-                      <Button
-                        disabled={!historyAttendanceApi.hasMore || loadingAttendance}
-                        onClick={() => setPageAttendance((p) => p + 1)}
-                      >
-                        Próxima página →
-                      </Button>
+                        <div className="empty">Nenhum atendimento encontrado com os filtros selecionados.</div>
+                      )}
                     </div>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="timeline">
-                {patientSessions.length > 0 ? (
-                  patientSessions.map((s) => {
-                    const localDate = extractLocalCivilDate(s.startsAt, s.timeZone);
-                    const consumptionLinked = packageActive?.consumptions.find(
-                      (c) => c.sessionId === s.id,
-                    );
-                    return (
-                      <div key={s.id} className="timeline-item">
-                        <div className="timeline-date">
-                          {formatHumanDate(localDate)}
-                          <br />
-                          {formatTimeInterval(s.startsAt, s.endsAt, s.timeZone)}
-                        </div>
-                        <div className="timeline-main">
-                          <b>Atendimento agendado</b>
-                          <p>
-                            Fuso: {s.timeZone}
-                            {consumptionLinked
-                              ? ` · Abateu 1 sessão (${
-                                  consumptionLinked.reason === 'COMPLETED_ATTENDANCE'
-                                    ? 'presença'
-                                    : 'falta convênio'
-                                })`
-                              : s.status === 'CANCELLED'
-                                ? ' · Desmarcação prévia (não abateu pacote)'
-                                : ''}
-                          </p>
-                          <StatusPill status={s.status} />
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className="empty">Nenhum atendimento registrado para este paciente.</div>
-                )}
-              </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {printableAttendance && (
+              <AttendancePrintReport
+                patientName={selectedPatient.name}
+                birthDate={selectedPatient.birth}
+                fromDate={dataStartCertificate || undefined}
+                toDate={dataEndCertificate || undefined}
+                items={printableAttendance.items}
+                issuedAt={printableAttendance.issuedAt}
+              />
             )}
-          </div>
+          </>
         )}
 
         {clinicalToken && (tab === 'avaliacao' || tab === 'evolucoes') && (
-          <ConnectedMedicalRecord key={selectedPatient.id} token={clinicalToken} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} />
+          <ConnectedMedicalRecord key={selectedPatient.id} token={clinicalToken} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} birthDate={selectedPatient.birth} professional={professional} />
         )}
-        {!clinicalToken && tab === 'avaliacao' && (
-          <div className="panel detail-section" style={{ marginTop: 18 }}>
-            <h3>Avaliação inicial</h3>
-            <p className="section-caption">Ficha estruturada com marcações rápidas.</p>
-            {assessment ? (
-              <div className="clinical-grid">
-                <div className="clinical-card">
-                  <h4>Triagem rápida</h4>
-                  <div className="detail-row">
-                    <span>Data</span>
-                    <b>{formatHumanDate(assessment.date)}</b>
-                  </div>
-                  <div className="detail-row">
-                    <span>Prematuridade</span>
-                    <b>{assessment.prem}</b>
-                  </div>
-                  <div className="detail-row">
-                    <span>Crise convulsiva</span>
-                    <b>{assessment.conv}</b>
-                  </div>
-                </div>
-                <div className="clinical-card">
-                  <h4>Queixa e objetivos</h4>
-                  <p>{assessment.complaint}</p>
-                  <p>{assessment.goals}</p>
-                </div>
-              </div>
-            ) : (
-              <div className="empty">
-                Nenhuma avaliação cadastrada.{' '}
-                <Button
-                  variant="link"
-                  onClick={() =>
-                    onSaveAssessment(selectedPatient.id, {
-                      date: new Date().toISOString().slice(0, 10),
-                      prem: 'Não',
-                      conv: 'Não',
-                      complaint: 'Avaliação motora e funcional inicial.',
-                      history: 'Paciente em acompanhamento regular.',
-                      goals: 'Ganho de equilíbrio e coordenação.',
-                      notes: '',
-                    })
-                  }
-                >
-                  Criar avaliação padrão →
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {!clinicalToken && tab === 'evolucoes' && (
-          <div className="panel detail-section" style={{ marginTop: 18 }}>
-            <div className="section-title">
-              <div>
-                <h3>Evoluções clínicas</h3>
-                <p className="section-caption">Registros em ordem cronológica.</p>
-              </div>
-              <Button
-                variant="primary"
-                onClick={() =>
-                  onSaveEvolution({
-                    id: Math.random().toString(36).slice(2, 10),
-                    pid: selectedPatient.id,
-                    date: new Date().toISOString().slice(0, 10),
-                    text: 'Atividades de equilíbrio e mobilidade funcional com boa resposta.',
-                    professional: 'Profissional Demo',
-                  })
-                }
-              >
-                ＋ Nova evolução rápida
-              </Button>
-            </div>
-            {patientEvolutions.length > 0 ? (
-              patientEvolutions.map((ev) => (
-                <div key={ev.id} className="timeline-item">
-                  <div className="timeline-date">{formatHumanDate(ev.date)}</div>
-                  <div className="timeline-main">
-                    <b>{ev.professional}</b>
-                    <p>{ev.text}</p>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <div className="empty">Nenhuma evolução registrada.</div>
-            )}
-          </div>
+        {!clinicalToken && (tab === 'avaliacao' || tab === 'evolucoes') && (
+          <DemoMedicalRecord key={`${selectedPatient.id}-${professional.id}`} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} sessions={sessions} birthDate={selectedPatient.birth}
+            professional={professional} assessment={assessment} evolutions={patientEvolutions}
+            onSaveAssessment={onSaveAssessment} onSaveEvolution={onSaveEvolution} />
         )}
 
         {modalRegistration}
@@ -807,27 +1017,16 @@ export function PatientsWorkspace({
         <div className="simple-list">
           {filtered.length > 0 ? (
             filtered.map((p) => {
-              const pkg = getPackagePrimary(p.id);
-              const used = pkg ? pkg.usedSessions : p.used;
-              const total = pkg ? pkg.totalSessions : p.total;
-              const coverageType = pkg
-                ? pkg.coverageType === 'HEALTH_PLAN'
-                  ? 'Convênio'
-                  : 'Particular'
-                : p.plan;
+              const countPackages = packages.filter((pkg) => pkg.patientId === p.id).length;
               return (
                 <div key={p.id} className="list-row">
                   <div className="avatar">{getInitials(p.name)}</div>
                   <div className="grow">
                     <b>{p.name}</b>
                     <p>
-                      {p.responsible || 'Sem responsável informado'} · {coverageType}
+                      {p.responsible || 'Sem responsável informado'} · {countPackages} {countPackages === 1 ? 'pacote' : 'pacotes'}
                     </p>
-                    <div className="progress" style={{ maxWidth: 200 }}>
-                      <i style={{ width: `${Math.min(100, (used / Math.max(1, total)) * 100)}%` }} />
-                    </div>
                   </div>
-                  <StatusPill label={`${used}/${total} sessões`} tone="blue" />
                   <Button
                     variant="link"
                     onClick={() => {

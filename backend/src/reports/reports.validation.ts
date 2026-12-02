@@ -117,6 +117,30 @@ export function parsePagination(
   };
 }
 
+const ALLOWED_SESSION_STATUSES = new Set(['CONFIRMED', 'COMPLETED', 'MISSED', 'CANCELLED']);
+
+export function parsePatientSessionsQuery(query: Record<string, unknown>): {
+  page: number;
+  limit: number;
+  fromInstant?: Date;
+  toInstant?: Date;
+  fromDate?: string;
+  toDate?: string;
+  status?: 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED';
+} {
+  const base = parsePagination(query, ['fromDate', 'toDate', 'date', 'timeZone', 'status']);
+  let status: 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED' | undefined;
+  if (query.status !== undefined && query.status !== '') {
+    if (typeof query.status !== 'string' || !ALLOWED_SESSION_STATUSES.has(query.status)) {
+      throw validationError('Parâmetro inválido.', [
+        { field: 'status', message: 'Status inválido. Use CONFIRMED, COMPLETED, MISSED ou CANCELLED.' },
+      ]);
+    }
+    status = query.status as 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED';
+  }
+  return { ...base, ...(status ? { status } : {}) };
+}
+
 export function parseWeeklySummaryQuery(query: Record<string, unknown>): {
   weekStart: string;
   weekEnd: string;

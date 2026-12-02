@@ -1,4 +1,4 @@
-import { Role as Role, SessionStatus as StateAppointment } from '@prisma/client';
+import { Role as Role, SessionStatus as StateAppointment, ServiceLocation } from '@prisma/client';
 import { AuthenticatedRequest } from '../access/access.types';
 
 export type CurrentUser = AuthenticatedRequest['user'];
@@ -12,6 +12,7 @@ export interface SerializedSession {
   startsAt: string;
   endsAt: string;
   timeZone: string;
+  serviceLocation: ServiceLocation | null;
   status: StateAppointment;
   statusUpdatedAt: string | null;
   statusUpdatedById: string | null;

@@ -1,10 +1,11 @@
-import type { ClinicalAssessment, AssessmentInput, EvolutionInput, PatientInput, ClinicalEvolution, ClinicalPatient, EvolutionSession } from "../types/clinical";
+import type { ClinicalAssessment, AssessmentInput, AssessmentAmendmentInput, EvolutionInput, EvolutionAmendmentInput, PatientInput, ClinicalEvolution, ClinicalPatient, EvolutionSession } from "../types/clinical";
 import type {
   ApiErrorDetail,
   ApiErrorResponse,
   ApiSeriesCreateResponse,
   ApiSession,
   ApiSessionStatusChange,
+  ApiSessionPackageChange,
   AuthProfessional,
   LoginResponse,
   PatientCatalogItem,
@@ -14,6 +15,7 @@ import type {
   ApiPackage,
   PackageCoverageType,
   ApiAttendanceHistoryResponse,
+  ApiPatientSessionsResponse,
   ApiWeeklyOperationalSummary,
   ApiMonthlyOperationalSummary,
 } from '../types/agenda';
@@ -177,6 +179,7 @@ export const agendaApi = {
       patientId: string;
       professionalId: string;
       packageId?: string | null;
+      serviceLocation: 'CLINIC' | 'HOME';
       startsAt: string;
       endsAt: string;
       timeZone: string;
@@ -195,6 +198,7 @@ export const agendaApi = {
       patientId: string;
       professionalId: string;
       packageId?: string | null;
+      serviceLocation: 'CLINIC' | 'HOME';
       startsAt: string;
       endsAt: string;
       timeZone: string;
@@ -253,12 +257,21 @@ export const agendaApi = {
     );
   },
 
+  reassignSessionPackage(token: string, sessionId: string, packageId: string | null, reason?: string): Promise<ApiSession> {
+    return requestJson<ApiSession>(`/sessions/${sessionId}/package`, { method: 'PATCH', token, body: { packageId, reason } });
+  },
+
+  listSessionPackageHistory(token: string, sessionId: string): Promise<{ items: ApiSessionPackageChange[] }> {
+    return requestJson<{ items: ApiSessionPackageChange[] }>(`/sessions/${sessionId}/package-history`, { token });
+  },
+
   listHistoryAttendancePatient(
     token: string,
     patientId: string,
     pageNumber = 1,
     limit = 10,
     fromDate?: string,
+    toDate?: string,
   ): Promise<ApiAttendanceHistoryResponse> {
     const parameters = new URLSearchParams({
       page: String(pageNumber),
@@ -267,8 +280,70 @@ export const agendaApi = {
     if (fromDate) {
       parameters.set('fromDate', fromDate);
     }
+    if (toDate) {
+      parameters.set('toDate', toDate);
+    }
     return requestJson<ApiAttendanceHistoryResponse>(
       `/patients/${patientId}/attendance-history?${parameters.toString()}`,
+      { token },
+    );
+  },
+
+  async loadAllAttendanceHistory(
+    token: string,
+    patientId: string,
+    filters: { fromDate?: string; toDate?: string } = {},
+  ): Promise<ApiAttendanceHistoryResponse> {
+    const items: ApiAttendanceHistoryResponse['items'] = [];
+    let patientName = '';
+    let totalCompleted = 0;
+    for (let page = 1; page <= 10000; page++) {
+      const response = await this.listHistoryAttendancePatient(
+        token,
+        patientId,
+        page,
+        50,
+        filters.fromDate,
+        filters.toDate,
+      );
+      patientName = response.patientName;
+      totalCompleted = response.totalCompleted;
+      items.push(...response.items);
+      if (!response.hasMore) {
+        return {
+          patientId: response.patientId,
+          patientName,
+          totalCompleted,
+          items,
+          page: 1,
+          limit: items.length,
+          hasMore: false,
+        };
+      }
+    }
+    throw new Error('O histórico de comparecimentos excede o limite de consulta.');
+  },
+
+  listPatientSessions(
+    token: string,
+    patientId: string,
+    params: {
+      page?: number;
+      limit?: number;
+      fromDate?: string;
+      toDate?: string;
+      status?: SessionStatus | '';
+    } = {},
+  ): Promise<ApiPatientSessionsResponse> {
+    const parameters = new URLSearchParams({
+      page: String(params.page ?? 1),
+      limit: String(params.limit ?? 20),
+    });
+    if (params.fromDate) parameters.set('fromDate', params.fromDate);
+    if (params.toDate) parameters.set('toDate', params.toDate);
+    if (params.status) parameters.set('status', params.status);
+    return requestJson<ApiPatientSessionsResponse>(
+      `/patients/${patientId}/sessions?${parameters.toString()}`,
       { token },
     );
   },
@@ -308,6 +383,16 @@ export const agendaApi = {
   },
 };
 
+async function loadClinicalPages<T>(token: string, id: string, resource: string): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; page <= 10000; page++) {
+    const response = await requestJson<{ items: T[]; hasMore: boolean }>(`/patients/${id}/${resource}?page=${page}&limit=50`, { token });
+    items.push(...response.items);
+    if (!response.hasMore) return items;
+  }
+  throw new Error('O histórico excede o limite de consulta.');
+}
+
 export const clinicalApi = {
   getPatient(token: string, id: string) {
     return requestJson<ClinicalPatient>(`/patients/${id}`, { token });
@@ -316,32 +401,28 @@ export const clinicalApi = {
     return requestJson<ClinicalPatient>(id ? `/patients/${id}` : '/patients',
       { token, method: id ? 'PATCH' : 'POST', body: data });
   },
-  async loadHistory(token: string, id: string) {
-    async function list<T>(resource: string): Promise<T[]> {
-      const items: T[] = [];
-      for (let page = 1; page <= 10000; page++) {
-        const response = await requestJson<{ items: T[]; hasMore: boolean }>(
-          `/patients/${id}/${resource}?page=${page}&limit=50`, { token },
-        );
-        items.push(...response.items);
-        if (!response.hasMore) return items;
-      }
-      throw new Error('O histórico excede o limite de consulta.');
-    }
-
-    const [assessments, evolutions, sessions] = await Promise.all([
-      list<ClinicalAssessment>('assessments'),
-      list<ClinicalEvolution>('evolutions'),
-      requestJson<{ items: EvolutionSession[] }>(`/patients/${id}/evolutions/sessions`, { token }),
-    ]);
-    return { assessments, evolutions, sessions: sessions.items };
+  loadAssessments(token: string, id: string) { return loadClinicalPages<ClinicalAssessment>(token, id, 'assessments'); },
+  loadEvolutions(token: string, id: string) { return loadClinicalPages<ClinicalEvolution>(token, id, 'evolutions'); },
+  listEvolutionSessions(token: string, id: string, sessionQuery: { page?: number; fromDate?: string; toDate?: string } = {}) {
+    const sessionParams = new URLSearchParams({ page: String(sessionQuery.page ?? 1), limit: '50' });
+    if (sessionQuery.fromDate) sessionParams.set('fromDate', sessionQuery.fromDate);
+    if (sessionQuery.toDate) sessionParams.set('toDate', sessionQuery.toDate);
+    return requestJson<{ items: EvolutionSession[]; hasMore: boolean }>(`/patients/${id}/evolutions/sessions?${sessionParams}`, { token });
   },
   createAssessment(token: string, id: string, data: AssessmentInput) {
     return requestJson<ClinicalAssessment>(`/patients/${id}/assessments`,
       { token, method: 'POST', body: data });
   },
+  amendAssessment(token: string, patientId: string, assessmentId: string, data: AssessmentAmendmentInput) {
+    return requestJson<ClinicalAssessment>(`/patients/${patientId}/assessments/${assessmentId}/amendments`,
+      { token, method: 'POST', body: data });
+  },
   createEvolution(token: string, id: string, data: EvolutionInput) {
     return requestJson<ClinicalEvolution>(`/patients/${id}/evolutions`,
+      { token, method: 'POST', body: data });
+  },
+  amendEvolution(token: string, patientId: string, evolutionId: string, data: EvolutionAmendmentInput) {
+    return requestJson<ClinicalEvolution>(`/patients/${patientId}/evolutions/${evolutionId}/amendments`,
       { token, method: 'POST', body: data });
   },
 };

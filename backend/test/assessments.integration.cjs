@@ -63,6 +63,7 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       { username: credentials('partner').username, passwordHash, professionalId: professionalIds[1] },
     ] });
     await prisma.patient.createMany({ data: patientIds.map((id) => ({ id, name: 'Paciente Fictício' })) });
+    await prisma.patient.update({ where: { id: patientIds[0] }, data: { birthDate: new Date('1990-01-01T00:00:00Z') } });
     const visit = (id, patientId, professionalId, status) => ({ id, patientId, professionalId, status,
       startsAt: new Date('2026-02-01T12:00:00Z'), endsAt: new Date('2026-02-01T12:30:00Z'), timeZone: 'America/Fortaleza' });
     await prisma.session.createMany({ data: [
@@ -94,6 +95,7 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
         { ...motor, type: 'INEXISTENTE' }, { ...motor, assessmentDate: '2026-02-30' },
         { ...motor, specific: { pattern: 'Conteúdo clínico fictício sensível' } },
         { ...motor, authorId: professionalIds[0] }, { ...motor, complaint: '' },
+        { ...motor, assessmentDate: '2999-01-01' }, { ...motor, assessmentDate: '1989-12-31' },
       ];
       for (const body of invalids) {
         const response = await call(patientIds[0], { method: 'POST', token: partnerToken, body });
@@ -154,9 +156,15 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       assert.equal((await write(patientIds[0], adminToken, { ...evolution, sessionId: visitIds[2] })).status, 404);
       assert.equal((await write(patientIds[0], partnerToken, { ...evolution, sessionId: visitIds[3] })).status, 404);
       assert.equal((await write(patientIds[1], adminToken, { ...evolution, sessionId: visitIds[1] })).status, 404);
+      assert.equal((await write(patientIds[0], partnerToken, evolution)).status, 404);
+      await prisma.session.update({ where: { id: visitIds[0] }, data: { status: 'COMPLETED' } });
+      assert.equal((await write(patientIds[0], partnerToken, { ...evolution, evolutionDate: '2999-01-01' })).status, 400);
+      assert.equal((await write(patientIds[0], partnerToken, { ...evolution, evolutionDate: '1989-12-31' })).status, 400);
       const sessions = await callEvolution(patientIds[0], { token: partnerToken, resource: 'evolutions/sessions' });
       assert.equal(sessions.status, 200);
       assert.deepEqual(sessions.data.items.map((item) => item.id), [visitIds[0]]);
+      assert.equal(sessions.data.items[0].status, 'COMPLETED');
+      assert.equal(sessions.data.items[0].professional.id, professionalIds[1]);
       const createdItem = await write(patientIds[0], partnerToken, evolution);
       assert.equal(createdItem.status, 201);
       assert.equal(createdItem.data.author.id, professionalIds[1]);
@@ -171,6 +179,23 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       assert.equal((await callEvolution(patientIds[0], { token: partnerToken })).status, 404);
       await prisma.session.update({ where: { id: visitIds[0] }, data: { status: 'MISSED' } });
     });
+    await t.test('sessões elegíveis são paginadas e filtráveis por período', async () => {
+      const start = Date.parse('2025-01-01T12:00:00Z');
+      await prisma.session.createMany({ data: Array.from({ length: 55 }, (_, i) => ({
+        id: randomUUID(), patientId: patientIds[0], professionalId: professionalIds[0], status: 'COMPLETED', timeZone: 'America/Fortaleza',
+        startsAt: new Date(start + i * 3_600_000), endsAt: new Date(start + i * 3_600_000 + 1_800_000),
+      })) });
+      const first = await callEvolution(patientIds[0], { token: adminToken, resource: 'evolutions/sessions', query: '?page=1&limit=50' });
+      const second = await callEvolution(patientIds[0], { token: adminToken, resource: 'evolutions/sessions', query: '?page=2&limit=50' });
+      assert.equal(first.data.items.length, 50);
+      assert.equal(first.data.hasMore, true);
+      assert.ok(second.data.items.length >= 5);
+      assert.equal(second.data.hasMore, false);
+      const filtered = await callEvolution(patientIds[0], { token: adminToken, resource: 'evolutions/sessions', query: '?fromDate=2025-01-01&toDate=2025-01-01' });
+      assert.ok(filtered.data.items.length > 0);
+      assert.ok(filtered.data.items.every((item) => item.startsAt >= '2025-01-01T03:00:00' && item.startsAt < '2025-01-02T03:00:00'));
+      assert.equal((await callEvolution(patientIds[0], { token: adminToken, resource: 'evolutions/sessions', query: '?fromDate=2025-02-01&toDate=2025-01-01' })).status, 400);
+    });
     await t.test('histórico permanece após reiniciar a aplicação', async () => {
       await app.close();
       await start();
@@ -183,11 +208,116 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       assert.deepEqual(evolutions.data.items.map((item) => item.evolutionDate), ['2026-02-03', '2026-02-01']);
       assert.equal(evolutions.data.items[1].notes, evolution.notes);
     });
+    await t.test('retificação preserva original imutável, exige motivo e protege autoria e concorrência', async () => {
+      const assessments = await call(patientIds[0], { token: adminToken });
+      const adminAssessment = assessments.data.items.find((item) => item.author.id === professionalIds[0]);
+      const partnerAssessment = assessments.data.items.find((item) => item.author.id === professionalIds[1]);
+      assert.equal(adminAssessment.version, 1);
+      assert.equal(adminAssessment.revisions.length, 1);
+
+      // Parceira não pode retificar avaliação de outra profissional (403)
+      const forbidden = await call(patientIds[0], {
+        method: 'POST', token: partnerToken, resource: `assessments/${adminAssessment.id}/amendments`,
+        body: { expectedVersion: 1, reason: 'Tentativa indevida', assessmentDate: adminAssessment.assessmentDate,
+          complaint: 'Alterado', specific: adminAssessment.specific },
+      });
+      assert.equal(forbidden.status, 403);
+
+      // Motivo obrigatório (400)
+      const missingReason = await call(patientIds[0], {
+        method: 'POST', token: partnerToken, resource: `assessments/${partnerAssessment.id}/amendments`,
+        body: { expectedVersion: 1, reason: ' ', assessmentDate: partnerAssessment.assessmentDate,
+          complaint: 'Alterado', specific: partnerAssessment.specific },
+      });
+      assert.equal(missingReason.status, 400);
+
+      // Autora retifica sua avaliação (v1 -> v2)
+      const amendedByAuthor = await call(patientIds[0], {
+        method: 'POST', token: partnerToken, resource: `assessments/${partnerAssessment.id}/amendments`,
+        body: { expectedVersion: 1, reason: 'Complemento de queixa', assessmentDate: partnerAssessment.assessmentDate,
+          complaint: 'Queixa retificada pela autora', history: partnerAssessment.history, goals: partnerAssessment.goals,
+          specific: partnerAssessment.specific },
+      });
+      assert.equal(amendedByAuthor.status, 201);
+      assert.equal(amendedByAuthor.data.version, 2);
+      assert.equal(amendedByAuthor.data.revisions.length, 2);
+      assert.equal(amendedByAuthor.data.revisions[0].complaint, partnerAssessment.complaint);
+      assert.equal(amendedByAuthor.data.revisions[0].reason, null);
+      assert.equal(amendedByAuthor.data.revisions[1].complaint, 'Queixa retificada pela autora');
+      assert.equal(amendedByAuthor.data.revisions[1].reason, 'Complemento de queixa');
+
+      // Versão desatualizada retorna 409 CONFLICT
+      const stale = await call(patientIds[0], {
+        method: 'POST', token: adminToken, resource: `assessments/${partnerAssessment.id}/amendments`,
+        body: { expectedVersion: 1, reason: 'Edição concorrente', assessmentDate: partnerAssessment.assessmentDate,
+          complaint: 'Conflito', specific: partnerAssessment.specific },
+      });
+      assert.equal(stale.status, 409);
+
+      // Administradora retifica evolução de parceira (v1 -> v2) e parceira não retifica evolução da admin (403)
+      const evolutions = await callEvolution(patientIds[0], { token: adminToken });
+      const adminEvolution = evolutions.data.items.find((item) => item.author.id === professionalIds[0]);
+      const partnerEvolution = evolutions.data.items.find((item) => item.author.id === professionalIds[1]);
+      assert.equal((await call(patientIds[0], {
+        method: 'POST', token: partnerToken, resource: `evolutions/${adminEvolution.id}/amendments`,
+        body: { expectedVersion: 1, reason: 'Indevido', evolutionDate: adminEvolution.evolutionDate, notes: 'Tentativa' },
+      })).status, 403);
+      const amendedEvolution = await call(patientIds[0], {
+        method: 'POST', token: adminToken, resource: `evolutions/${partnerEvolution.id}/amendments`,
+        body: { expectedVersion: 1, reason: 'Ajuste administrativo', evolutionDate: partnerEvolution.evolutionDate, notes: 'Evolução retificada' },
+      });
+      assert.equal(amendedEvolution.status, 201);
+      assert.equal(amendedEvolution.data.version, 2);
+      assert.equal(amendedEvolution.data.revisions.length, 2);
+      assert.equal(amendedEvolution.data.revisions[0].notes, partnerEvolution.notes);
+      assert.equal(amendedEvolution.data.revisions[1].notes, 'Evolução retificada');
+      assert.equal(amendedEvolution.data.revisions[1].reason, 'Ajuste administrativo');
+      assert.equal(amendedEvolution.data.revisions[1].author.id, professionalIds[0]);
+    });
+    await t.test('modelos versionados suportam achados, limitações, plano e medidas opcionais preservando leitura de v1', async () => {
+      const structured = await call(patientIds[0], {
+        method: 'POST', token: adminToken,
+        body: {
+          type: 'MOTOR',
+          templateVersion: 2,
+          assessmentDate: '2026-02-10',
+          complaint: 'Queixa estruturada fictícia',
+          findings: 'Achados motores fictícios',
+          limitations: 'Limitação funcional fictícia',
+          treatmentPlan: 'Plano terapêutico fictício',
+          goals: 'Objetivo funcional fictício',
+          measurements: [{ name: 'Flexão de ombro', value: '120', unit: 'graus' }],
+          specific: { movement: 'Amplitude parcial', balance: 'Estável' },
+        },
+      });
+      assert.equal(structured.status, 201);
+      assert.equal(structured.data.templateVersion, 2);
+      assert.equal(structured.data.findings, 'Achados motores fictícios');
+      assert.equal(structured.data.limitations, 'Limitação funcional fictícia');
+      assert.equal(structured.data.treatmentPlan, 'Plano terapêutico fictício');
+      assert.deepEqual(structured.data.measurements, [{ name: 'Flexão de ombro', value: '120', unit: 'graus' }]);
+
+      // Medida incompleta é rejeitada com 400
+      const invalidMeasurement = await call(patientIds[0], {
+        method: 'POST', token: adminToken,
+        body: {
+          type: 'MOTOR', assessmentDate: '2026-02-11', complaint: 'Queixa',
+          measurements: [{ name: 'Força', value: '', unit: 'kg' }],
+          specific: { movement: 'ok' },
+        },
+      });
+      assert.equal(invalidMeasurement.status, 400);
+
+      // Leitura preserva avaliações antigas v1 junto das novas v2
+      const list = await call(patientIds[0], { token: adminToken });
+      assert.ok(list.data.items.some((item) => item.templateVersion === 1 && Array.isArray(item.measurements)));
+      assert.ok(list.data.items.some((item) => item.templateVersion === 2 && item.measurements.length === 1));
+    });
   } finally {
     if (prisma) {
       await prisma.evolution.deleteMany({ where: { patientId: { in: patientIds } } });
       await prisma.assessment.deleteMany({ where: { patientId: { in: patientIds } } });
-      await prisma.session.deleteMany({ where: { id: { in: visitIds } } });
+      await prisma.session.deleteMany({ where: { patientId: { in: patientIds } } });
       await prisma.patient.deleteMany({ where: { id: { in: patientIds } } });
       await prisma.account.deleteMany({ where: { professionalId: { in: professionalIds } } });
       await prisma.professional.deleteMany({ where: { id: { in: professionalIds } } });
