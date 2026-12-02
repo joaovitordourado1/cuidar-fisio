@@ -88,12 +88,12 @@ test('acesso e permissões são aplicados na API e no banco', async (t) => {
       assert.equal(denied.status, 403);
       assert.deepEqual(denied.data, { error: { code: 'FORBIDDEN', message: 'Acesso negado.', details: [] } });
       const admin = await call('/finance', { token: adminToken });
-      assert.equal(admin.status, 501); // O módulo financeiro não foi implementado nesta história.
-      assert.equal(admin.data.error.code, 'NOT_IMPLEMENTED');
+      assert.equal(admin.status, 200);
+      assert.ok(admin.data.competence && admin.data.cash);
     });
     await t.test('troca de perfil e desativação passam a valer na requisição seguinte', async () => {
       await prisma.professional.update({ where: { id: ids[1] }, data: { role: 'ADMIN' } });
-      assert.equal((await call('/finance', { token: partnerToken })).status, 501);
+      assert.equal((await call('/finance', { token: partnerToken })).status, 200);
       await prisma.professional.update({ where: { id: ids[1] }, data: { role: 'PARTNER' } });
       await prisma.account.update({ where: { professionalId: ids[1] }, data: { active: false } });
       assert.equal((await call('/auth/me', { token: partnerToken })).status, 401);

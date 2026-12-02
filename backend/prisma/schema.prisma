@@ -39,6 +39,35 @@ enum PackageConsumptionReason {
   UNNOTIFIED_HEALTH_PLAN_ABSENCE
 }
 
+enum FinancialEntryDirection {
+  RECEIVABLE
+  PAYABLE
+}
+
+enum FinancialEntryCategory {
+  PATIENT_BILLING
+  CLINIC_TRANSFER
+  PARTNER_PAYMENT
+  OPERATIONAL_EXPENSE
+}
+
+enum PaymentMethod {
+  PIX
+  CASH
+  CARD
+  BANK_TRANSFER
+}
+
+enum CollectionLocation {
+  CLINIC
+  HOME
+}
+
+enum SettlementKind {
+  SETTLEMENT
+  REVERSAL
+}
+
 model Professional {
   id                    String               @id @default(uuid()) @db.Uuid
   name                  String
@@ -54,6 +83,9 @@ model Professional {
   assessmentRevisions   AssessmentRevision[]
   evolutions            Evolution[]
   evolutionRevisions    EvolutionRevision[]
+  financialEntries      FinancialEntry[]      @relation("FinancialEntryProfessional")
+  createdFinancialEntries FinancialEntry[]    @relation("FinancialEntryCreatedBy")
+  financialSettlements  FinancialSettlement[] @relation("FinancialSettlementRecordedBy")
 }
 
 model Account {
@@ -85,10 +117,11 @@ model Patient {
   phone       String?         @db.VarChar(11)
   address     String?
   guardian    String?
-  packages    Package[]
-  sessions    Session[]
-  series      SessionSeries[]
-  assessments Assessment[]
+  packages         Package[]
+  sessions         Session[]
+  series           SessionSeries[]
+  assessments      Assessment[]
+  financialEntries FinancialEntry[]
 }
 
 model Assessment {
@@ -152,9 +185,10 @@ model Package {
   coverageType  PackageCoverageType  @default(PRIVATE)
   createdAt     DateTime             @default(now()) @db.Timestamptz(3)
   patient       Patient              @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  sessions      Session[]
-  series        SessionSeries[]
-  consumptions  PackageConsumption[]
+  sessions         Session[]
+  series           SessionSeries[]
+  consumptions     PackageConsumption[]
+  financialEntries FinancialEntry[]
 
   @@unique([id, patientId])
 }
@@ -211,6 +245,7 @@ model Session {
   statusChanges     SessionStatusChange[]
   packageChanges    SessionPackageChange[]
   evolutions        Evolution[]
+  financialEntries  FinancialEntry[]
 
   @@unique([id, patientId])
   consumption       PackageConsumption?
@@ -278,4 +313,57 @@ model EvolutionRevision {
 
   @@unique([evolutionId, version])
   @@index([evolutionId, version])
+}
+
+model FinancialEntry {
+  id              String                  @id @default(uuid()) @db.Uuid
+  direction       FinancialEntryDirection
+  category        FinancialEntryCategory
+  description     String
+  counterparty    String
+  competenceMonth String                  @db.VarChar(7)
+  dueDate         DateTime                @db.Date
+  amountCents     Int
+  serviceLocation ServiceLocation?
+  patientId       String?                 @db.Uuid
+  professionalId  String?                 @db.Uuid
+  packageId       String?                 @db.Uuid
+  sessionId       String?                 @db.Uuid
+  idempotencyKey  String?                 @unique
+  createdById     String                  @db.Uuid
+  createdAt       DateTime                @default(now()) @db.Timestamptz(3)
+  patient         Patient?                @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  professional    Professional?           @relation("FinancialEntryProfessional", fields: [professionalId], references: [id], onDelete: Restrict)
+  package         Package?                @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  session         Session?                @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  createdBy       Professional            @relation("FinancialEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  settlements     FinancialSettlement[]
+
+  @@index([competenceMonth, direction])
+  @@index([dueDate])
+  @@index([patientId])
+}
+
+model FinancialSettlement {
+  id                   String                @id @default(uuid()) @db.Uuid
+  entryId              String                @db.Uuid
+  kind                 SettlementKind        @default(SETTLEMENT)
+  amountCents          Int
+  settlementDate       DateTime              @db.Date
+  paymentMethod        PaymentMethod
+  collectionLocation   CollectionLocation?
+  reversedSettlementId String?               @db.Uuid
+  reason               String?
+  notes                String?
+  idempotencyKey       String?               @unique
+  recordedById         String                @db.Uuid
+  createdAt            DateTime              @default(now()) @db.Timestamptz(3)
+  entry                FinancialEntry        @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  reversedSettlement   FinancialSettlement?  @relation("SettlementReversal", fields: [reversedSettlementId], references: [id], onDelete: Restrict)
+  reversals            FinancialSettlement[] @relation("SettlementReversal")
+  recordedBy           Professional          @relation("FinancialSettlementRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([entryId, createdAt])
+  @@index([settlementDate])
+  @@index([reversedSettlementId])
 }
