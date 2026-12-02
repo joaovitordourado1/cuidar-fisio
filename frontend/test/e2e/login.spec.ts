@@ -82,13 +82,13 @@ test('restaurar demonstração remove evoluções criadas durante o uso', async 
   await expect(page.getByText('Nenhuma evolução registrada.')).toBeVisible();
 });
 
-test('financeiro conectado informa indisponibilidade sem exibir valores demonstrativos', async ({ page }) => {
+test('financeiro conectado consulta dados reais da API sem exibir valores demonstrativos', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('E-mail').fill('admin-e2e@example.test');
   await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.getByRole('button', { name: /Financeiro/ }).click();
-  await expect(page.getByText('O controle financeiro ainda não está disponível na conta conectada.')).toBeVisible();
+  await expect(page.getByText(/Valores operacionais reais da API/)).toBeVisible();
   await expect(page.getByText('Lançamentos financeiros')).toHaveCount(0);
   await expect(page.getByText('Pacotes dos pacientes')).toHaveCount(0);
   await expect(page.getByText('Repasse parcial da clínica')).toHaveCount(0);

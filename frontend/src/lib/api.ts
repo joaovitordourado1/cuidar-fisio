@@ -1,5 +1,12 @@
 import type { ClinicalAssessment, AssessmentInput, AssessmentAmendmentInput, EvolutionInput, EvolutionAmendmentInput, PatientInput, ClinicalEvolution, ClinicalPatient, EvolutionSession } from "../types/clinical";
 import type {
+  ApiFinancialEntry,
+  ApiFinancialReconciliation,
+  CreateFinancialEntryInput,
+  CreateFinancialReversalInput,
+  CreateFinancialSettlementInput,
+} from '../types/finance';
+import type {
   ApiErrorDetail,
   ApiErrorResponse,
   ApiSeriesCreateResponse,
@@ -446,5 +453,21 @@ export const clinicalApi = {
   amendEvolution(token: string, patientId: string, evolutionId: string, data: EvolutionAmendmentInput) {
     return requestJson<ClinicalEvolution>(`/patients/${patientId}/evolutions/${evolutionId}/amendments`,
       { token, method: 'POST', body: data });
+  },
+};
+
+export const financeApi = {
+  getReconciliation(token: string, month?: string) {
+    const query = month ? `?month=${encodeURIComponent(month)}` : '';
+    return requestJson<ApiFinancialReconciliation>(`/finance/reports/reconciliation${query}`, { token });
+  },
+  createEntry(token: string, data: CreateFinancialEntryInput) {
+    return requestJson<ApiFinancialEntry>('/finance/entries', { token, method: 'POST', body: data });
+  },
+  createSettlement(token: string, entryId: string, data: CreateFinancialSettlementInput) {
+    return requestJson<ApiFinancialEntry>(`/finance/entries/${entryId}/settlements`, { token, method: 'POST', body: data });
+  },
+  createReversal(token: string, entryId: string, data: CreateFinancialReversalInput) {
+    return requestJson<ApiFinancialEntry>(`/finance/entries/${entryId}/reversals`, { token, method: 'POST', body: data });
   },
 };

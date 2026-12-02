@@ -33,6 +33,7 @@ import { PatientsWorkspace } from './workspaces/PatientsWorkspace';
 import type { ClinicalPatient } from '../types/clinical';
 import { MedicalRecordsWorkspace } from './workspaces/MedicalRecordsWorkspace';
 import { FinanceWorkspace } from './workspaces/FinanceWorkspace';
+import { ConnectedFinanceWorkspace } from './workspaces/ConnectedFinanceWorkspace';
 import { ReportsWorkspace } from './workspaces/ReportsWorkspace';
 import { SettingsWorkspace } from './workspaces/SettingsWorkspace';
 import type { DemoPatient, DemoAssessment, DemoEvolution } from '../types/demo';
@@ -602,11 +603,13 @@ export function CuidarApp() {
         )}
 
         {sectionActive === 'Financeiro' && userCurrent.role === 'ADMIN' && (
-          apiOnline ? (
-            <section className="panel detail-section">
-              <h1>Financeiro</h1>
-              <p>O controle financeiro ainda não está disponível na conta conectada.</p>
-            </section>
+          apiOnline && token ? (
+            <ConnectedFinanceWorkspace
+              token={token}
+              patients={patients}
+              professionals={professionals}
+              packages={packages}
+            />
           ) : <FinanceWorkspace ledger={INITIAL_ENTRIES} patients={patients} />
         )}
 
