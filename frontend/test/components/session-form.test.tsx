@@ -33,7 +33,11 @@ it('exige escolha explícita de paciente e pacote e mantém o filtro de profissi
   expect(pkg).toHaveValue('');
   await user.selectOptions(pkg, 'none');
   await user.click(screen.getByRole('button', { name: 'Criar agendamento' }));
-  expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ patientId: 'patient-2', professionalId: 'pro-2', packageId: null }));
+  expect(onSubmit).not.toHaveBeenCalled();
+  expect(screen.getByText('Escolha o local do atendimento.')).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText('Local do atendimento'), 'HOME');
+  await user.click(screen.getByRole('button', { name: 'Criar agendamento' }));
+  expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ patientId: 'patient-2', professionalId: 'pro-2', packageId: null, serviceLocation: 'HOME' }));
 });
 
 it('define a própria profissional para a parceira', () => {

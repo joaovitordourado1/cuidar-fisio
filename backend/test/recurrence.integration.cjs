@@ -87,7 +87,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
           professionalId: idPartner,
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:50:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           repeatMonths: 1,
         },
       });
@@ -102,7 +102,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
           professionalId: adminId,
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:50:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           repeatMonths: 4,
         },
       });
@@ -119,7 +119,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
           packageId: idPackageA,
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:50:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           repeatMonths: 1,
         },
       });
@@ -147,7 +147,9 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
         check.equal(item.startsAt, expectedUtcStarts[index]);
         check.equal(item.endsAt, expectedUtcEnds[index]);
         check.equal(item.status, 'CONFIRMED');
+        check.equal(item.serviceLocation, 'CLINIC');
       });
+      check.equal((await prisma.sessionSeries.findUniqueOrThrow({ where: { id: createdAt.data.seriesId } })).serviceLocation, 'CLINIC');
       oneMonthSeries = createdAt.data;
     });
 
@@ -249,7 +251,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
           professionalId: adminId,
           startsAt: '2026-12-01T17:40:00-03:00',
           endsAt: '2026-12-01T18:10:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           repeatMonths: 2,
         },
       });
@@ -277,7 +279,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
           professionalId: adminId,
           startsAt: '2026-12-01T17:50:00-03:00',
           endsAt: '2026-12-01T18:20:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           repeatMonths: 3,
         },
       });

@@ -18,6 +18,9 @@ export function saveLocalAppointment(
   if (userCurrent.role === 'PARTNER' && payload.professionalId !== userCurrent.id) {
     throw new Error('Acesso negado: você só pode alterar a própria agenda.');
   }
+  if (!payload.sessionId && payload.serviceLocation !== 'CLINIC' && payload.serviceLocation !== 'HOME') {
+    throw new Error('Informe o local do atendimento.');
+  }
 
   const startUtc = new Date(payload.startsAt).toISOString();
   const endUtc = new Date(payload.endsAt).toISOString();
@@ -71,6 +74,7 @@ export function saveLocalAppointment(
       patientId: payload.patientId,
       professionalId: payload.professionalId,
       packageId: payload.packageId ?? null,
+      serviceLocation: payload.serviceLocation,
       seriesId: seriesId,
       startsAt: occ.startsAt,
       endsAt: occ.endsAt,
@@ -185,6 +189,7 @@ export function saveLocalAppointment(
       patientId: payload.patientId,
       professionalId: payload.professionalId,
       packageId: payload.packageId ?? null,
+      serviceLocation: payload.serviceLocation,
       seriesId: null,
       startsAt: startUtc,
       endsAt: endUtc,

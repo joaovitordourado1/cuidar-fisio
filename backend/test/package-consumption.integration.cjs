@@ -153,7 +153,7 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
             packageId: healthPlanPackage.id,
             startsAt: '2026-12-14T08:00:00-03:00',
             endsAt: '2026-12-14T08:40:00-03:00',
-            timeZone: 'America/Fortaleza',
+            timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           },
         })
       ).data;
@@ -168,7 +168,7 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
             packageId: healthPlanPackage.id,
             startsAt: '2026-12-15T08:00:00-03:00',
             endsAt: '2026-12-15T08:40:00-03:00',
-            timeZone: 'America/Fortaleza',
+            timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           },
         })
       ).data;
@@ -183,7 +183,7 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
             packageId: healthPlanPackage.id,
             startsAt: '2026-12-16T08:00:00-03:00',
             endsAt: '2026-12-16T08:40:00-03:00',
-            timeZone: 'America/Fortaleza',
+            timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           },
         })
       ).data;
@@ -255,7 +255,7 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
             packageId: privatePackage.id,
             startsAt: '2026-12-14T10:00:00-03:00',
             endsAt: '2026-12-14T10:40:00-03:00',
-            timeZone: 'America/Fortaleza',
+            timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           },
         })
       ).data;
@@ -285,7 +285,7 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
             packageId: healthPlanPackage.id,
             startsAt: '2026-12-17T08:00:00-03:00',
             endsAt: '2026-12-17T08:40:00-03:00',
-            timeZone: 'America/Fortaleza',
+            timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           },
         })
       ).data;

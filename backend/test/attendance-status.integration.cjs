@@ -89,7 +89,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
           professionalId: idPartnerA,
           startsAt: '2026-12-10T09:00:00-03:00',
           endsAt: '2026-12-10T09:40:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
         },
       });
       check.equal(appointmentPartner.status, 201);
@@ -106,7 +106,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
           professionalId: adminId,
           startsAt: '2026-12-10T10:00:00-03:00',
           endsAt: '2026-12-10T10:40:00-03:00',
-          timeZone: 'America/Fortaleza',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
         },
       });
       check.equal(adminAppointment.status, 201);
@@ -135,7 +135,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
             professionalId: idPartnerA,
             startsAt: '2026-12-10T11:00:00-03:00',
             endsAt: '2026-12-10T11:40:00-03:00',
-            timeZone: 'America/Fortaleza',
+            timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           },
         })
       ).data;
@@ -149,7 +149,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
             professionalId: idPartnerA,
             startsAt: '2026-12-10T14:00:00-03:00',
             endsAt: '2026-12-10T14:40:00-03:00',
-            timeZone: 'America/Fortaleza',
+            timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
           },
         })
       ).data;
@@ -248,7 +248,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
       const createdItem = await request('/sessions', {
         method: 'POST', token: adminToken,
         body: { patientId: patientId, professionalId: adminId, startsAt: futureDate('11', '10:00'),
-          endsAt: futureDate('11', '10:40'), timeZone: 'America/Fortaleza' },
+          endsAt: futureDate('11', '10:40'), timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC' },
       });
       check.equal(createdItem.status, 201);
       t.mock.timers.setTime(Date.parse(createdItem.data.endsAt));
@@ -283,7 +283,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
     await t.test('remarcação não altera atendimento encerrado durante a operação', async () => {
       const createdItem = await request('/sessions', { method: 'POST', token: adminToken,
         body: { patientId: patientId, professionalId: adminId, startsAt: futureDate('11', '11:00'),
-          endsAt: futureDate('11', '11:40'), timeZone: 'America/Fortaleza' } });
+          endsAt: futureDate('11', '11:40'), timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC' } });
       check.equal(createdItem.status, 201);
       const rules = app.get(AgendaRulesService);
       const findOriginal = rules.findAppointmentAuthorized;
@@ -322,7 +322,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
     await t.test('remarcação de série é revertida se uma ocorrência for encerrada em paralelo', async () => {
       const createdItem = await request('/sessions/series', { method: 'POST', token: adminToken,
         body: { patientId: patientId, professionalId: adminId, startsAt: futureDate('15', '10:00'),
-          endsAt: futureDate('15', '10:40'), timeZone: 'America/Fortaleza', repeatMonths: 1 } });
+          endsAt: futureDate('15', '10:40'), timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC', repeatMonths: 1 } });
       check.equal(createdItem.status, 201);
       const conflicts = app.get(AgendaConflictsService);
       const checkOriginal = conflicts.checkConflicts;
@@ -360,7 +360,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
     await t.test('cancelamento de série é revertido se uma ocorrência for encerrada em paralelo', async () => {
       const createdItem = await request('/sessions/series', { method: 'POST', token: adminToken,
         body: { patientId: patientId, professionalId: adminId, startsAt: futureDate('15', '12:00'),
-          endsAt: futureDate('15', '12:40'), timeZone: 'America/Fortaleza', repeatMonths: 1 } });
+          endsAt: futureDate('15', '12:40'), timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC', repeatMonths: 1 } });
       check.equal(createdItem.status, 201);
       const executeOriginal = prisma.$transaction;
       let notifyTransaction, resume;

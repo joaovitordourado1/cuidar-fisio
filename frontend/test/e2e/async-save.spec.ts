@@ -13,6 +13,7 @@ async function fillAppointment(page: Page, date: string) {
   await page.getByRole('button', { name: /Novo agendamento/ }).click();
   await page.getByLabel('Paciente', { exact: true }).selectOption({ label: 'Paciente E2E Fictício' });
   await page.getByLabel('Pacote de sessões').selectOption('none');
+  await page.getByLabel('Local do atendimento').selectOption('CLINIC');
   await page.getByLabel('Profissional', { exact: true }).selectOption({ index: 1 });
   await page.getByLabel('Data', { exact: true }).fill(date);
   await page.getByLabel('Início (horário livre)').fill('09:00');
@@ -44,6 +45,7 @@ test('status salvo com falha ao carregar pacotes não é apresentado como falha 
   await page.getByRole('button', { name: 'Criar agendamento' }).click();
   await expect(page.getByText('Agendamento criado.')).toBeVisible();
   await page.locator('.schedule-item').filter({ hasText: 'Paciente E2E Fictício' }).click();
+  await expect(page.getByRole('dialog').getByText(/Local: Clínica/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancelar sessão (liberar vaga)' })).toBeVisible();
   let writes = 0;
   page.on('request', (request) => {

@@ -146,7 +146,7 @@ Resposta `201` (todos os dados são fictícios; ID ilustrativo):
 
 `name`, `birthDate`, `cpf`, `phone` e `address` são obrigatórios. `birthDate` é uma data civil válida (`YYYY-MM-DD`), não futura, avaliada em `America/Fortaleza`. CPF é validado pelos dígitos verificadores, deve ser único e é salvo com 11 dígitos. Telefone brasileiro exige DDD e é salvo somente com 10 ou 11 dígitos; código de país 55 opcional é removido. `guardian` é obrigatório para menores de 18 anos e pode ser `null` para adultos. `PATCH` aceita apenas os campos cadastráveis e valida o registro completo após aplicar as mudanças. Cadastros anteriores à migração podem retornar `null` nos novos campos; devem ser completados na edição. As buscas por nome e os dados de pacientes não devem ser registrados em logs.
 
-### Exemplo de criação de sessão (planejado)
+### Exemplo de criação de sessão
 
 ```http
 POST /api/v1/sessions HTTP/1.1
@@ -159,7 +159,8 @@ Content-Type: application/json
   "packageId": "44444444-4444-4444-8444-444444444444",
   "startsAt": "2026-12-01T17:20:00-03:00",
   "endsAt": "2026-12-01T17:50:00-03:00",
-  "timeZone": "America/Fortaleza"
+  "timeZone": "America/Fortaleza",
+  "serviceLocation": "CLINIC"
 }
 ```
 
@@ -174,8 +175,11 @@ Resposta `201` (IDs gerados pelo servidor; o ID abaixo é ilustrativo):
   "startsAt": "2026-12-01T20:20:00.000Z",
   "endsAt": "2026-12-01T20:50:00.000Z",
   "timeZone": "America/Fortaleza",
+  "serviceLocation": "CLINIC",
   "status": "CONFIRMED"
 }
 ```
+
+`serviceLocation` é obrigatório na criação de sessão ou série: `CLINIC` (clínica) ou `HOME` (domicílio). Cada ocorrência da série recebe o local escolhido; sessões anteriores à migração retornam `null`, sem atribuição presumida. Remarcações preservam o local.
 
 `packageId` pode ser omitido ou `null` na criação e é devolvido como `null` quando ausente. A sessão do seed já ocupa esse horário: implementações futuras devem rejeitar a criação duplicada com `409`.

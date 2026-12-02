@@ -86,13 +86,14 @@ export function SessionFormModal({
   const [data, setData] = useState<string>(dataInitial);
   const [timeInitial, setTimeInitial] = useState<string>(startInitial);
   const [timeEnd, setTimeEnd] = useState<string>(endInitial);
+  const [serviceLocation, setServiceLocation] = useState<'' | 'CLINIC' | 'HOME'>('');
   const [repeatMonths, setMonthsRepeat] = useState<RepeatMonths>(0);
   const [scope, setScope] = useState<SeriesEditScope>('SINGLE');
   const [submitting, setSubmitting] = useState(false);
   const [messageError, setMessageError] = useState<string>('');
   const [detailsConflict, setDetailsConflict] = useState<ApiErrorDetail[]>([]);
-  const initialValues = useRef({ patientId, packageId, professionalId, data, timeInitial, timeEnd, repeatMonths, scope });
-  const dirty = JSON.stringify({ patientId, packageId, professionalId, data, timeInitial, timeEnd, repeatMonths, scope }) !== JSON.stringify(initialValues.current);
+  const initialValues = useRef({ patientId, packageId, professionalId, data, timeInitial, timeEnd, repeatMonths, scope, serviceLocation });
+  const dirty = JSON.stringify({ patientId, packageId, professionalId, data, timeInitial, timeEnd, repeatMonths, scope, serviceLocation }) !== JSON.stringify(initialValues.current);
 
   const professionalsAvailable =
     roleUserCurrent === 'PARTNER'
@@ -119,6 +120,10 @@ export function SessionFormModal({
       setMessageError('Escolha um pacote ou informe que a sessão é avulsa.');
       return;
     }
+    if (!isEditing && !serviceLocation) {
+      setMessageError('Escolha o local do atendimento.');
+      return;
+    }
 
     const startsAt = buildFortalezaRfc3339(data, timeInitial);
     const end = buildFortalezaRfc3339(data, timeEnd);
@@ -140,6 +145,7 @@ export function SessionFormModal({
         patientId: patientId,
         professionalId: professionalId,
         ...(!isEditing ? { packageId: packageId === 'none' ? null : packageId } : {}),
+        ...(!isEditing && serviceLocation ? { serviceLocation } : {}),
         startsAt: startsAt,
         endsAt: end,
         timeZone: DEFAULT_TIME_ZONE,
@@ -224,6 +230,16 @@ export function SessionFormModal({
                   restantes)
                 </option>
               ))}
+            </select>
+          </FormField>
+        )}
+
+        {!isEditing && (
+          <FormField label="Local do atendimento" htmlFor="session-location" fullWidth>
+            <select id="session-location" value={serviceLocation} onChange={(e) => setServiceLocation(e.target.value as '' | 'CLINIC' | 'HOME')}>
+              <option value="" disabled>Selecione o local</option>
+              <option value="CLINIC">Clínica</option>
+              <option value="HOME">Domicílio</option>
             </select>
           </FormField>
         )}
