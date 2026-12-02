@@ -383,6 +383,15 @@ export function CuidarApp() {
     name: p.name,
   }));
 
+  const loadWeeklySummary = useCallback((weekDate: string, professionalId?: string) => {
+    if (!token) return Promise.reject(new Error('Sessão indisponível.'));
+    return agendaApi.getSummaryWeekly(token, weekDate, DEFAULT_TIME_ZONE, professionalId);
+  }, [token]);
+  const loadMonthlySummary = useCallback((month: string, professionalId?: string) => {
+    if (!token) return Promise.reject(new Error('Sessão indisponível.'));
+    return agendaApi.getSummaryMonthly(token, month, DEFAULT_TIME_ZONE, professionalId);
+  }, [token]);
+
   if (showLogin) {
     return <LoginScreen onLogin={loginToApi} onDemo={() => { resetDemo(); setShowLogin(false); }} />;
   }
@@ -536,28 +545,8 @@ export function CuidarApp() {
             userRole={userCurrent.role}
             currentUserId={userCurrent.id}
             selectedWeekDate={dataSelected}
-            onLoadWeeklySummary={
-              token && apiOnline
-                ? (weekDate, professionalId) =>
-                    agendaApi.getSummaryWeekly(
-                      token,
-                      weekDate,
-                      DEFAULT_TIME_ZONE,
-                      professionalId,
-                    )
-                : undefined
-            }
-            onLoadMonthlySummary={
-              token && apiOnline
-                ? (month, professionalId) =>
-                    agendaApi.getSummaryMonthly(
-                      token,
-                      month,
-                      DEFAULT_TIME_ZONE,
-                      professionalId,
-                    )
-                : undefined
-            }
+            onLoadWeeklySummary={token && apiOnline ? loadWeeklySummary : undefined}
+            onLoadMonthlySummary={token && apiOnline ? loadMonthlySummary : undefined}
           />
         )}
 

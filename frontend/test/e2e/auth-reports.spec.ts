@@ -28,5 +28,6 @@ test('relatório da conta anterior não aparece após troca e falha de consulta'
   await page.getByRole('button', { name: 'Entrar na API' }).click();
   await expect(page.getByText('Parceira E2E').first()).toBeVisible();
   await page.getByRole('button', { name: /Relatórios/ }).click();
-  await expect(completed).not.toHaveText('77');
+  await expect(completed).toHaveCount(0);
+  await expect(page.getByText('Não foi possível consultar o resumo semanal.')).toBeVisible();
 });
