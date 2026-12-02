@@ -103,9 +103,10 @@ test('RBAC com 3 papéis (ADMIN, USER, PARTNER) e hierarquia de gestão de usuá
       assert.equal(userLogin.data.professional.role, 'USER');
       userToken = userLogin.data.accessToken;
 
-      // USER acessa o módulo financeiro (501 = autorizado, pendente de implementação)
+      // USER acessa o módulo financeiro (200 = autorizado)
       const finance = await call('/finance', { token: userToken });
-      assert.equal(finance.status, 501);
+      assert.equal(finance.status, 200);
+      assert.ok(finance.data.competence && finance.data.cash);
     });
 
     await t.test('USER cria PARTNER, mas é bloqueada ao tentar criar USER ou ADMIN', async () => {

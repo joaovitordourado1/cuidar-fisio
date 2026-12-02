@@ -40,6 +40,35 @@ enum PackageConsumptionReason {
   UNNOTIFIED_HEALTH_PLAN_ABSENCE
 }
 
+enum FinancialEntryDirection {
+  RECEIVABLE
+  PAYABLE
+}
+
+enum FinancialEntryCategory {
+  PATIENT_BILLING
+  CLINIC_TRANSFER
+  PARTNER_PAYMENT
+  OPERATIONAL_EXPENSE
+}
+
+enum PaymentMethod {
+  PIX
+  CASH
+  CARD
+  BANK_TRANSFER
+}
+
+enum CollectionLocation {
+  CLINIC
+  HOME
+}
+
+enum SettlementKind {
+  SETTLEMENT
+  REVERSAL
+}
+
 model Professional {
   id                    String               @id @default(uuid()) @db.Uuid
   name                  String
@@ -52,7 +81,12 @@ model Professional {
   series                SessionSeries[]
   account               Account?
   assessments           Assessment[]
+  assessmentRevisions   AssessmentRevision[]
   evolutions            Evolution[]
+  evolutionRevisions    EvolutionRevision[]
+  financialEntries      FinancialEntry[]      @relation("FinancialEntryProfessional")
+  createdFinancialEntries FinancialEntry[]    @relation("FinancialEntryCreatedBy")
+  financialSettlements  FinancialSettlement[] @relation("FinancialSettlementRecordedBy")
 }
 
 model Account {
@@ -85,30 +119,65 @@ model Patient {
   phone       String?         @db.VarChar(11)
   address     String?
   guardian    String?
-  packages    Package[]
-  sessions    Session[]
-  series      SessionSeries[]
-  assessments Assessment[]
+  packages         Package[]
+  sessions         Session[]
+  series           SessionSeries[]
+  assessments      Assessment[]
+  financialEntries FinancialEntry[]
 }
 
 model Assessment {
-  id                 String         @id @default(uuid()) @db.Uuid
-  patientId          String         @db.Uuid
-  authorId           String         @db.Uuid
+  id                 String               @id @default(uuid()) @db.Uuid
+  patientId          String               @db.Uuid
+  authorId           String               @db.Uuid
   type               AssessmentType
-  assessmentDate     DateTime       @db.Date
+  templateVersion    Int                  @default(1)
+  assessmentDate     DateTime             @db.Date
   complaint          String
   history            String?
   goals              String?
+  findings           String?
+  limitations        String?
+  treatmentPlan      String?
+  measurements       Json?
   respiratoryPattern String?
   respiratoryEffort  String?
   motorMovement      String?
   motorBalance       String?
-  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
-  patient            Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  author             Professional   @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  version            Int                  @default(1)
+  createdAt          DateTime             @default(now()) @db.Timestamptz(3)
+  patient            Patient              @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  author             Professional         @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  revisions          AssessmentRevision[]
 
   @@index([patientId, assessmentDate, createdAt, id])
+}
+
+model AssessmentRevision {
+  id                 String       @id @default(uuid()) @db.Uuid
+  assessmentId       String       @db.Uuid
+  version            Int
+  templateVersion    Int          @default(1)
+  assessmentDate     DateTime     @db.Date
+  complaint          String
+  history            String?
+  goals              String?
+  findings           String?
+  limitations        String?
+  treatmentPlan      String?
+  measurements       Json?
+  respiratoryPattern String?
+  respiratoryEffort  String?
+  motorMovement      String?
+  motorBalance       String?
+  reason             String?
+  authorId           String       @db.Uuid
+  createdAt          DateTime     @default(now()) @db.Timestamptz(3)
+  assessment         Assessment   @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  author             Professional @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentId, version])
+  @@index([assessmentId, version])
 }
 
 model Package {
@@ -118,9 +187,10 @@ model Package {
   coverageType  PackageCoverageType  @default(PRIVATE)
   createdAt     DateTime             @default(now()) @db.Timestamptz(3)
   patient       Patient              @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  sessions      Session[]
-  series        SessionSeries[]
-  consumptions  PackageConsumption[]
+  sessions         Session[]
+  series           SessionSeries[]
+  consumptions     PackageConsumption[]
+  financialEntries FinancialEntry[]
 
   @@unique([id, patientId])
 }
@@ -177,6 +247,7 @@ model Session {
   statusChanges     SessionStatusChange[]
   packageChanges    SessionPackageChange[]
   evolutions        Evolution[]
+  financialEntries  FinancialEntry[]
 
   @@unique([id, patientId])
   consumption       PackageConsumption?
@@ -204,6 +275,7 @@ model SessionStatusChange {
   sessionId      String         @db.Uuid
   previousStatus SessionStatus?
   newStatus      SessionStatus
+  reason         String?
   changedById    String         @db.Uuid
   changedAt      DateTime       @default(now()) @db.Timestamptz(3)
   session        Session        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -213,16 +285,87 @@ model SessionStatusChange {
 }
 
 model Evolution {
-  id            String       @id @default(uuid()) @db.Uuid
-  sessionId     String       @db.Uuid
-  patientId     String       @db.Uuid
-  authorId      String       @db.Uuid
-  evolutionDate DateTime     @db.Date
+  id            String              @id @default(uuid()) @db.Uuid
+  sessionId     String              @db.Uuid
+  patientId     String              @db.Uuid
+  authorId      String              @db.Uuid
+  evolutionDate DateTime            @db.Date
   notes         String
-  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
-  session       Session      @relation(fields: [sessionId, patientId], references: [id, patientId], onDelete: Restrict, map: "Evolution_session_patient_fkey")
-  author        Professional @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  version       Int                 @default(1)
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  session       Session             @relation(fields: [sessionId, patientId], references: [id, patientId], onDelete: Restrict, map: "Evolution_session_patient_fkey")
+  author        Professional        @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  revisions     EvolutionRevision[]
 
   @@index([patientId, evolutionDate, createdAt, id])
   @@index([sessionId, patientId])
+}
+
+model EvolutionRevision {
+  id            String       @id @default(uuid()) @db.Uuid
+  evolutionId   String       @db.Uuid
+  version       Int
+  evolutionDate DateTime     @db.Date
+  notes         String
+  reason        String?
+  authorId      String       @db.Uuid
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  evolution     Evolution    @relation(fields: [evolutionId], references: [id], onDelete: Cascade)
+  author        Professional @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@unique([evolutionId, version])
+  @@index([evolutionId, version])
+}
+
+model FinancialEntry {
+  id              String                  @id @default(uuid()) @db.Uuid
+  direction       FinancialEntryDirection
+  category        FinancialEntryCategory
+  description     String
+  counterparty    String
+  competenceMonth String                  @db.VarChar(7)
+  dueDate         DateTime                @db.Date
+  amountCents     Int
+  serviceLocation ServiceLocation?
+  patientId       String?                 @db.Uuid
+  professionalId  String?                 @db.Uuid
+  packageId       String?                 @db.Uuid
+  sessionId       String?                 @db.Uuid
+  idempotencyKey  String?                 @unique
+  createdById     String                  @db.Uuid
+  createdAt       DateTime                @default(now()) @db.Timestamptz(3)
+  patient         Patient?                @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  professional    Professional?           @relation("FinancialEntryProfessional", fields: [professionalId], references: [id], onDelete: Restrict)
+  package         Package?                @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  session         Session?                @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  createdBy       Professional            @relation("FinancialEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  settlements     FinancialSettlement[]
+
+  @@index([competenceMonth, direction])
+  @@index([dueDate])
+  @@index([patientId])
+}
+
+model FinancialSettlement {
+  id                   String                @id @default(uuid()) @db.Uuid
+  entryId              String                @db.Uuid
+  kind                 SettlementKind        @default(SETTLEMENT)
+  amountCents          Int
+  settlementDate       DateTime              @db.Date
+  paymentMethod        PaymentMethod
+  collectionLocation   CollectionLocation?
+  reversedSettlementId String?               @db.Uuid
+  reason               String?
+  notes                String?
+  idempotencyKey       String?               @unique
+  recordedById         String                @db.Uuid
+  createdAt            DateTime              @default(now()) @db.Timestamptz(3)
+  entry                FinancialEntry        @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  reversedSettlement   FinancialSettlement?  @relation("SettlementReversal", fields: [reversedSettlementId], references: [id], onDelete: Restrict)
+  reversals            FinancialSettlement[] @relation("SettlementReversal")
+  recordedBy           Professional          @relation("FinancialSettlementRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([entryId, createdAt])
+  @@index([settlementDate])
+  @@index([reversedSettlementId])
 }

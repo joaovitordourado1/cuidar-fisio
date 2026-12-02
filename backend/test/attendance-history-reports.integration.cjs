@@ -252,6 +252,66 @@ test('frequência: histórico paginado para atestado (US12), resumo semanal (US2
       check.equal(queryPartnerWithoutRelationship.status, 404);
     });
 
+    await t.test('histórico completo paginado de sessões por paciente filtra por período, status e escopo', async () => {
+      // Administradora vê todas as 6 sessões do paciente principal (3 COMPLETED, 1 MISSED, 1 CANCELLED, 1 CONFIRMED)
+      const firstPage = await request(
+        `/patients/${idPatientPrimary}/sessions?page=1&limit=4`,
+        { token: adminToken },
+      );
+      check.equal(firstPage.status, 200);
+      check.equal(firstPage.data.totalSessions, 6);
+      check.equal(firstPage.data.items.length, 4);
+      check.equal(firstPage.data.hasMore, true);
+
+      const secondPage = await request(
+        `/patients/${idPatientPrimary}/sessions?page=2&limit=4`,
+        { token: adminToken },
+      );
+      check.equal(secondPage.status, 200);
+      check.equal(secondPage.data.items.length, 2);
+      check.equal(secondPage.data.hasMore, false);
+
+      // Filtro por status MISSED
+      const missedOnly = await request(
+        `/patients/${idPatientPrimary}/sessions?status=MISSED`,
+        { token: adminToken },
+      );
+      check.equal(missedOnly.status, 200);
+      check.equal(missedOnly.data.totalSessions, 1);
+      check.equal(missedOnly.data.items[0].status, 'MISSED');
+
+      // Filtro por período (fromDate e toDate)
+      const periodOnly = await request(
+        `/patients/${idPatientPrimary}/sessions?fromDate=2027-03-08&toDate=2027-03-11`,
+        { token: adminToken },
+      );
+      check.equal(periodOnly.status, 200);
+      check.ok(periodOnly.data.items.every((item) => item.sessionDate >= '2027-03-08' && item.sessionDate <= '2027-03-11'));
+
+      // Parceira vê apenas suas próprias sessões do paciente autorizado
+      const partnerSessions = await request(
+        `/patients/${idPatientPrimary}/sessions`,
+        { token: tokenPartner },
+      );
+      check.equal(partnerSessions.status, 200);
+      check.ok(partnerSessions.data.totalSessions > 0);
+      check.ok(partnerSessions.data.items.every((item) => item.professional.id === idPartner));
+
+      // Parceira sem vínculo recebe 404
+      const forbiddenPartner = await request(
+        `/patients/${idPatientPrimary}/sessions`,
+        { token: otherPartnerToken },
+      );
+      check.equal(forbiddenPartner.status, 404);
+
+      // Status inválido retorna 400
+      const invalidStatus = await request(
+        `/patients/${idPatientPrimary}/sessions?status=INVALID`,
+        { token: adminToken },
+      );
+      check.equal(invalidStatus.status, 400);
+    });
+
     await t.test('US26: resumo semanal separa realizados, faltas e desmarcações e lista pacientes ausentes na semana', async () => {
       // Semana de 2027-03-08 a 2027-03-14 (passando quarta-feira 2027-03-10)
       const overallSummary = await request(

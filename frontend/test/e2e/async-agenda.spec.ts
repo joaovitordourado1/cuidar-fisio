@@ -5,7 +5,7 @@ for (const oldStatus of [200, 503]) {
     await page.clock.setFixedTime(new Date('2026-12-01T15:00:00Z'));
     await page.goto('/');
     await page.getByLabel('Nome de usuário').fill('admin-e2e');
-    await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+    await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await expect(page.getByLabel('Filtrar por profissional')).toBeVisible();
 
@@ -51,7 +51,7 @@ test('uma seleção da agenda é mantida durante a renovação da sessão', asyn
   await page.clock.setFixedTime(new Date('2026-12-01T15:00:00Z'));
   await page.goto('/');
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   const initialLogin = page.waitForResponse((response) => response.url().endsWith('/auth/login'));
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   const oldToken = (await (await initialLogin).json()).accessToken as string;
@@ -74,7 +74,7 @@ test('uma seleção da agenda é mantida durante a renovação da sessão', asyn
   });
   await page.getByRole('button', { name: 'Role de acesso' }).click();
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar na API' }).click();
   await waiting;
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).first()).toBeDisabled();

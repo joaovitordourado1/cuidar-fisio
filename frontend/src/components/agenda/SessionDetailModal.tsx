@@ -43,8 +43,10 @@ export interface SessionDetailModalProps {
     nextStatus: SessionStatus,
     scope?: SeriesEditScope,
     correction?: boolean,
+    reason?: string,
   ) => Promise<void>;
   onCancelSession: (sessionId: string, scope?: SeriesEditScope) => Promise<void>;
+  onOpenEvolution?: (patientId: string, sessionId: string) => void;
 }
 
 export function SessionDetailModal({
@@ -63,17 +65,19 @@ export function SessionDetailModal({
   onEditTime: onEditTime,
   onUpdateStatus: onUpdateStatus,
   onCancelSession: onCancelSession,
+  onOpenEvolution,
 }: SessionDetailModalProps) {
   const [status, setStatus] = useState<SessionStatus>(session.status);
   const [scopeCancellation, setScopeCancellation] = useState<SeriesEditScope>('SINGLE');
   const [modeCorrection, setModeCorrection] = useState(false);
+  const [statusReason, setStatusReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [messageError, setMessageError] = useState('');
   const [history, setHistory] = useState<ApiSessionStatusChange[]>([]);
   const [packageChoice, setPackageChoice] = useState('');
   const [packageReason, setPackageReason] = useState('');
   const [packageHistory, setPackageHistory] = useState<ApiSessionPackageChange[]>([]);
-  const statusDirty = status !== session.status || scopeCancellation !== 'SINGLE';
+  const statusDirty = status !== session.status || scopeCancellation !== 'SINGLE' || statusReason !== '';
   const packageDirty = packageChoice !== '' || packageReason !== '';
   const dirty = statusDirty || packageDirty;
 
@@ -128,7 +132,7 @@ export function SessionDetailModal({
     try {
       const scopeEffective =
         !modeCorrection && status === 'CANCELLED' && belongsToSeries ? scopeCancellation : 'SINGLE';
-      await onUpdateStatus(session.id, status, scopeEffective, modeCorrection);
+      await onUpdateStatus(session.id, status, scopeEffective, modeCorrection, modeCorrection ? statusReason.trim() || undefined : undefined);
     } catch (error) {
       setMessageError(error instanceof Error ? error.message : 'Falha ao atualizar status.');
     } finally {
@@ -217,6 +221,27 @@ export function SessionDetailModal({
         )}
       </div>
 
+      {session.status === 'COMPLETED' && onOpenEvolution && (
+        <div className="status-history-box" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div>
+            <b>Fechamento clínico</b>
+            <p className="form-note" style={{ margin: 0 }}>
+              Presença confirmada. Abrir ou cancelar a evolução não desfaz a presença nem o consumo do pacote.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => {
+              onClose();
+              onOpenEvolution(session.patientId, session.id);
+            }}
+          >
+            Registrar evolução →
+          </Button>
+        </div>
+      )}
+
       {canModify && (!isEndStatusLocked || isClinicManager(roleUserCurrent)) && (
         <div className="status-history-box">
           <FormField label="Alterar pacote" htmlFor="reassign-package">
@@ -261,6 +286,19 @@ export function SessionDetailModal({
             />
           </FormField>
 
+          {modeCorrection && (
+            <FormField label="Justificativa da correção de status (obrigatória se houver evolução vinculada)" htmlFor="status-correction-reason">
+              <textarea
+                id="status-correction-reason"
+                value={statusReason}
+                onChange={(e) => setStatusReason(e.target.value)}
+                disabled={submitting}
+                maxLength={500}
+                placeholder="Informe o motivo da correção"
+              />
+            </FormField>
+          )}
+
           {!modeCorrection && belongsToSeries && isClinicManager(roleUserCurrent) && (
             <FormField label="Alcance do cancelamento na série" htmlFor="session-cancel-scope">
               <select
@@ -299,6 +337,7 @@ export function SessionDetailModal({
                     {item.previousStatus
                       ? `${STATUS_LABELS[item.previousStatus]} → ${STATUS_LABELS[item.newStatus]}`
                       : `Criado como ${STATUS_LABELS[item.newStatus]}`}
+                    {item.reason ? ` · Motivo: ${item.reason}` : ''}
                   </span>
                   <small>
                     {item.changedBy.name} · {changeData} {changeTime}

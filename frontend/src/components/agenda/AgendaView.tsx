@@ -52,11 +52,13 @@ export interface AgendaViewProps {
     nextStatus: SessionStatus,
     scope?: SeriesEditScope,
     correction?: boolean,
+    reason?: string,
   ) => Promise<void>;
   onCancelSession: (sessionId: string, scope?: SeriesEditScope) => Promise<void>;
   onLoadHistoryStatus?: (sessionId: string) => Promise<ApiSessionStatusChange[]>;
   onReassignPackage: (sessionId: string, packageId: string | null, reason: string) => Promise<void>;
   onLoadPackageHistory: (sessionId: string) => Promise<ApiSessionPackageChange[]>;
+  onOpenEvolution?: (patientId: string, sessionId: string) => void;
 }
 
 export function AgendaView({
@@ -77,6 +79,7 @@ export function AgendaView({
   onLoadHistoryStatus,
   onReassignPackage,
   onLoadPackageHistory,
+  onOpenEvolution,
 }: AgendaViewProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [sessionInEditing, setSessionInEditing] = useState<ApiSession | null>(null);
@@ -415,14 +418,15 @@ export function AgendaView({
             setSessionInEditing(session);
             setFormOpen(true);
           }}
-          onUpdateStatus={async (sessionId, nextStatus, scope, correction) => {
-            await onUpdateStatus(sessionId, nextStatus, scope, correction);
+          onUpdateStatus={async (sessionId, nextStatus, scope, correction, reason) => {
+            await onUpdateStatus(sessionId, nextStatus, scope, correction, reason);
             setIdSessionActive(null);
           }}
           onCancelSession={async (sessionId, scope) => {
             await onCancelSession(sessionId, scope);
             setIdSessionActive(null);
           }}
+          onOpenEvolution={onOpenEvolution}
         />
       )}
     </>

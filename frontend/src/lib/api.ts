@@ -1,4 +1,11 @@
-import type { ClinicalAssessment, AssessmentInput, EvolutionInput, PatientInput, ClinicalEvolution, ClinicalPatient, EvolutionSession } from "../types/clinical";
+import type { ClinicalAssessment, AssessmentInput, AssessmentAmendmentInput, EvolutionInput, EvolutionAmendmentInput, PatientInput, ClinicalEvolution, ClinicalPatient, EvolutionSession } from "../types/clinical";
+import type {
+  ApiFinancialEntry,
+  ApiFinancialReconciliation,
+  CreateFinancialEntryInput,
+  CreateFinancialReversalInput,
+  CreateFinancialSettlementInput,
+} from '../types/finance';
 import type {
   ApiErrorDetail,
   ApiErrorResponse,
@@ -15,6 +22,8 @@ import type {
   ApiPackage,
   PackageCoverageType,
   ApiAttendanceHistoryResponse,
+  ApiPendingEvolutionsResponse,
+  ApiPatientSessionsResponse,
   ApiWeeklyOperationalSummary,
   ApiMonthlyOperationalSummary,
   ManagedUsersResponse,
@@ -264,14 +273,35 @@ export const agendaApi = {
     status: SessionStatus,
     scope: SeriesEditScope = 'SINGLE',
     correction = false,
+    reason?: string,
   ): Promise<ApiSession & { updatedItems?: ApiSession[] }> {
     return requestJson<ApiSession & { updatedItems?: ApiSession[] }>(
       `/sessions/${sessionId}/status`,
       {
         method: 'PATCH',
         token,
-        body: { status, scope: scope, ...(correction ? { correction: true } : {}) },
+        body: {
+          status,
+          scope: scope,
+          ...(correction ? { correction: true } : {}),
+          ...(reason ? { reason } : {}),
+        },
       },
+    );
+  },
+
+  listPendingEvolutions(
+    token: string,
+    params: { page?: number; limit?: number; professionalId?: string } = {},
+  ): Promise<ApiPendingEvolutionsResponse> {
+    const parameters = new URLSearchParams({
+      page: String(params.page ?? 1),
+      limit: String(params.limit ?? 20),
+    });
+    if (params.professionalId) parameters.set('professionalId', params.professionalId);
+    return requestJson<ApiPendingEvolutionsResponse>(
+      `/sessions/pending-evolutions?${parameters.toString()}`,
+      { token },
     );
   },
 
@@ -299,6 +329,7 @@ export const agendaApi = {
     pageNumber = 1,
     limit = 10,
     fromDate?: string,
+    toDate?: string,
   ): Promise<ApiAttendanceHistoryResponse> {
     const parameters = new URLSearchParams({
       page: String(pageNumber),
@@ -307,8 +338,70 @@ export const agendaApi = {
     if (fromDate) {
       parameters.set('fromDate', fromDate);
     }
+    if (toDate) {
+      parameters.set('toDate', toDate);
+    }
     return requestJson<ApiAttendanceHistoryResponse>(
       `/patients/${patientId}/attendance-history?${parameters.toString()}`,
+      { token },
+    );
+  },
+
+  async loadAllAttendanceHistory(
+    token: string,
+    patientId: string,
+    filters: { fromDate?: string; toDate?: string } = {},
+  ): Promise<ApiAttendanceHistoryResponse> {
+    const items: ApiAttendanceHistoryResponse['items'] = [];
+    let patientName = '';
+    let totalCompleted = 0;
+    for (let page = 1; page <= 10000; page++) {
+      const response = await this.listHistoryAttendancePatient(
+        token,
+        patientId,
+        page,
+        50,
+        filters.fromDate,
+        filters.toDate,
+      );
+      patientName = response.patientName;
+      totalCompleted = response.totalCompleted;
+      items.push(...response.items);
+      if (!response.hasMore) {
+        return {
+          patientId: response.patientId,
+          patientName,
+          totalCompleted,
+          items,
+          page: 1,
+          limit: items.length,
+          hasMore: false,
+        };
+      }
+    }
+    throw new Error('O histórico de comparecimentos excede o limite de consulta.');
+  },
+
+  listPatientSessions(
+    token: string,
+    patientId: string,
+    params: {
+      page?: number;
+      limit?: number;
+      fromDate?: string;
+      toDate?: string;
+      status?: SessionStatus | '';
+    } = {},
+  ): Promise<ApiPatientSessionsResponse> {
+    const parameters = new URLSearchParams({
+      page: String(params.page ?? 1),
+      limit: String(params.limit ?? 20),
+    });
+    if (params.fromDate) parameters.set('fromDate', params.fromDate);
+    if (params.toDate) parameters.set('toDate', params.toDate);
+    if (params.status) parameters.set('status', params.status);
+    return requestJson<ApiPatientSessionsResponse>(
+      `/patients/${patientId}/sessions?${parameters.toString()}`,
       { token },
     );
   },
@@ -348,6 +441,16 @@ export const agendaApi = {
   },
 };
 
+async function loadClinicalPages<T>(token: string, id: string, resource: string): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; page <= 10000; page++) {
+    const response = await requestJson<{ items: T[]; hasMore: boolean }>(`/patients/${id}/${resource}?page=${page}&limit=50`, { token });
+    items.push(...response.items);
+    if (!response.hasMore) return items;
+  }
+  throw new Error('O histórico excede o limite de consulta.');
+}
+
 export const clinicalApi = {
   getPatient(token: string, id: string) {
     return requestJson<ClinicalPatient>(`/patients/${id}`, { token });
@@ -356,32 +459,44 @@ export const clinicalApi = {
     return requestJson<ClinicalPatient>(id ? `/patients/${id}` : '/patients',
       { token, method: id ? 'PATCH' : 'POST', body: data });
   },
-  async loadHistory(token: string, id: string) {
-    async function list<T>(resource: string): Promise<T[]> {
-      const items: T[] = [];
-      for (let page = 1; page <= 10000; page++) {
-        const response = await requestJson<{ items: T[]; hasMore: boolean }>(
-          `/patients/${id}/${resource}?page=${page}&limit=50`, { token },
-        );
-        items.push(...response.items);
-        if (!response.hasMore) return items;
-      }
-      throw new Error('O histórico excede o limite de consulta.');
-    }
-
-    const [assessments, evolutions, sessions] = await Promise.all([
-      list<ClinicalAssessment>('assessments'),
-      list<ClinicalEvolution>('evolutions'),
-      requestJson<{ items: EvolutionSession[] }>(`/patients/${id}/evolutions/sessions`, { token }),
-    ]);
-    return { assessments, evolutions, sessions: sessions.items };
+  loadAssessments(token: string, id: string) { return loadClinicalPages<ClinicalAssessment>(token, id, 'assessments'); },
+  loadEvolutions(token: string, id: string) { return loadClinicalPages<ClinicalEvolution>(token, id, 'evolutions'); },
+  listEvolutionSessions(token: string, id: string, sessionQuery: { page?: number; fromDate?: string; toDate?: string } = {}) {
+    const sessionParams = new URLSearchParams({ page: String(sessionQuery.page ?? 1), limit: '50' });
+    if (sessionQuery.fromDate) sessionParams.set('fromDate', sessionQuery.fromDate);
+    if (sessionQuery.toDate) sessionParams.set('toDate', sessionQuery.toDate);
+    return requestJson<{ items: EvolutionSession[]; hasMore: boolean }>(`/patients/${id}/evolutions/sessions?${sessionParams}`, { token });
   },
   createAssessment(token: string, id: string, data: AssessmentInput) {
     return requestJson<ClinicalAssessment>(`/patients/${id}/assessments`,
       { token, method: 'POST', body: data });
   },
+  amendAssessment(token: string, patientId: string, assessmentId: string, data: AssessmentAmendmentInput) {
+    return requestJson<ClinicalAssessment>(`/patients/${patientId}/assessments/${assessmentId}/amendments`,
+      { token, method: 'POST', body: data });
+  },
   createEvolution(token: string, id: string, data: EvolutionInput) {
     return requestJson<ClinicalEvolution>(`/patients/${id}/evolutions`,
       { token, method: 'POST', body: data });
+  },
+  amendEvolution(token: string, patientId: string, evolutionId: string, data: EvolutionAmendmentInput) {
+    return requestJson<ClinicalEvolution>(`/patients/${patientId}/evolutions/${evolutionId}/amendments`,
+      { token, method: 'POST', body: data });
+  },
+};
+
+export const financeApi = {
+  getReconciliation(token: string, month?: string) {
+    const query = month ? `?month=${encodeURIComponent(month)}` : '';
+    return requestJson<ApiFinancialReconciliation>(`/finance/reports/reconciliation${query}`, { token });
+  },
+  createEntry(token: string, data: CreateFinancialEntryInput) {
+    return requestJson<ApiFinancialEntry>('/finance/entries', { token, method: 'POST', body: data });
+  },
+  createSettlement(token: string, entryId: string, data: CreateFinancialSettlementInput) {
+    return requestJson<ApiFinancialEntry>(`/finance/entries/${entryId}/settlements`, { token, method: 'POST', body: data });
+  },
+  createReversal(token: string, entryId: string, data: CreateFinancialReversalInput) {
+    return requestJson<ApiFinancialEntry>(`/finance/entries/${entryId}/reversals`, { token, method: 'POST', body: data });
   },
 };

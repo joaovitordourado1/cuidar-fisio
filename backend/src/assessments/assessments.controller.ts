@@ -27,6 +27,18 @@ export class AssessmentsController {
   create(@Param('patientId') patientId: string, @Req() request: AuthenticatedRequest, @Body() body: unknown) {
     return this.assessments.create(patientId, request.user, body);
   }
+
+  @ApiBody({ description: 'Retificação auditável da avaliação com versão esperada e justificativa obrigatória.', schema: { type: 'object', required: ['expectedVersion', 'reason', 'assessmentDate', 'complaint', 'specific'] } })
+  @Post(':assessmentId/amendments')
+  @Header('Cache-Control', 'no-store')
+  amend(
+    @Param('patientId') patientId: string,
+    @Param('assessmentId') assessmentId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: unknown,
+  ) {
+    return this.assessments.amendAssessment(patientId, assessmentId, request.user, body);
+  }
 }
 
 @Roles(Role.ADMIN, Role.USER, Role.PARTNER)
@@ -45,9 +57,13 @@ export class EvolutionsController {
   }
 
   @Get('sessions')
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'fromDate', required: false, type: String })
+  @ApiQuery({ name: 'toDate', required: false, type: String })
   @Header('Cache-Control', 'no-store')
-  sessions(@Param('patientId') patientId: string, @Req() req: AuthenticatedRequest) {
-    return this.assessments.listEvolutionSessions(patientId, req.user);
+  sessions(@Param('patientId') patientId: string, @Req() req: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
+    return this.assessments.listEvolutionSessions(patientId, req.user, query);
   }
 
   @ApiBody({ schema: { type: 'object', required: ['sessionId', 'evolutionDate', 'notes'], properties: {
@@ -59,5 +75,22 @@ export class EvolutionsController {
   @Header('Cache-Control', 'no-store')
   create(@Param('patientId') patientId: string, @Req() req: AuthenticatedRequest, @Body() body: unknown) {
     return this.assessments.createEvolution(patientId, req.user, body);
+  }
+
+  @ApiBody({ schema: { type: 'object', required: ['expectedVersion', 'reason', 'evolutionDate', 'notes'], properties: {
+    expectedVersion: { type: 'integer', minimum: 1 },
+    reason: { type: 'string', minLength: 3, maxLength: 500 },
+    evolutionDate: { type: 'string', format: 'date' },
+    notes: { type: 'string', minLength: 1, maxLength: 2000 },
+  } } })
+  @Post(':evolutionId/amendments')
+  @Header('Cache-Control', 'no-store')
+  amend(
+    @Param('patientId') patientId: string,
+    @Param('evolutionId') evolutionId: string,
+    @Req() req: AuthenticatedRequest,
+    @Body() body: unknown,
+  ) {
+    return this.assessments.amendEvolution(patientId, evolutionId, req.user, body);
   }
 }

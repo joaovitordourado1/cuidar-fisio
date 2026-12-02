@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { hasUuidFormat } from '../validation/fields';
 import {
   parseMonthlySummaryQuery,
+  parsePatientSessionsQuery,
   parseWeeklySummaryQuery,
   parsePagination,
 } from './reports.validation';
@@ -27,6 +28,34 @@ export interface SerializedPatientAttendanceItem {
     name: string;
   };
   packageId: string | null;
+}
+
+export interface SerializedPatientSessionItem {
+  sessionId: string;
+  patientId: string;
+  sessionDate: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  status: 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED';
+  serviceLocation: 'CLINIC' | 'HOME' | null;
+  professional: {
+    id: string;
+    name: string;
+  };
+  packageId: string | null;
+  consumptionReason: 'COMPLETED_ATTENDANCE' | 'UNNOTIFIED_HEALTH_PLAN_ABSENCE' | null;
+}
+
+export interface SerializedPendingEvolutionItem {
+  sessionId: string;
+  sessionDate: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  serviceLocation: 'CLINIC' | 'HOME' | null;
+  patient: { id: string; name: string };
+  professional: { id: string; name: string };
 }
 
 export interface WeeklyOperationalSummary {
@@ -168,6 +197,193 @@ export class OperationalReportsService {
       patientName: patient.name,
       totalCompleted,
       items: pageItems,
+      page,
+      limit,
+      hasMore: records.length > limit,
+    };
+  }
+
+  /**
+   * Histórico completo paginado de atendimentos do paciente, independente da janela da agenda.
+   * Aceita filtros opcionais por período (fromDate/toDate/date) e status.
+   */
+  async listPatientSessions(
+    patientId: string,
+    user: CurrentUser,
+    rawQuery: unknown,
+  ): Promise<{
+    patientId: string;
+    patientName: string;
+    totalSessions: number;
+    items: SerializedPatientSessionItem[];
+    page: number;
+    limit: number;
+    hasMore: boolean;
+  }> {
+    if (!hasUuidFormat(patientId)) {
+      throw this.patientNotFound();
+    }
+    const query =
+      rawQuery && typeof rawQuery === 'object' && !Array.isArray(rawQuery)
+        ? (rawQuery as Record<string, unknown>)
+        : {};
+    const { page, limit, fromInstant, toInstant, status } = parsePatientSessionsQuery(query);
+
+    const patient = await this.prisma.patient.findFirst({
+      where: {
+        id: patientId,
+        ...(user.role === Role.PARTNER
+          ? {
+              sessions: {
+                some: {
+                  professionalId: user.professionalId,
+                  status: { not: StateAppointment.CANCELLED },
+                },
+              },
+            }
+          : {}),
+      },
+      select: { id: true, name: true },
+    });
+
+    if (!patient) {
+      throw this.patientNotFound();
+    }
+
+    const sessionFilter: Prisma.SessionWhereInput = {
+      patientId,
+      ...(user.role === Role.PARTNER ? { professionalId: user.professionalId } : {}),
+      ...(status ? { status } : {}),
+      ...(fromInstant || toInstant
+        ? {
+            startsAt: {
+              ...(fromInstant ? { gte: fromInstant } : {}),
+              ...(toInstant ? { lt: toInstant } : {}),
+            },
+          }
+        : {}),
+    };
+
+    const [totalSessions, records] = await Promise.all([
+      this.prisma.session.count({ where: sessionFilter }),
+      this.prisma.session.findMany({
+        where: sessionFilter,
+        include: {
+          professional: { select: { id: true, name: true } },
+          consumption: { select: { reason: true } },
+        },
+        orderBy: [{ startsAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit + 1,
+      }),
+    ]);
+
+    const pageItems: SerializedPatientSessionItem[] = records.slice(0, limit).map((session) => ({
+      sessionId: session.id,
+      patientId: session.patientId,
+      sessionDate: formatSessionLocalDate(session.startsAt, session.timeZone),
+      startsAt: session.startsAt.toISOString(),
+      endsAt: session.endsAt.toISOString(),
+      timeZone: session.timeZone,
+      status: session.status,
+      serviceLocation: session.serviceLocation ?? null,
+      professional: session.professional,
+      packageId: session.packageId,
+      consumptionReason: session.consumption?.reason ?? null,
+    }));
+
+    return {
+      patientId: patient.id,
+      patientName: patient.name,
+      totalSessions,
+      items: pageItems,
+      page,
+      limit,
+      hasMore: records.length > limit,
+    };
+  }
+
+  /**
+   * Lista sessões realizadas (COMPLETED) sem evolução clínica vinculada no escopo da profissional.
+   */
+  async listPendingEvolutions(
+    user: CurrentUser,
+    rawQuery: unknown,
+  ): Promise<{
+    totalPending: number;
+    items: SerializedPendingEvolutionItem[];
+    page: number;
+    limit: number;
+    hasMore: boolean;
+  }> {
+    const query =
+      rawQuery && typeof rawQuery === 'object' && !Array.isArray(rawQuery)
+        ? (rawQuery as Record<string, unknown>)
+        : {};
+    const { page, limit, fromInstant, toInstant } = parsePagination(query, [
+      'fromDate',
+      'toDate',
+      'date',
+      'timeZone',
+      'professionalId',
+    ]);
+    const requestedProfessionalId =
+      typeof query.professionalId === 'string' && query.professionalId !== ''
+        ? query.professionalId
+        : undefined;
+    if (requestedProfessionalId && !hasUuidFormat(requestedProfessionalId)) {
+      throw this.patientNotFound();
+    }
+    if (
+      user.role === Role.PARTNER &&
+      requestedProfessionalId &&
+      requestedProfessionalId !== user.professionalId
+    ) {
+      throw this.accessDenied();
+    }
+    const effectiveProfessionalId =
+      user.role === Role.PARTNER ? user.professionalId : requestedProfessionalId ?? null;
+
+    const where: Prisma.SessionWhereInput = {
+      status: StateAppointment.COMPLETED,
+      evolutions: { none: {} },
+      ...(effectiveProfessionalId ? { professionalId: effectiveProfessionalId } : {}),
+      ...(fromInstant || toInstant
+        ? {
+            startsAt: {
+              ...(fromInstant ? { gte: fromInstant } : {}),
+              ...(toInstant ? { lt: toInstant } : {}),
+            },
+          }
+        : {}),
+    };
+
+    const [totalPending, records] = await Promise.all([
+      this.prisma.session.count({ where }),
+      this.prisma.session.findMany({
+        where,
+        include: {
+          patient: { select: { id: true, name: true } },
+          professional: { select: { id: true, name: true } },
+        },
+        orderBy: [{ startsAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit + 1,
+      }),
+    ]);
+
+    return {
+      totalPending,
+      items: records.slice(0, limit).map((session) => ({
+        sessionId: session.id,
+        sessionDate: formatSessionLocalDate(session.startsAt, session.timeZone),
+        startsAt: session.startsAt.toISOString(),
+        endsAt: session.endsAt.toISOString(),
+        timeZone: session.timeZone,
+        serviceLocation: session.serviceLocation ?? null,
+        patient: session.patient,
+        professional: session.professional,
+      })),
       page,
       limit,
       hasMore: records.length > limit,

@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('administradora entra na API e consulta paciente fictício', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('CONECTADO À API', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Pacientes/ }).click();
@@ -13,7 +13,7 @@ test('administradora entra na API e consulta paciente fictício', async ({ page 
 test('parceira registra avaliação e encontra o histórico após novo acesso', async ({ page }) => {
   async function login() {
     await page.getByLabel('Nome de usuário').fill('partner-e2e');
-    await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+    await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await expect(page.getByText('CONECTADO À API', { exact: true })).toBeVisible();
   }
@@ -32,7 +32,7 @@ test('parceira registra avaliação e encontra o histórico após novo acesso', 
   await page.reload();
   await login();
   await openRecord();
-  await expect(page.getByText('Queixa de teste E2E')).toBeVisible();
+  await expect(page.getByText('Queixa: Queixa de teste E2E')).toBeVisible();
 });
 
 test('demonstração exige escolha explícita e informa o modo no celular', async ({ page }) => {
@@ -48,7 +48,7 @@ test('recarregar dados conectado consulta a API sem inserir dados fictícios', a
   await page.clock.setFixedTime(new Date('2026-12-01T15:00:00Z'));
   await page.goto('/');
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.getByRole('button', { name: /Configurações/ }).click();
   await page.getByRole('button', { name: 'Recarregar dados' }).click();
@@ -62,13 +62,19 @@ test('recarregar dados conectado consulta a API sem inserir dados fictícios', a
 });
 
 test('restaurar demonstração remove evoluções criadas durante o uso', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T22:00:00Z'));
   await page.goto('/');
   await page.getByRole('button', { name: 'Entrar na demonstração' }).click();
+  await page.locator('.schedule-item').filter({ hasText: 'Paciente Exemplo' }).click();
+  await page.getByRole('radio', { name: 'Realizado' }).click();
+  await page.getByRole('button', { name: 'Salvar status' }).click();
   await page.getByRole('button', { name: /Prontuários/ }).click();
   await page.getByRole('button', { name: 'Abrir ficha →' }).first().click();
   await page.getByRole('button', { name: 'Evoluções', exact: true }).click();
-  await page.getByRole('button', { name: /Nova evolução rápida/ }).click();
-  await expect(page.getByText('Atividades de equilíbrio e mobilidade funcional com boa resposta.')).toBeVisible();
+  await page.getByLabel('Atendimento', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Evolução da sessão').fill('Evolução fictícia registrada manualmente.');
+  await page.getByRole('button', { name: 'Salvar evolução' }).click();
+  await expect(page.getByText('Evolução fictícia registrada manualmente.')).toBeVisible();
   await page.getByRole('button', { name: 'Restaurar dados' }).click();
   await page.getByRole('button', { name: /Prontuários/ }).click();
   await page.getByRole('button', { name: 'Abrir ficha →' }).first().click();
@@ -76,13 +82,13 @@ test('restaurar demonstração remove evoluções criadas durante o uso', async 
   await expect(page.getByText('Nenhuma evolução registrada.')).toBeVisible();
 });
 
-test('financeiro conectado informa indisponibilidade sem exibir valores demonstrativos', async ({ page }) => {
+test('financeiro conectado consulta dados reais da API sem exibir valores demonstrativos', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.getByRole('button', { name: /Financeiro/ }).click();
-  await expect(page.getByText('O controle financeiro ainda não está disponível na conta conectada.')).toBeVisible();
+  await expect(page.getByText(/Valores operacionais reais da API/)).toBeVisible();
   await expect(page.getByText('Lançamentos financeiros')).toHaveCount(0);
   await expect(page.getByText('Pacotes dos pacientes')).toHaveCount(0);
   await expect(page.getByText('Repasse parcial da clínica')).toHaveCount(0);

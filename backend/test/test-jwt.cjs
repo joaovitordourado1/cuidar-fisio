@@ -35,3 +35,4 @@ async function extendTestJwt(app, prisma, originalToken) {
 }
 
 module.exports = { extendTestJwt };
+

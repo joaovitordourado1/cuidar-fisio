@@ -91,6 +91,7 @@ export class AgendaAttendanceService {
         sessionId: change.sessionId,
         previousStatus: change.previousStatus,
         newStatus: change.newStatus,
+        reason: change.reason ?? null,
         changedById: change.changedById,
         changedBy: change.changedBy,
         changedAt: change.changedAt.toISOString(),
@@ -109,13 +110,20 @@ export class AgendaAttendanceService {
     if (!input || typeof input !== 'object' || Array.isArray(input)) {
       throw validationError('Dados inválidos.', [{ field: 'status', message: 'Status inválido.' }]);
     }
-    const { status, scope: scopeRaw, correction: correctionRaw } = input as Record<string, unknown>;
+    const { status, scope: scopeRaw, correction: correctionRaw, reason: reasonRaw } = input as Record<string, unknown>;
     const validStatuses = Object.values(StateAppointment) as string[];
     if (typeof status !== 'string' || !validStatuses.includes(status)) {
       throw validationError('Dados inválidos.', [{ field: 'status', message: 'Status de sessão inválido.' }]);
     }
     if (correctionRaw !== undefined && typeof correctionRaw !== 'boolean') {
       throw validationError('Dados inválidos.', [{ field: 'correction', message: 'O indicador de correção deve ser booleano.' }]);
+    }
+    if (reasonRaw !== undefined && reasonRaw !== null && typeof reasonRaw !== 'string') {
+      throw validationError('Dados inválidos.', [{ field: 'reason', message: 'Justificativa inválida.' }]);
+    }
+    const reason = typeof reasonRaw === 'string' ? reasonRaw.trim() : '';
+    if (reason.length > 500 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(reason)) {
+      throw validationError('Dados inválidos.', [{ field: 'reason', message: 'Informe uma justificativa de até 500 caracteres.' }]);
     }
 
     const scope = parseSeriesScope(scopeRaw);
@@ -173,6 +181,14 @@ export class AgendaAttendanceService {
     }
     try {
       const updated = await this.prisma.$transaction(async (tx) => {
+        if (existing.status === StateAppointment.COMPLETED && nextStatus !== StateAppointment.COMPLETED) {
+          const linkedEvolutions = await tx.evolution.count({ where: { sessionId: existing.id } });
+          if (linkedEvolutions > 0 && reason.length < 3) {
+            throw validationError('Justificativa obrigatória para corrigir status de atendimento com evolução registrada.', [
+              { field: 'reason', message: 'Informe a justificativa da correção (mínimo 3 caracteres). As evoluções vinculadas serão preservadas.' },
+            ]);
+          }
+        }
         // Confere o status atual e a profissional na gravação, evitando duas transições a partir do mesmo estado.
         const result = await tx.session.updateMany({
           where: { id: existing.id, status: existing.status, professionalId: existing.professionalId, packageId: existing.packageId,
@@ -183,6 +199,7 @@ export class AgendaAttendanceService {
         await tx.sessionStatusChange.create({
           data: {
             sessionId: existing.id, previousStatus: existing.status, newStatus: nextStatus,
+            reason: reason || null,
             changedById: user.professionalId, changedAt: now
           },
         });
