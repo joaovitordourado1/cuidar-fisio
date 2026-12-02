@@ -367,6 +367,7 @@ export function AgendaView({
           packages={packages}
           idUserCurrent={idUserCurrent}
           roleUserCurrent={roleUserCurrent}
+          professionalFilter={professionalFilter}
           onClose={() => {
             setFormOpen(false);
             setSessionInEditing(null);

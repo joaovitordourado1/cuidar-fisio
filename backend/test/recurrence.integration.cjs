@@ -155,6 +155,8 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
       const [occurrence1, occurrence2, occurrence3, occurrence4, occurrence5] = oneMonthSeries.items;
 
       // 1) Marca a 1ª ocorrência (01/12) como COMPLETED (atendimento histórico já realizado)
+      t.mock.timers.setTime(Date.parse('2026-12-01T20:50:00Z'));
+      adminToken = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('admin'), password } })).data.accessToken;
       const firstCompletedOccurrence = await request(`/sessions/${occurrence1.id}/status`, {
         method: 'PATCH',
         token: adminToken,
@@ -162,6 +164,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
       });
       check.equal(firstCompletedOccurrence.status, 200);
       check.equal(firstCompletedOccurrence.data.status, 'COMPLETED');
+      t.mock.timers.setTime(Date.parse('2026-11-30T12:00:00Z'));
 
       // 2) Remarca SOMENTE a 2ª ocorrência (08/12) para 16h10–16h40 (scope: SINGLE)
       const singleRescheduling = await request(`/sessions/${occurrence2.id}`, {

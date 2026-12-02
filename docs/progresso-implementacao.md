@@ -4,8 +4,8 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 
 - Base examinada: `refactor/english-naming`, commit `2dcf8ef`; `main` está em outro worktree em `1b16578`.
 - Auditoria original: 35 achados e quatro lacunas em `auditoria-funcional.md`.
-- Estado: etapas 1 a 4 integradas pelos PRs #27 a #30; achados 1–6, 9, 30, 33 e 34 corrigidos. Etapa 5 (`fix/patient-forms-accessibility`) implementada e validada localmente; achados 26, 27, 31 e 32 aguardam revisão e integração.
-- Próximo: acompanhar os checks do PR #31 e integrá-lo antes de iniciar `fix/agenda-calendar-rules` a partir da main atualizada.
+- Estado: etapas 1 a 5 integradas pelos PRs #27 a #31; achados 1–6, 9, 26, 27, 30–34 corrigidos. Etapa 6 (`fix/agenda-calendar-rules`) em andamento, com alterações ainda não commitadas.
+- Próximo: implementar a semana completa e o posicionamento fiel dos horários na grade da agenda, segundo item da etapa 6.
 - Ambiente observado: Node 26.13.1; backend exige Node 22.12–22.x. PostgreSQL do Compose estava desligado. Validar com Node 22 antes de declarar checks oficiais concluídos.
 - Cada branch funcional deve registrar aqui os testes reais executados, limitações e os achados resolvidos.
 
@@ -47,3 +47,5 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 - `18a630f`: campos têm rótulos associados, obrigatoriedade, orientações de CPF e telefone, regra de responsável e mensagens de validação vinculadas ao campo; a validação do servidor continua sendo autoritativa. Node 22.23.3: 24 E2E, dez testes de componentes/unidade, builds frontend/backend e typecheck frontend passaram. Os primeiros testes de rótulo não encontraram o texto exato por causa do asterisco visual oculto de leitores de tela; os seletores foram ajustados e também verificam o nome acessível.
 - `97a93fb`: alterações em diálogos exigem confirmação antes do descarte, gravações e autenticação pendentes bloqueiam fechamento, e o foco permanece no diálogo e retorna ao controle de origem. Confirmação também protege cancelamento de correção de status. Node 22.23.3: 29 E2E passaram em PostgreSQL descartável, incluindo teclado em 360 px, salvamento pendente e reautenticação; 15 testes de componentes/unidade, builds frontend/backend e typecheck frontend passaram. Achados 31 e 32 aguardam integração.
 - PR #31 aberto para integrar `fix/patient-forms-accessibility` à main; checks remotos pendentes.
+- PR #31 integrado à main remota no merge `a8e6c1e`. Branch `fix/agenda-calendar-rules` criada sobre essa base; o outro worktree permanece preservado.
+- Primeiro conjunto da etapa 6: a API e a demonstração bloqueiam presença ou falta antes do término, inclusive correções administrativas; a gravação verifica o término para evitar corrida com remarcação. O agendamento exige escolha de paciente e de pacote ou sessão avulsa; preserva a profissional filtrada ou a própria parceira. Node 22.23.3: 54 testes de integração e 29 E2E passaram com PostgreSQL descartável; 14 testes unitários backend, 3 unitários e 18 de componentes frontend, builds e typecheck passaram. Fixtures de integração tiveram o relógio ajustado para manter cenários de consumo e concorrência após o fim do atendimento. Achados da etapa aguardam calendário, local e integração do PR.

@@ -110,11 +110,18 @@ export class AgendaAttendanceService {
     }
 
     const now = new Date();
+    const requiresFinishedSession = nextStatus === StateAppointment.COMPLETED || nextStatus === StateAppointment.MISSED;
+    if (requiresFinishedSession && existing.endsAt > now) {
+      throw validationError('O atendimento ainda não terminou.', [
+        { field: 'status', message: 'Presença ou falta só pode ser registrada após o fim previsto.' },
+      ]);
+    }
     try {
       const updated = await this.prisma.$transaction(async (tx) => {
         // Confere o status atual e a profissional na gravação, evitando duas transições a partir do mesmo estado.
         const result = await tx.session.updateMany({
-          where: { id: existing.id, status: existing.status, professionalId: existing.professionalId },
+          where: { id: existing.id, status: existing.status, professionalId: existing.professionalId,
+            ...(requiresFinishedSession ? { endsAt: { lte: now } } : {}) },
           data: { status: nextStatus, statusUpdatedAt: now, statusUpdatedById: user.professionalId },
         });
         if (result.count !== 1) throw this.rules.conflictUpdate();

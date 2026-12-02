@@ -17,6 +17,7 @@ const { AppModule } = require('../dist/app.module');
 const { PrismaService } = require('../dist/prisma/prisma.service');
 
 test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, desmarcação, idempotência, correção e separação financeira', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-30T12:00:00Z') });
   const app = await NestFactory.create(AppModule, { logger: false });
   app.setGlobalPrefix('api/v1');
   await app.listen(0, '127.0.0.1');
@@ -187,6 +188,15 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
         })
       ).data;
 
+      for (const status of ['COMPLETED', 'MISSED']) {
+        const early = await request(`/sessions/${s1.id}/status`, { method: 'PATCH', token: adminToken, body: { status } });
+        check.equal(early.status, 400);
+      }
+      const before = await request(`/packages/${healthPlanPackage.id}`, { token: adminToken });
+      check.equal(before.data.usedSessions, 0);
+      t.mock.timers.setTime(Date.parse('2026-12-16T12:00:00Z'));
+      adminToken = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('admin'), password } })).data.accessToken;
+
       // 1) s1 marcada como COMPLETED (Realizado) -> abate 1 sessão por presença
       const r1 = await request(`/sessions/${s1.id}/status`, {
         method: 'PATCH',
@@ -197,6 +207,7 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
       check.equal(r1.data.status, 'COMPLETED');
 
       // 2) s2 marcada como MISSED (Faltou) em Convênio -> abate 1 sessão como falta faturável no convênio, MAS o status da sessão permanece MISSED (não vira presença!)
+      t.mock.timers.setTime(Date.parse('2026-12-16T12:00:01Z'));
       const r2 = await request(`/sessions/${s2.id}/status`, {
         method: 'PATCH',
         token: adminToken,
@@ -233,6 +244,7 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
       );
 
       // Em pacote Particular, falta (MISSED) não consome sessão automaticamente
+      t.mock.timers.setTime(Date.parse('2026-11-30T12:00:00Z'));
       const sp1 = (
         await request('/sessions', {
           method: 'POST',
@@ -247,6 +259,7 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
           },
         })
       ).data;
+      t.mock.timers.setTime(Date.parse('2026-12-14T13:40:00Z'));
       await request(`/sessions/${sp1.id}/status`, {
         method: 'PATCH',
         token: adminToken,
@@ -261,6 +274,7 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
 
     await t.test('salvar o mesmo status não duplica o débito e correção administrativa aplica o ajuste uma única vez mantendo o saldo consistente', async () => {
       // Cria uma nova sessão no pacote de convênio (que atualmente tem usedSessions = 2)
+      t.mock.timers.setTime(Date.parse('2026-11-30T12:00:00Z'));
       const session = (
         await request('/sessions', {
           method: 'POST',
@@ -284,6 +298,8 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
       });
       check.equal(confirmAgain.status, 200);
 
+      t.mock.timers.setTime(Date.parse('2026-12-17T11:40:00Z'));
+      adminToken = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('admin'), password } })).data.accessToken;
       // Dispara 2 requisições concorrentes marcando COMPLETED na mesma sessão -> apenas 1 débito pode existir
       const concurrentRequests = await Promise.all([
         request(`/sessions/${session.id}/status`, {

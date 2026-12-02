@@ -215,6 +215,10 @@ export function changeLocalStatus(
     throw new Error('Acesso negado: você só pode alterar a própria agenda.');
   }
 
+  if (target.status !== nextStatus && (nextStatus === 'COMPLETED' || nextStatus === 'MISSED') && new Date(target.endsAt).getTime() > Date.now()) {
+    throw new Error('Presença ou falta só pode ser registrada após o fim previsto.');
+  }
+
   const nowIso = new Date().toISOString();
 
   if (scope !== 'SINGLE' && target.seriesId && nextStatus === 'CANCELLED') {
