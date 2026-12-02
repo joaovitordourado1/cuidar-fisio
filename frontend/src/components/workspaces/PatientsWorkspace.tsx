@@ -591,14 +591,15 @@ export function PatientsWorkspace({
         )}
 
         {clinicalToken && (tab === 'avaliacao' || tab === 'evolucoes') && (
-          <ConnectedMedicalRecord key={selectedPatient.id} token={clinicalToken} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} />
+          <ConnectedMedicalRecord key={selectedPatient.id} token={clinicalToken} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} birthDate={selectedPatient.birth} />
         )}
         {!clinicalToken && (tab === 'avaliacao' || tab === 'evolucoes') && (
-          <DemoMedicalRecord key={`${selectedPatient.id}-${professional.id}`} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} sessions={sessions}
+          <DemoMedicalRecord key={`${selectedPatient.id}-${professional.id}`} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} sessions={sessions} birthDate={selectedPatient.birth}
             professional={professional} assessment={assessment} evolutions={patientEvolutions}
             onSaveAssessment={onSaveAssessment} onSaveEvolution={onSaveEvolution} />
         )}
 
+        {modalRegistration}
         {modalPackageOpen && (
           <ModalDialog
             title={`Novo pacote · ${selectedPatient.name}`}

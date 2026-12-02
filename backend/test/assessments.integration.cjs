@@ -63,6 +63,7 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       { email: credentials('partner').email, passwordHash, professionalId: professionalIds[1] },
     ] });
     await prisma.patient.createMany({ data: patientIds.map((id) => ({ id, name: 'Paciente Fictício' })) });
+    await prisma.patient.update({ where: { id: patientIds[0] }, data: { birthDate: new Date('1990-01-01T00:00:00Z') } });
     const visit = (id, patientId, professionalId, status) => ({ id, patientId, professionalId, status,
       startsAt: new Date('2026-02-01T12:00:00Z'), endsAt: new Date('2026-02-01T12:30:00Z'), timeZone: 'America/Fortaleza' });
     await prisma.session.createMany({ data: [
@@ -94,6 +95,7 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
         { ...motor, type: 'INEXISTENTE' }, { ...motor, assessmentDate: '2026-02-30' },
         { ...motor, specific: { pattern: 'Conteúdo clínico fictício sensível' } },
         { ...motor, authorId: professionalIds[0] }, { ...motor, complaint: '' },
+        { ...motor, assessmentDate: '2999-01-01' }, { ...motor, assessmentDate: '1989-12-31' },
       ];
       for (const body of invalids) {
         const response = await call(patientIds[0], { method: 'POST', token: partnerToken, body });
@@ -154,9 +156,15 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       assert.equal((await write(patientIds[0], adminToken, { ...evolution, sessionId: visitIds[2] })).status, 404);
       assert.equal((await write(patientIds[0], partnerToken, { ...evolution, sessionId: visitIds[3] })).status, 404);
       assert.equal((await write(patientIds[1], adminToken, { ...evolution, sessionId: visitIds[1] })).status, 404);
+      assert.equal((await write(patientIds[0], partnerToken, evolution)).status, 404);
+      await prisma.session.update({ where: { id: visitIds[0] }, data: { status: 'COMPLETED' } });
+      assert.equal((await write(patientIds[0], partnerToken, { ...evolution, evolutionDate: '2999-01-01' })).status, 400);
+      assert.equal((await write(patientIds[0], partnerToken, { ...evolution, evolutionDate: '1989-12-31' })).status, 400);
       const sessions = await callEvolution(patientIds[0], { token: partnerToken, resource: 'evolutions/sessions' });
       assert.equal(sessions.status, 200);
       assert.deepEqual(sessions.data.items.map((item) => item.id), [visitIds[0]]);
+      assert.equal(sessions.data.items[0].status, 'COMPLETED');
+      assert.equal(sessions.data.items[0].professional.id, professionalIds[1]);
       const createdItem = await write(patientIds[0], partnerToken, evolution);
       assert.equal(createdItem.status, 201);
       assert.equal(createdItem.data.author.id, professionalIds[1]);
@@ -170,6 +178,23 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       await prisma.session.update({ where: { id: visitIds[0] }, data: { status: 'CANCELLED' } });
       assert.equal((await callEvolution(patientIds[0], { token: partnerToken })).status, 404);
       await prisma.session.update({ where: { id: visitIds[0] }, data: { status: 'MISSED' } });
+    });
+    await t.test('sessões elegíveis são paginadas e filtráveis por período', async () => {
+      const start = Date.parse('2025-01-01T12:00:00Z');
+      await prisma.session.createMany({ data: Array.from({ length: 55 }, (_, i) => ({
+        id: randomUUID(), patientId: patientIds[0], professionalId: professionalIds[0], status: 'COMPLETED', timeZone: 'America/Fortaleza',
+        startsAt: new Date(start + i * 3_600_000), endsAt: new Date(start + i * 3_600_000 + 1_800_000),
+      })) });
+      const first = await callEvolution(patientIds[0], { token: adminToken, resource: 'evolutions/sessions', query: '?page=1&limit=50' });
+      const second = await callEvolution(patientIds[0], { token: adminToken, resource: 'evolutions/sessions', query: '?page=2&limit=50' });
+      assert.equal(first.data.items.length, 50);
+      assert.equal(first.data.hasMore, true);
+      assert.ok(second.data.items.length >= 5);
+      assert.equal(second.data.hasMore, false);
+      const filtered = await callEvolution(patientIds[0], { token: adminToken, resource: 'evolutions/sessions', query: '?fromDate=2025-01-01&toDate=2025-01-01' });
+      assert.ok(filtered.data.items.length > 0);
+      assert.ok(filtered.data.items.every((item) => item.startsAt >= '2025-01-01T03:00:00' && item.startsAt < '2025-01-02T03:00:00'));
+      assert.equal((await callEvolution(patientIds[0], { token: adminToken, resource: 'evolutions/sessions', query: '?fromDate=2025-02-01&toDate=2025-01-01' })).status, 400);
     });
     await t.test('histórico permanece após reiniciar a aplicação', async () => {
       await app.close();
@@ -187,7 +212,7 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
     if (prisma) {
       await prisma.evolution.deleteMany({ where: { patientId: { in: patientIds } } });
       await prisma.assessment.deleteMany({ where: { patientId: { in: patientIds } } });
-      await prisma.session.deleteMany({ where: { id: { in: visitIds } } });
+      await prisma.session.deleteMany({ where: { patientId: { in: patientIds } } });
       await prisma.patient.deleteMany({ where: { id: { in: patientIds } } });
       await prisma.account.deleteMany({ where: { professionalId: { in: professionalIds } } });
       await prisma.professional.deleteMany({ where: { id: { in: professionalIds } } });

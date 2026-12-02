@@ -45,9 +45,13 @@ export class EvolutionsController {
   }
 
   @Get('sessions')
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'fromDate', required: false, type: String })
+  @ApiQuery({ name: 'toDate', required: false, type: String })
   @Header('Cache-Control', 'no-store')
-  sessions(@Param('patientId') patientId: string, @Req() req: AuthenticatedRequest) {
-    return this.assessments.listEvolutionSessions(patientId, req.user);
+  sessions(@Param('patientId') patientId: string, @Req() req: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
+    return this.assessments.listEvolutionSessions(patientId, req.user, query);
   }
 
   @ApiBody({ schema: { type: 'object', required: ['sessionId', 'evolutionDate', 'notes'], properties: {
