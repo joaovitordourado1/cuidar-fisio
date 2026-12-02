@@ -5,18 +5,33 @@ export type ClinicalPatient = Omit<PatientInput, 'birthDate' | 'cpf' | 'phone' |
   id: string; birthDate: string | null; cpf: string | null; phone: string | null; address: string | null;
 };
 type Author = { id: string; name: string };
+export type AssessmentMeasurement = { name: string; value: string; unit: string };
 export type AssessmentSpecific = { movement?: string; balance?: string; pattern?: string; effort?: string };
 export type AssessmentInput = {
-  type: 'MOTOR' | 'RESPIRATORY'; assessmentDate: string; complaint: string; history?: string; goals?: string;
+  type: 'MOTOR' | 'RESPIRATORY';
+  templateVersion?: 1 | 2;
+  assessmentDate: string;
+  complaint: string;
+  history?: string;
+  goals?: string;
+  findings?: string;
+  limitations?: string;
+  treatmentPlan?: string;
+  measurements?: AssessmentMeasurement[];
   specific: AssessmentSpecific;
 };
 export type AssessmentRevision = {
   id: string;
   version: number;
+  templateVersion?: number;
   assessmentDate: string;
   complaint: string;
   history: string | null;
   goals: string | null;
+  findings?: string | null;
+  limitations?: string | null;
+  treatmentPlan?: string | null;
+  measurements?: AssessmentMeasurement[];
   specific: AssessmentSpecific;
   reason: string | null;
   author: Author;
@@ -32,10 +47,15 @@ export type ClinicalAssessment = AssessmentInput & {
 export type AssessmentAmendmentInput = {
   expectedVersion: number;
   reason: string;
+  templateVersion?: 1 | 2;
   assessmentDate: string;
   complaint: string;
   history?: string;
   goals?: string;
+  findings?: string;
+  limitations?: string;
+  treatmentPlan?: string;
+  measurements?: AssessmentMeasurement[];
   specific: AssessmentSpecific;
 };
 export type EvolutionInput = { sessionId: string; evolutionDate: string; notes: string };

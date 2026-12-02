@@ -72,3 +72,42 @@ it('exibe retificação com histórico imutável e impede parceira de retificar 
   expect(screen.getByText('Evolução: Registro original')).toBeInTheDocument();
   expect(screen.getByText(/Motivo: Complemento clínico/)).toBeInTheDocument();
 });
+
+it('compara reavaliações cronologicamente agrupando medidas de mesmo nome e unidade', async () => {
+  vi.spyOn(clinicalApi, 'loadAssessments').mockResolvedValue([
+    {
+      id: 'a2',
+      type: 'MOTOR',
+      templateVersion: 2,
+      assessmentDate: '2025-02-10',
+      complaint: 'Reavaliação fictícia',
+      findings: 'Melhora funcional',
+      limitations: 'Sem dor',
+      treatmentPlan: 'Manter exercícios',
+      goals: 'Autonomia',
+      measurements: [{ name: 'Flexão de ombro', value: '140', unit: 'graus' }],
+      specific: { movement: 'Amplo' },
+      author: { id: 'p', name: 'Autora Fictícia' },
+      createdAt: '2025-02-10T12:00:00Z',
+    },
+    {
+      id: 'a1',
+      type: 'MOTOR',
+      templateVersion: 1,
+      assessmentDate: '2025-01-10',
+      complaint: 'Avaliação inicial fictícia',
+      measurements: [{ name: 'Flexão de ombro', value: '90', unit: 'graus' }],
+      specific: { movement: 'Restrito' },
+      author: { id: 'p', name: 'Autora Fictícia' },
+      createdAt: '2025-01-10T12:00:00Z',
+    },
+  ]);
+  vi.spyOn(clinicalApi, 'loadEvolutions').mockResolvedValue([]);
+  vi.spyOn(clinicalApi, 'listEvolutionSessions').mockResolvedValue({ items: [], hasMore: false });
+
+  render(<ConnectedMedicalRecord token="token-ficticio" patientId="patient" tab="avaliacao" drafts={new Map()} />);
+  const comparison = await screen.findByRole('region', { name: 'Comparação de reavaliações' });
+  expect(within(comparison).getByText(/10\/01\/2025: 90 graus → 10\/02\/2025: 140 graus/)).toBeInTheDocument();
+  expect(within(comparison).getByText(/Motor \(v1\)/)).toBeInTheDocument();
+  expect(within(comparison).getByText(/Motor \(v2\)/)).toBeInTheDocument();
+});

@@ -274,6 +274,45 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       assert.equal(amendedEvolution.data.revisions[1].reason, 'Ajuste administrativo');
       assert.equal(amendedEvolution.data.revisions[1].author.id, professionalIds[0]);
     });
+    await t.test('modelos versionados suportam achados, limitações, plano e medidas opcionais preservando leitura de v1', async () => {
+      const structured = await call(patientIds[0], {
+        method: 'POST', token: adminToken,
+        body: {
+          type: 'MOTOR',
+          templateVersion: 2,
+          assessmentDate: '2026-02-10',
+          complaint: 'Queixa estruturada fictícia',
+          findings: 'Achados motores fictícios',
+          limitations: 'Limitação funcional fictícia',
+          treatmentPlan: 'Plano terapêutico fictício',
+          goals: 'Objetivo funcional fictício',
+          measurements: [{ name: 'Flexão de ombro', value: '120', unit: 'graus' }],
+          specific: { movement: 'Amplitude parcial', balance: 'Estável' },
+        },
+      });
+      assert.equal(structured.status, 201);
+      assert.equal(structured.data.templateVersion, 2);
+      assert.equal(structured.data.findings, 'Achados motores fictícios');
+      assert.equal(structured.data.limitations, 'Limitação funcional fictícia');
+      assert.equal(structured.data.treatmentPlan, 'Plano terapêutico fictício');
+      assert.deepEqual(structured.data.measurements, [{ name: 'Flexão de ombro', value: '120', unit: 'graus' }]);
+
+      // Medida incompleta é rejeitada com 400
+      const invalidMeasurement = await call(patientIds[0], {
+        method: 'POST', token: adminToken,
+        body: {
+          type: 'MOTOR', assessmentDate: '2026-02-11', complaint: 'Queixa',
+          measurements: [{ name: 'Força', value: '', unit: 'kg' }],
+          specific: { movement: 'ok' },
+        },
+      });
+      assert.equal(invalidMeasurement.status, 400);
+
+      // Leitura preserva avaliações antigas v1 junto das novas v2
+      const list = await call(patientIds[0], { token: adminToken });
+      assert.ok(list.data.items.some((item) => item.templateVersion === 1 && Array.isArray(item.measurements)));
+      assert.ok(list.data.items.some((item) => item.templateVersion === 2 && item.measurements.length === 1));
+    });
   } finally {
     if (prisma) {
       await prisma.evolution.deleteMany({ where: { patientId: { in: patientIds } } });

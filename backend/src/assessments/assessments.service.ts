@@ -3,17 +3,19 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { AssessmentType, Prisma, Role, SessionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedRequest } from '../access/access.types';
-import { validateAmendmentMeta, validateAssessment, validateAssessmentAmendment } from './assessment.validation';
+import { type AssessmentMeasurement, validateAmendmentMeta, validateAssessment, validateAssessmentAmendment } from './assessment.validation';
 import { resolveCivilDayInterval } from '../agenda/agenda.validation';
 
 type User = AuthenticatedRequest['user'];
 const assessmentRevisionSelect = {
-  id: true, version: true, assessmentDate: true, complaint: true, history: true, goals: true,
+  id: true, version: true, templateVersion: true, assessmentDate: true, complaint: true, history: true, goals: true,
+  findings: true, limitations: true, treatmentPlan: true, measurements: true,
   respiratoryPattern: true, respiratoryEffort: true, motorMovement: true, motorBalance: true,
   reason: true, createdAt: true, author: { select: { id: true, name: true } },
 } satisfies Prisma.AssessmentRevisionSelect;
-const select = { id: true, patientId: true, type: true, assessmentDate: true, complaint: true,
-  history: true, goals: true, respiratoryPattern: true, respiratoryEffort: true, motorMovement: true,
+const select = { id: true, patientId: true, type: true, templateVersion: true, assessmentDate: true, complaint: true,
+  history: true, goals: true, findings: true, limitations: true, treatmentPlan: true, measurements: true,
+  respiratoryPattern: true, respiratoryEffort: true, motorMovement: true,
   motorBalance: true, version: true, createdAt: true, author: { select: { id: true, name: true } },
   revisions: { select: assessmentRevisionSelect, orderBy: { version: 'asc' as const } } } satisfies Prisma.AssessmentSelect;
 type AssessmentRecord = Prisma.AssessmentGetPayload<{ select: typeof select }>;
@@ -25,21 +27,32 @@ const evolutionInclude = { author: { select: { id: true, name: true } }, session
   id: true, startsAt: true, endsAt: true, timeZone: true, status: true, professional: { select: { id: true, name: true } },
 } }, revisions: { select: evolutionRevisionSelect, orderBy: { version: 'asc' as const } } } satisfies Prisma.EvolutionInclude;
 
+function normalizeMeasurements(value: Prisma.JsonValue | null): AssessmentMeasurement[] {
+  return Array.isArray(value) ? (value as AssessmentMeasurement[]) : [];
+}
+
 function present(record: AssessmentRecord) {
   const specific = record.type === AssessmentType.RESPIRATORY
     ? { pattern: record.respiratoryPattern, effort: record.respiratoryEffort }
     : { movement: record.motorMovement, balance: record.motorBalance };
-  return { id: record.id, patientId: record.patientId, type: record.type,
+  return { id: record.id, patientId: record.patientId, type: record.type, templateVersion: record.templateVersion,
     assessmentDate: record.assessmentDate.toISOString().slice(0, 10), complaint: record.complaint,
-    history: record.history, goals: record.goals, specific, version: record.version,
+    history: record.history, goals: record.goals, findings: record.findings, limitations: record.limitations,
+    treatmentPlan: record.treatmentPlan, measurements: normalizeMeasurements(record.measurements),
+    specific, version: record.version,
     author: record.author, createdAt: record.createdAt.toISOString(),
     revisions: record.revisions.map((rev) => ({
       id: rev.id,
       version: rev.version,
+      templateVersion: rev.templateVersion,
       assessmentDate: rev.assessmentDate.toISOString().slice(0, 10),
       complaint: rev.complaint,
       history: rev.history,
       goals: rev.goals,
+      findings: rev.findings,
+      limitations: rev.limitations,
+      treatmentPlan: rev.treatmentPlan,
+      measurements: normalizeMeasurements(rev.measurements),
       specific: record.type === AssessmentType.RESPIRATORY
         ? { pattern: rev.respiratoryPattern, effort: rev.respiratoryEffort }
         : { movement: rev.motorMovement, balance: rev.motorBalance },
@@ -107,16 +120,22 @@ export class AssessmentsService {
         return tx.assessment.create({
           data: {
             ...data,
+            measurements: data.measurements.length ? (data.measurements as Prisma.InputJsonValue) : Prisma.JsonNull,
             patientId: patientId,
             authorId: user.professionalId,
             version: 1,
             revisions: {
               create: {
                 version: 1,
+                templateVersion: data.templateVersion,
                 assessmentDate: data.assessmentDate,
                 complaint: data.complaint,
                 history: data.history,
                 goals: data.goals,
+                findings: data.findings,
+                limitations: data.limitations,
+                treatmentPlan: data.treatmentPlan,
+                measurements: data.measurements.length ? (data.measurements as Prisma.InputJsonValue) : Prisma.JsonNull,
                 respiratoryPattern: data.respiratoryPattern,
                 respiratoryEffort: data.respiratoryEffort,
                 motorMovement: data.motorMovement,
@@ -161,10 +180,15 @@ export class AssessmentsService {
             data: {
               assessmentId: existing.id,
               version: 1,
+              templateVersion: existing.templateVersion,
               assessmentDate: existing.assessmentDate,
               complaint: existing.complaint,
               history: existing.history,
               goals: existing.goals,
+              findings: existing.findings,
+              limitations: existing.limitations,
+              treatmentPlan: existing.treatmentPlan,
+              measurements: existing.measurements === null ? Prisma.JsonNull : (existing.measurements as Prisma.InputJsonValue),
               respiratoryPattern: existing.respiratoryPattern,
               respiratoryEffort: existing.respiratoryEffort,
               motorMovement: existing.motorMovement,
@@ -176,14 +200,20 @@ export class AssessmentsService {
           });
         }
         const nextVersion = existing.version + 1;
+        const measurementsJson = data.measurements.length ? (data.measurements as Prisma.InputJsonValue) : Prisma.JsonNull;
         await tx.assessmentRevision.create({
           data: {
             assessmentId: existing.id,
             version: nextVersion,
+            templateVersion: data.templateVersion,
             assessmentDate: data.assessmentDate,
             complaint: data.complaint,
             history: data.history,
             goals: data.goals,
+            findings: data.findings,
+            limitations: data.limitations,
+            treatmentPlan: data.treatmentPlan,
+            measurements: measurementsJson,
             respiratoryPattern: data.respiratoryPattern,
             respiratoryEffort: data.respiratoryEffort,
             motorMovement: data.motorMovement,
@@ -195,10 +225,15 @@ export class AssessmentsService {
         return tx.assessment.update({
           where: { id: existing.id },
           data: {
+            templateVersion: data.templateVersion,
             assessmentDate: data.assessmentDate,
             complaint: data.complaint,
             history: data.history,
             goals: data.goals,
+            findings: data.findings,
+            limitations: data.limitations,
+            treatmentPlan: data.treatmentPlan,
+            measurements: measurementsJson,
             respiratoryPattern: data.respiratoryPattern,
             respiratoryEffort: data.respiratoryEffort,
             motorMovement: data.motorMovement,
