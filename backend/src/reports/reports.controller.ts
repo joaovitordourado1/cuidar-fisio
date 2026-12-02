@@ -37,6 +37,26 @@ export class OperationalReportsController {
 
   @ApiOperation({
     summary:
+      'Consultar histórico completo e paginado de sessões do paciente por período e status, independente da agenda',
+  })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'fromDate', required: false, type: String, description: 'Data inicial YYYY-MM-DD' })
+  @ApiQuery({ name: 'toDate', required: false, type: String, description: 'Data final YYYY-MM-DD' })
+  @ApiQuery({ name: 'date', required: false, type: String, description: 'Dia único YYYY-MM-DD' })
+  @ApiQuery({ name: 'status', required: false, enum: ['CONFIRMED', 'COMPLETED', 'MISSED', 'CANCELLED'] })
+  @Get('patients/:patientId/sessions')
+  @Header('Cache-Control', 'no-store')
+  listPatientSessions(
+    @Param('patientId') patientId: string,
+    @Req() request: AuthenticatedRequest,
+    @Query() query: unknown,
+  ) {
+    return this.reports.listPatientSessions(patientId, request.user, query);
+  }
+
+  @ApiOperation({
+    summary:
       'Consultar resumo semanal operacional (realizados, faltas e desmarcações), respeitando o escopo da profissional e sem valores financeiros',
   })
   @ApiQuery({ name: 'week', required: false, type: String, description: 'Data de referência YYYY-MM-DD' })

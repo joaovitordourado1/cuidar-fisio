@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { hasUuidFormat } from '../validation/fields';
 import {
   parseMonthlySummaryQuery,
+  parsePatientSessionsQuery,
   parseWeeklySummaryQuery,
   parsePagination,
 } from './reports.validation';
@@ -27,6 +28,23 @@ export interface SerializedPatientAttendanceItem {
     name: string;
   };
   packageId: string | null;
+}
+
+export interface SerializedPatientSessionItem {
+  sessionId: string;
+  patientId: string;
+  sessionDate: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  status: 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED';
+  serviceLocation: 'CLINIC' | 'HOME' | null;
+  professional: {
+    id: string;
+    name: string;
+  };
+  packageId: string | null;
+  consumptionReason: 'COMPLETED_ATTENDANCE' | 'UNNOTIFIED_HEALTH_PLAN_ABSENCE' | null;
 }
 
 export interface WeeklyOperationalSummary {
@@ -167,6 +185,106 @@ export class OperationalReportsService {
       patientId: patient.id,
       patientName: patient.name,
       totalCompleted,
+      items: pageItems,
+      page,
+      limit,
+      hasMore: records.length > limit,
+    };
+  }
+
+  /**
+   * Histórico completo paginado de atendimentos do paciente, independente da janela da agenda.
+   * Aceita filtros opcionais por período (fromDate/toDate/date) e status.
+   */
+  async listPatientSessions(
+    patientId: string,
+    user: CurrentUser,
+    rawQuery: unknown,
+  ): Promise<{
+    patientId: string;
+    patientName: string;
+    totalSessions: number;
+    items: SerializedPatientSessionItem[];
+    page: number;
+    limit: number;
+    hasMore: boolean;
+  }> {
+    if (!hasUuidFormat(patientId)) {
+      throw this.patientNotFound();
+    }
+    const query =
+      rawQuery && typeof rawQuery === 'object' && !Array.isArray(rawQuery)
+        ? (rawQuery as Record<string, unknown>)
+        : {};
+    const { page, limit, fromInstant, toInstant, status } = parsePatientSessionsQuery(query);
+
+    const patient = await this.prisma.patient.findFirst({
+      where: {
+        id: patientId,
+        ...(user.role === Role.PARTNER
+          ? {
+              sessions: {
+                some: {
+                  professionalId: user.professionalId,
+                  status: { not: StateAppointment.CANCELLED },
+                },
+              },
+            }
+          : {}),
+      },
+      select: { id: true, name: true },
+    });
+
+    if (!patient) {
+      throw this.patientNotFound();
+    }
+
+    const sessionFilter: Prisma.SessionWhereInput = {
+      patientId,
+      ...(user.role === Role.PARTNER ? { professionalId: user.professionalId } : {}),
+      ...(status ? { status } : {}),
+      ...(fromInstant || toInstant
+        ? {
+            startsAt: {
+              ...(fromInstant ? { gte: fromInstant } : {}),
+              ...(toInstant ? { lt: toInstant } : {}),
+            },
+          }
+        : {}),
+    };
+
+    const [totalSessions, records] = await Promise.all([
+      this.prisma.session.count({ where: sessionFilter }),
+      this.prisma.session.findMany({
+        where: sessionFilter,
+        include: {
+          professional: { select: { id: true, name: true } },
+          consumption: { select: { reason: true } },
+        },
+        orderBy: [{ startsAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit + 1,
+      }),
+    ]);
+
+    const pageItems: SerializedPatientSessionItem[] = records.slice(0, limit).map((session) => ({
+      sessionId: session.id,
+      patientId: session.patientId,
+      sessionDate: formatSessionLocalDate(session.startsAt, session.timeZone),
+      startsAt: session.startsAt.toISOString(),
+      endsAt: session.endsAt.toISOString(),
+      timeZone: session.timeZone,
+      status: session.status,
+      serviceLocation: session.serviceLocation ?? null,
+      professional: session.professional,
+      packageId: session.packageId,
+      consumptionReason: session.consumption?.reason ?? null,
+    }));
+
+    return {
+      patientId: patient.id,
+      patientName: patient.name,
+      totalSessions,
       items: pageItems,
       page,
       limit,

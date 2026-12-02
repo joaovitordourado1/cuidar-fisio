@@ -542,7 +542,7 @@ export function CuidarApp() {
               setPackages((previous) => [newLocal, ...previous]);
               showToast('Pacote criado em modo demonstração.');
             }}
-            onLoadHistoryAttendance={async (patientId, pageNumber, fromDate) => {
+            onLoadHistoryAttendance={async (patientId, pageNumber, fromDate, toDate) => {
               if (token && apiOnline) {
                 return agendaApi.listHistoryAttendancePatient(
                   token,
@@ -550,6 +550,7 @@ export function CuidarApp() {
                   pageNumber,
                   10,
                   fromDate,
+                  toDate,
                 );
               }
               return null;
