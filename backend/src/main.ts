@@ -17,9 +17,15 @@ async function bootstrap() {
   if (process.env.NODE_ENV !== 'production') {
     const configuration = new DocumentBuilder()
       .setTitle('Cuidar Fisio')
-      .setDescription('Execute o login e cole o accessToken em Authorize para testar as rotas privadas.')
+      .setDescription(
+        'Autentique com username e password em POST /api/v1/auth/login e cole o token JWT retornado em Authorize.',
+      )
       .setVersion('1')
-      .addBearerAuth()
+      .addBearerAuth({
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+      })
       .build();
     SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, configuration), {
       jsonDocumentUrl: 'api/docs-json',

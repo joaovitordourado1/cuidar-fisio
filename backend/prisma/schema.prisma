@@ -90,7 +90,8 @@ model Professional {
 
 model Account {
   id             String        @id @default(uuid()) @db.Uuid
-  email          String        @unique
+  username       String        @unique
+  email          String?       @unique
   passwordHash   String
   active         Boolean       @default(true)
   professionalId String        @unique @db.Uuid

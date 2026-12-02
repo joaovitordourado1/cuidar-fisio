@@ -29,6 +29,7 @@ import { AppShell, SectionNavigation } from './layout/AppShell';
 import { AgendaView } from './agenda/AgendaView';
 import { AuthModal } from './access/AuthModal';
 import { LoginScreen } from './access/LoginScreen';
+import { getJwtRemainingMs } from '../lib/jwt';
 import { PatientsWorkspace } from './workspaces/PatientsWorkspace';
 import type { ClinicalPatient } from '../types/clinical';
 import { MedicalRecordsWorkspace } from './workspaces/MedicalRecordsWorkspace';
@@ -152,10 +153,10 @@ export function CuidarApp() {
   );
 
   const loginToApi = useCallback(
-    async (email: string, password: string) => {
+    async (username: string, password: string) => {
       const generation = ++loginGeneration.current;
       const loginStartedAt = Date.now();
-      const loginRes = await agendaApi.login(email, password);
+      const loginRes = await agendaApi.login(username, password);
       const sameAccount = apiOnline && loginRes.professional.id === userCurrent.id;
       const appliedFilter = sameAccount && loginRes.professional.role === 'ADMIN' ? professionalFilter : '';
       const appliedDate = sameAccount ? dataSelected : initialSelectedDate();
@@ -196,10 +197,11 @@ export function CuidarApp() {
         setAssessments({});
         setEvolutions([]);
       }
+      const remainingMs = getJwtRemainingMs(loginRes.accessToken, loginRes.expiresIn);
       setPatientsFromApi(patientsResponse.items);
       setPackages(packagesResponse.items);
       setToken(loginRes.accessToken);
-      setSessionDeadline(loginStartedAt + loginRes.expiresIn * 1000);
+      setSessionDeadline(Math.min(loginStartedAt + loginRes.expiresIn * 1000, Date.now() + remainingMs));
       setSessionLocked(false);
       setUserCurrent(loginRes.professional);
       setApiOnline(true);
@@ -640,9 +642,10 @@ export function CuidarApp() {
         <AuthModal
           userCurrent={userCurrent}
           apiAvailable={apiOnline}
+          tokenExpiresAt={sessionDeadline}
           onClose={() => setModalAuthOpen(false)}
-          onLogin={async (email, password) => {
-            await loginToApi(email, password);
+          onLogin={async (username, password) => {
+            await loginToApi(username, password);
           }}
           onLogout={async () => {
             if (token) {

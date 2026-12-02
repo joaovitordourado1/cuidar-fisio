@@ -1,15 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
 
-async function loginAs(page: Page, email: string) {
+async function loginAs(page: Page, username: string) {
   await page.goto('/');
-  await page.getByLabel('E-mail').fill(email);
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Nome de usuário').fill(username);
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('button', { name: /Agenda/ })).toBeVisible();
 }
 
 test('jornada financeira manual completa (título, liquidação parcial, estorno auditado) e isolamento por perfil', async ({ page }) => {
-  await loginAs(page, 'admin-e2e@example.test');
+  await loginAs(page, 'admin-e2e');
   await page.getByRole('button', { name: /Financeiro/ }).click();
   await expect(page.getByText(/Valores operacionais reais da API/)).toBeVisible();
 
@@ -43,7 +43,7 @@ test('jornada financeira manual completa (título, liquidação parcial, estorno
   // Parceira não vê Financeiro na interface
   await page.getByRole('button', { name: 'Role de acesso' }).click();
   await page.getByRole('button', { name: 'Encerrar sessão' }).click();
-  await loginAs(page, 'partner-e2e@example.test');
+  await loginAs(page, 'partner-e2e');
   await expect(page.getByRole('button', { name: /Financeiro/ })).toHaveCount(0);
 
   // Parceira acessa Prontuários e vê o painel de pendências de evolução no seu escopo

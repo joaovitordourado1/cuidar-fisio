@@ -61,12 +61,14 @@ export const INITIAL_DEMO_PATIENTS: DemoPatient[] = [
 export const DEMO_ADMIN: AuthProfessional = {
   id: '11111111-1111-4111-8111-111111111111',
   name: 'Profissional Demo',
+  username: 'admin',
   role: 'ADMIN',
 };
 
 export const DEMO_PARTNER: AuthProfessional = {
   id: '22222222-2222-4222-8222-222222222222',
   name: 'Parceira Demo',
+  username: 'parceira',
   role: 'PARTNER',
 };
 

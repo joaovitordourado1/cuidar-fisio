@@ -17,6 +17,7 @@ const { AppModule } = require('../dist/app.module');
 const { PrismaService } = require('../dist/prisma/prisma.service');
 const { AgendaRulesService } = require('../dist/agenda/agenda-rules.service');
 const { AgendaConflictsService } = require('../dist/agenda/agenda-conflicts.service');
+const { extendTestJwt } = require('./test-jwt.cjs');
 
 test('frequência e status (US07): distingue os 4 status, registra autoria da mudança, protege escopo e retorna na consulta', async (t) => {
   const initialTime = Date.parse('2026-12-01T12:00:00Z');
@@ -36,7 +37,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
   const patientId = generateUuid();
   const futureDate = (day, timeHHMM) => `2028-12-${day}T${timeHHMM}:00-03:00`;
 
-  const addressEmail = (role) => `${role}-status-${suffix}@example.test`;
+  const username = (role) => `${role}_st_${suffix.slice(0, 12)}`;
   const request = async (path, { method: method = 'GET', token, body: body } = {}) => {
     const response = await fetch(addressBase + path, {
       method: method,
@@ -65,20 +66,30 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
     });
     await prisma.account.createMany({
       data: [
-        { email: addressEmail('admin'), passwordHash: hashPassword, professionalId: adminId },
-        { email: addressEmail('parceira-a'), passwordHash: hashPassword, professionalId: idPartnerA },
-        { email: addressEmail('parceira-b'), passwordHash: hashPassword, professionalId: idPartnerB },
+        { username: username('admin'), passwordHash: hashPassword, professionalId: adminId },
+        { username: username('parceira_a'), passwordHash: hashPassword, professionalId: idPartnerA },
+        { username: username('parceira_b'), passwordHash: hashPassword, professionalId: idPartnerB },
       ],
     });
     await prisma.patient.create({
       data: { id: patientId, name: 'Paciente Frequência' },
     });
 
-    adminToken = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('admin'), password: password } })).data.accessToken;
-    tokenPartnerA = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('parceira-a'), password: password } })).data.accessToken;
-    tokenPartnerB = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('parceira-b'), password: password } })).data.accessToken;
-    // As sessões de teste permanecem válidas enquanto o relógio avança entre agendamento e atendimento.
-    await prisma.authSession.updateMany({ where: { account: { professionalId: { in: [adminId, idPartnerA, idPartnerB] } } }, data: { expiresAt: new Date('2099-01-01T00:00:00Z') } });
+    adminToken = await extendTestJwt(
+      app,
+      prisma,
+      (await request('/auth/login', { method: 'POST', body: { username: username('admin'), password: password } })).data.accessToken,
+    );
+    tokenPartnerA = await extendTestJwt(
+      app,
+      prisma,
+      (await request('/auth/login', { method: 'POST', body: { username: username('parceira_a'), password: password } })).data.accessToken,
+    );
+    tokenPartnerB = await extendTestJwt(
+      app,
+      prisma,
+      (await request('/auth/login', { method: 'POST', body: { username: username('parceira_b'), password: password } })).data.accessToken,
+    );
 
     await t.test('cria sessões iniciando como CONFIRMED com registro de quem criou', async () => {
       const appointmentPartner = await request('/sessions', {
