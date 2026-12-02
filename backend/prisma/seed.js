@@ -9,12 +9,42 @@ async function inserirDadosFicticios() {
     throw new Error('O seed de demonstração só pode ser usado no banco local cuidar_demo.');
   }
   // IDs e nomes fictícios e estáveis para documentação e testes locais.
-  await prisma.professional.upsert({ where: { id: '11111111-1111-4111-8111-111111111111' }, update: {}, create: { id: '11111111-1111-4111-8111-111111111111', name: 'Profissional Demo', role: 'ADMIN' } });
+  await prisma.professional.upsert({ where: { id: '11111111-1111-4111-8111-111111111111' }, update: {}, create: { id: '11111111-1111-4111-8111-111111111111', name: 'Admin Sistema', role: 'ADMIN' } });
+  await prisma.professional.upsert({ where: { id: '11111111-1111-4111-8111-111111111112' }, update: {}, create: { id: '11111111-1111-4111-8111-111111111112', name: 'Paula (Clínica)', role: 'USER' } });
   await prisma.professional.upsert({ where: { id: '22222222-2222-4222-8222-222222222222' }, update: {}, create: { id: '22222222-2222-4222-8222-222222222222', name: 'Parceira Demo', role: 'PARTNER' } });
   const hashAdministradora = await argon2.hash('CuidarDemo123!', { type: argon2.argon2id });
+  const hashResponsavel = await argon2.hash('CuidarDemo123!', { type: argon2.argon2id });
   const hashParceira = await argon2.hash('CuidarDemo123!', { type: argon2.argon2id });
-  await prisma.account.upsert({ where: { email: 'admin@example.test' }, update: {}, create: { email: 'admin@example.test', passwordHash: hashAdministradora, professionalId: '11111111-1111-4111-8111-111111111111' } });
-  await prisma.account.upsert({ where: { email: 'parceira@example.test' }, update: {}, create: { email: 'parceira@example.test', passwordHash: hashParceira, professionalId: '22222222-2222-4222-8222-222222222222' } });
+  await prisma.account.upsert({
+    where: { professionalId: '11111111-1111-4111-8111-111111111111' },
+    update: {},
+    create: {
+      username: 'admin',
+      email: 'admin@example.test',
+      passwordHash: hashAdministradora,
+      professionalId: '11111111-1111-4111-8111-111111111111',
+    },
+  });
+  await prisma.account.upsert({
+    where: { professionalId: '11111111-1111-4111-8111-111111111112' },
+    update: {},
+    create: {
+      username: 'paula',
+      email: 'paula@example.test',
+      passwordHash: hashResponsavel,
+      professionalId: '11111111-1111-4111-8111-111111111112',
+    },
+  });
+  await prisma.account.upsert({
+    where: { professionalId: '22222222-2222-4222-8222-222222222222' },
+    update: {},
+    create: {
+      username: 'parceira',
+      email: 'parceira@example.test',
+      passwordHash: hashParceira,
+      professionalId: '22222222-2222-4222-8222-222222222222',
+    },
+  });
   await prisma.patient.upsert({ where: { id: '33333333-3333-4333-8333-333333333333' }, update: {}, create: { id: '33333333-3333-4333-8333-333333333333', name: 'Paciente Exemplo', birthDate: new Date('1990-01-01T00:00:00.000Z'), cpf: '00000000191', phone: '85900000000', address: 'Rua Fictícia, 100', guardian: null } });
   await prisma.package.upsert({ where: { id: '44444444-4444-4444-8444-444444444444' }, update: {}, create: { id: '44444444-4444-4444-8444-444444444444', patientId: '33333333-3333-4333-8333-333333333333', totalSessions: 10 } });
   await prisma.session.upsert({ where: { id: '55555555-5555-4555-8555-555555555555' }, update: {}, create: { id: '55555555-5555-4555-8555-555555555555', patientId: '33333333-3333-4333-8333-333333333333', professionalId: '11111111-1111-4111-8111-111111111111', packageId: '44444444-4444-4444-8444-444444444444', startsAt: new Date('2026-12-01T20:20:00.000Z'), endsAt: new Date('2026-12-01T20:50:00.000Z'), timeZone: 'America/Fortaleza', status: 'CONFIRMED' } });

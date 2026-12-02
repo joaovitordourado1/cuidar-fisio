@@ -29,6 +29,8 @@ import { AppShell, SectionNavigation } from './layout/AppShell';
 import { AgendaView } from './agenda/AgendaView';
 import { AuthModal } from './access/AuthModal';
 import { LoginScreen } from './access/LoginScreen';
+import { getJwtRemainingMs } from '../lib/jwt';
+import { getManageableRoles, isClinicManager } from '../lib/roles';
 import { PatientsWorkspace } from './workspaces/PatientsWorkspace';
 import type { ClinicalPatient } from '../types/clinical';
 import { MedicalRecordsWorkspace } from './workspaces/MedicalRecordsWorkspace';
@@ -36,9 +38,12 @@ import { FinanceWorkspace } from './workspaces/FinanceWorkspace';
 import { ConnectedFinanceWorkspace } from './workspaces/ConnectedFinanceWorkspace';
 import { ReportsWorkspace } from './workspaces/ReportsWorkspace';
 import { SettingsWorkspace } from './workspaces/SettingsWorkspace';
+import { UsersWorkspace } from './workspaces/UsersWorkspace';
+import type { ManagedUserApi } from '../types/agenda';
 import type { DemoPatient, DemoAssessment, DemoEvolution } from '../types/demo';
 import {
   DEMO_ADMIN,
+  DEMO_USER,
   DEMO_PARTNER,
   INITIAL_PROFESSIONALS,
   INITIAL_SESSIONS,
@@ -94,6 +99,35 @@ export function CuidarApp() {
     useState<ProfessionalCatalogItem[]>(INITIAL_PROFESSIONALS);
   const [assessments, setAssessments] = useState<Record<string, DemoAssessment>>({});
   const [evolutions, setEvolutions] = useState<DemoEvolution[]>([]);
+  const [demoUsers, setDemoUsers] = useState<ManagedUserApi[]>([
+    {
+      id: 'demo-acc-admin',
+      professionalId: DEMO_ADMIN.id,
+      name: DEMO_ADMIN.name,
+      username: DEMO_ADMIN.username || 'admin',
+      email: 'admin@example.test',
+      role: 'ADMIN',
+      active: true,
+    },
+    {
+      id: 'demo-acc-user',
+      professionalId: DEMO_USER.id,
+      name: DEMO_USER.name,
+      username: DEMO_USER.username || 'paula',
+      email: 'paula@example.test',
+      role: 'USER',
+      active: true,
+    },
+    {
+      id: 'demo-acc-partner',
+      professionalId: DEMO_PARTNER.id,
+      name: DEMO_PARTNER.name,
+      username: DEMO_PARTNER.username || 'parceira',
+      email: 'parceira@example.test',
+      role: 'PARTNER',
+      active: true,
+    },
+  ]);
 
   useEffect(() => onSessionExpired((expiredToken) => {
     if (activeToken.current !== expiredToken) return;
@@ -152,12 +186,13 @@ export function CuidarApp() {
   );
 
   const loginToApi = useCallback(
-    async (email: string, password: string) => {
+    async (username: string, password: string) => {
       const generation = ++loginGeneration.current;
       const loginStartedAt = Date.now();
-      const loginRes = await agendaApi.login(email, password);
+      const loginRes = await agendaApi.login(username, password);
       const sameAccount = apiOnline && loginRes.professional.id === userCurrent.id;
-      const appliedFilter = sameAccount && loginRes.professional.role === 'ADMIN' ? professionalFilter : '';
+      const appliedFilter =
+        sameAccount && isClinicManager(loginRes.professional.role) ? professionalFilter : '';
       const appliedDate = sameAccount ? dataSelected : initialSelectedDate();
       let patientsResponse, professionalsResponse, packagesResponse, weekResponse;
       try {
@@ -176,7 +211,8 @@ export function CuidarApp() {
       const previousToken = activeToken.current;
       activeToken.current = loginRes.accessToken;
       if (previousToken && previousToken !== loginRes.accessToken) expireSession(previousToken);
-      const selectedFilter = sameAccount && loginRes.professional.role === 'ADMIN' ? professionalFilterRef.current : '';
+      const selectedFilter =
+        sameAccount && isClinicManager(loginRes.professional.role) ? professionalFilterRef.current : '';
       const selectedDate = sameAccount ? selectedDateRef.current : appliedDate;
       const needsWeekRefresh = selectedFilter !== appliedFilter || selectedDate !== appliedDate;
       agendaRequest.current++;
@@ -184,7 +220,12 @@ export function CuidarApp() {
       professionalFilterRef.current = selectedFilter;
       selectedDateRef.current = selectedDate;
       setFilterProfessional(selectedFilter);
-      if (loginRes.professional.role === 'PARTNER' && sectionActive === 'Financeiro') setSectionActive('Agenda');
+      if (
+        loginRes.professional.role === 'PARTNER' &&
+        (sectionActive === 'Financeiro' || sectionActive === 'Usuários')
+      ) {
+        setSectionActive('Agenda');
+      }
       if (!sameAccount) {
         clinicalDrafts.current = new Map();
         setRefreshWarning(null);
@@ -196,10 +237,11 @@ export function CuidarApp() {
         setAssessments({});
         setEvolutions([]);
       }
+      const remainingMs = getJwtRemainingMs(loginRes.accessToken, loginRes.expiresIn);
       setPatientsFromApi(patientsResponse.items);
       setPackages(packagesResponse.items);
       setToken(loginRes.accessToken);
-      setSessionDeadline(loginStartedAt + loginRes.expiresIn * 1000);
+      setSessionDeadline(Math.min(loginStartedAt + loginRes.expiresIn * 1000, Date.now() + remainingMs));
       setSessionLocked(false);
       setUserCurrent(loginRes.professional);
       setApiOnline(true);
@@ -327,7 +369,7 @@ export function CuidarApp() {
     const target = sessions.find((item) => item.id === sessionId);
     if (!target) throw new Error('Atendimento não encontrado.');
     if (userCurrent.role === 'PARTNER' && target.professionalId !== userCurrent.id) throw new Error('Acesso negado.');
-    if (target.status !== 'CONFIRMED' && userCurrent.role !== 'ADMIN') throw new Error('Apenas a administradora pode corrigir atendimentos encerrados.');
+    if (target.status !== 'CONFIRMED' && !isClinicManager(userCurrent.role)) throw new Error('Apenas a administradora pode corrigir atendimentos encerrados.');
     if (target.status !== 'CONFIRMED' && !reason.trim()) throw new Error('Informe a justificativa da correção.');
     if (target.packageId === packageId) return;
     const updated = updateLocalPackageConsumption(packages, target, target.status, packageId, userCurrent);
@@ -346,12 +388,13 @@ export function CuidarApp() {
   };
 
   const toggleRoleDemo = (role: Role) => {
-    const nextUser = role === 'ADMIN' ? DEMO_ADMIN : DEMO_PARTNER;
+    const nextUser =
+      role === 'ADMIN' ? DEMO_ADMIN : role === 'USER' ? DEMO_USER : DEMO_PARTNER;
     setUserCurrent(nextUser);
     if (role === 'PARTNER') {
       professionalFilterRef.current = '';
       setFilterProfessional('');
-      if (sectionActive === 'Financeiro') {
+      if (sectionActive === 'Financeiro' || sectionActive === 'Usuários') {
         setSectionActive('Agenda');
       }
     }
@@ -602,7 +645,7 @@ export function CuidarApp() {
           />
         )}
 
-        {sectionActive === 'Financeiro' && userCurrent.role === 'ADMIN' && (
+        {sectionActive === 'Financeiro' && isClinicManager(userCurrent.role) && (
           apiOnline && token ? (
             <ConnectedFinanceWorkspace
               token={token}
@@ -611,6 +654,75 @@ export function CuidarApp() {
               packages={packages}
             />
           ) : <FinanceWorkspace ledger={INITIAL_ENTRIES} patients={patients} />
+        )}
+
+        {sectionActive === 'Usuários' && isClinicManager(userCurrent.role) && (
+          <UsersWorkspace
+            currentUserId={userCurrent.id}
+            userRole={userCurrent.role}
+            apiOnline={apiOnline}
+            onLoadUsers={async () => {
+              if (token && apiOnline) {
+                return agendaApi.listUsers(token);
+              }
+              const manageable = getManageableRoles(userCurrent.role);
+              return {
+                items: demoUsers.filter((u) => manageable.includes(u.role)),
+                allowedRolesToCreate: manageable,
+              };
+            }}
+            onCreateUser={async (payload) => {
+              if (token && apiOnline) {
+                const created = await agendaApi.createUser(token, payload);
+                agendaApi
+                  .listProfessionals(token)
+                  .then((res) => setProfessionals(res.items))
+                  .catch(() => undefined);
+                showToast(`Usuário @${created.username} criado com sucesso.`);
+                return created;
+              }
+              const newLocalUser: ManagedUserApi = {
+                id: generateLocalId(),
+                professionalId: generateLocalId(),
+                name: payload.name.trim(),
+                username: payload.username.trim().toLowerCase(),
+                email: payload.email?.trim() || null,
+                role: payload.role,
+                active: true,
+              };
+              setDemoUsers((prev) => [...prev, newLocalUser]);
+              showToast(`Usuário @${newLocalUser.username} criado (modo demonstração).`);
+              return newLocalUser;
+            }}
+            onToggleUserStatus={async (userId, active) => {
+              if (token && apiOnline) {
+                const updated = await agendaApi.updateUserStatus(token, userId, active);
+                showToast(
+                  active
+                    ? `Conta @${updated.username} reativada.`
+                    : `Conta @${updated.username} desativada e sessões revogadas.`,
+                );
+                return updated;
+              }
+              let updatedLocal: ManagedUserApi | undefined;
+              setDemoUsers((prev) =>
+                prev.map((item) => {
+                  if (item.id === userId) {
+                    updatedLocal = { ...item, active };
+                    return updatedLocal;
+                  }
+                  return item;
+                }),
+              );
+              if (!updatedLocal) throw new Error('Usuário não encontrado.');
+              showToast(
+                active
+                  ? `Conta @${updatedLocal.username} reativada.`
+                  : `Conta @${updatedLocal.username} desativada.`,
+              );
+              return updatedLocal;
+            }}
+          />
         )}
 
         {sectionActive === 'Relatórios' && (
@@ -640,9 +752,10 @@ export function CuidarApp() {
         <AuthModal
           userCurrent={userCurrent}
           apiAvailable={apiOnline}
+          tokenExpiresAt={sessionDeadline}
           onClose={() => setModalAuthOpen(false)}
-          onLogin={async (email, password) => {
-            await loginToApi(email, password);
+          onLogin={async (username, password) => {
+            await loginToApi(username, password);
           }}
           onLogout={async () => {
             if (token) {

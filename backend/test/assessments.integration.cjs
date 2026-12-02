@@ -22,7 +22,7 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
   const visitIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
   const suffix = randomUUID();
   const password = 'SenhaFicticia123!';
-  const credentials = (role) => ({ email: `${role}-${suffix}@example.test`, password });
+  const credentials = (role) => ({ username: `${role}_ass_${suffix.slice(0, 12)}`, password });
   let adminToken, partnerToken;
   const respiratory = { type: 'RESPIRATORY', assessmentDate: '2026-01-20', complaint: 'Queixa respiratória fictícia', history: 'Histórico fictício', goals: 'Objetivo fictício', specific: { pattern: 'Padrão fictício', effort: 'Esforço fictício' } };
   const motor = { type: 'MOTOR', assessmentDate: '2026-01-10', complaint: 'Queixa motora fictícia', specific: { movement: 'Movimento fictício', balance: 'Equilíbrio fictício' } };
@@ -59,8 +59,8 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
       { id: professionalIds[2], name: 'Outra Profissional Fictícia', role: 'PARTNER' },
     ] });
     await prisma.account.createMany({ data: [
-      { email: credentials('admin').email, passwordHash, professionalId: professionalIds[0] },
-      { email: credentials('partner').email, passwordHash, professionalId: professionalIds[1] },
+      { username: credentials('admin').username, passwordHash, professionalId: professionalIds[0] },
+      { username: credentials('partner').username, passwordHash, professionalId: professionalIds[1] },
     ] });
     await prisma.patient.createMany({ data: patientIds.map((id) => ({ id, name: 'Paciente Fictício' })) });
     await prisma.patient.update({ where: { id: patientIds[0] }, data: { birthDate: new Date('1990-01-01T00:00:00Z') } });

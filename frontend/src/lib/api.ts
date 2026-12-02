@@ -26,6 +26,9 @@ import type {
   ApiPatientSessionsResponse,
   ApiWeeklyOperationalSummary,
   ApiMonthlyOperationalSummary,
+  ManagedUsersResponse,
+  ManagedUserApi,
+  CreateUserInput,
 } from '../types/agenda';
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3333/api/v1').replace(/\/$/, '');
@@ -102,10 +105,10 @@ async function requestJson<T>(
 export const agendaApi = {
   baseUrl: API_BASE_URL,
 
-  login(email: string, password: string): Promise<LoginResponse> {
+  login(username: string, password: string): Promise<LoginResponse> {
     return requestJson<LoginResponse>('/auth/login', {
       method: 'POST',
-      body: { email, password: password },
+      body: { username: username.trim(), password },
     });
   },
 
@@ -115,6 +118,32 @@ export const agendaApi = {
 
   logout(token: string): Promise<void> {
     return requestJson<void>('/auth/logout', { method: 'POST', token });
+  },
+
+  listUsers(token: string): Promise<ManagedUsersResponse> {
+    return requestJson<ManagedUsersResponse>('/users', { token });
+  },
+
+  createUser(token: string, payload: CreateUserInput): Promise<ManagedUserApi> {
+    return requestJson<ManagedUserApi>('/users', {
+      method: 'POST',
+      token,
+      body: {
+        name: payload.name.trim(),
+        username: payload.username.trim(),
+        password: payload.password,
+        role: payload.role,
+        ...(payload.email?.trim() ? { email: payload.email.trim() } : {}),
+      },
+    });
+  },
+
+  updateUserStatus(token: string, userId: string, active: boolean): Promise<ManagedUserApi> {
+    return requestJson<ManagedUserApi>(`/users/${userId}/status`, {
+      method: 'PATCH',
+      token,
+      body: { active },
+    });
   },
 
   async listPatients(token: string): Promise<{ items: PatientCatalogItem[] }> {

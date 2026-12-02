@@ -6,6 +6,7 @@ const { NestFactory } = require('@nestjs/core');
 const testUrl = process.env.DATABASE_URL_TEST;
 if (!testUrl) throw new Error('Defina DATABASE_URL_TEST para o banco local isolado cuidar_test.');
 process.env.DATABASE_URL = testUrl;
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'segredo-integracao-cuidar-fisio-32-bytes-0001';
 
 const { AppModule } = require('../dist/app.module');
 const { PrismaService } = require('../dist/prisma/prisma.service');
@@ -49,10 +50,12 @@ test('financeiro manual: títulos, liquidações parciais, estornos auditados, c
         { id: partnerId, name: 'Parceira Financeiro', role: 'PARTNER' },
       ],
     });
+    const adminUsername = `adm_fin_${suffix.slice(0, 8)}`;
+    const partnerUsername = `par_fin_${suffix.slice(0, 8)}`;
     await prisma.account.createMany({
       data: [
-        { email: `admin-fin-${suffix}@example.test`, passwordHash, professionalId: adminId, active: true },
-        { email: `partner-fin-${suffix}@example.test`, passwordHash, professionalId: partnerId, active: true },
+        { username: adminUsername, email: `admin-fin-${suffix}@example.test`, passwordHash, professionalId: adminId, active: true },
+        { username: partnerUsername, email: `partner-fin-${suffix}@example.test`, passwordHash, professionalId: partnerId, active: true },
       ],
     });
     await prisma.patient.create({ data: { id: patientId, name: 'Paciente Financeiro Fictício' } });
@@ -71,8 +74,8 @@ test('financeiro manual: títulos, liquidações parciais, estornos auditados, c
       },
     });
 
-    adminToken = (await req('/auth/login', { method: 'POST', body: { email: `admin-fin-${suffix}@example.test`, password } })).data.accessToken;
-    partnerToken = (await req('/auth/login', { method: 'POST', body: { email: `partner-fin-${suffix}@example.test`, password } })).data.accessToken;
+    adminToken = (await req('/auth/login', { method: 'POST', body: { username: adminUsername, password } })).data.accessToken;
+    partnerToken = (await req('/auth/login', { method: 'POST', body: { username: partnerUsername, password } })).data.accessToken;
 
     let receivableId;
     let clinicTransferId;

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { isClinicManager } from '../../lib/roles';
 import type {
   ApiSession,
   ApiSessionStatusChange,
@@ -230,7 +231,7 @@ export function AgendaView({
                 <option value="MISSED">Faltou</option>
                 <option value="CANCELLED">Desmarcado</option>
               </select>
-              {roleUserCurrent === 'ADMIN' && (
+              {isClinicManager(roleUserCurrent) && (
                 <select
                   aria-label="Filtrar por profissional"
                   className="pro-filter-select"
@@ -408,7 +409,7 @@ export function AgendaView({
           idUserCurrent={idUserCurrent}
           roleUserCurrent={roleUserCurrent}
           canModify={
-            roleUserCurrent === 'ADMIN' || activeSession.professionalId === idUserCurrent
+            isClinicManager(roleUserCurrent) || activeSession.professionalId === idUserCurrent
           }
           onLoadHistoryStatus={onLoadHistoryStatus}
           onClose={() => setIdSessionActive(null)}

@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 
 test('relatório da conta anterior não aparece após troca e falha de consulta', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('E-mail').fill('admin-e2e@example.test');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Nome de usuário').fill('admin-e2e');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   const loginResponse = page.waitForResponse((response) => response.url().endsWith('/auth/login'));
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   const adminToken = (await (await loginResponse).json()).accessToken as string;
@@ -23,8 +23,8 @@ test('relatório da conta anterior não aparece após troca e falha de consulta'
   const completed = page.locator('.stat').filter({ hasText: 'Realizados (semana)' }).locator('strong');
   await expect(completed).toHaveText('77');
   await page.getByRole('button', { name: 'Role de acesso' }).click();
-  await page.getByLabel('E-mail').fill('partner-e2e@example.test');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Nome de usuário').fill('partner-e2e');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar na API' }).click();
   await expect(page.getByText('Parceira E2E').first()).toBeVisible();
   await page.getByRole('button', { name: /Relatórios/ }).click();

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import type { AuthProfessional, Role } from '../../types/agenda';
+import { getRoleLabel } from '../../lib/roles';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 import { ModalDialog } from '../ui/ModalDialog';
@@ -7,45 +8,64 @@ import { ModalDialog } from '../ui/ModalDialog';
 export interface AuthModalProps {
   userCurrent: AuthProfessional;
   apiAvailable: boolean;
+  tokenExpiresAt?: number | null;
   onClose: () => void;
-  onLogin: (email: string, password: string) => Promise<void>;
+  onLogin: (username: string, password: string) => Promise<void>;
   onLogout: () => Promise<void>;
   onToggleRoleDemo: (role: Role) => void;
 }
 
 export function AuthModal({
-  userCurrent: userCurrent,
+  userCurrent,
   apiAvailable: apiOnline,
-  onClose: onClose,
-  onLogin: onLogin,
-  onLogout: onLogout,
-  onToggleRoleDemo: onToggleRoleDemo,
+  tokenExpiresAt,
+  onClose,
+  onLogin,
+  onLogout,
+  onToggleRoleDemo,
 }: AuthModalProps) {
-  const [email, setEmail] = useState(
-    userCurrent.role === 'PARTNER' ? 'parceira@example.test' : 'admin@example.test',
+  const [username, setUsername] = useState(
+    userCurrent.username || (userCurrent.role === 'PARTNER' ? 'parceira' : 'admin'),
   );
   const [password, setPassword] = useState('CuidarDemo123!');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [messageError, setMessageError] = useState('');
-  const initialValues = useRef({ email, password });
-  const dirty = email !== initialValues.current.email || password !== initialValues.current.password;
+  const initialValues = useRef({ username, password });
+  const dirty =
+    username !== initialValues.current.username || password !== initialValues.current.password;
 
-  const handleLogin = async (targetEmail = email, targetPassword = password) => {
+  const handleLogin = async (targetUsername = username, targetPassword = password) => {
+    const cleaned = targetUsername.trim();
+    if (!cleaned || !targetPassword) {
+      setMessageError('Informe nome de usuário e senha.');
+      return;
+    }
+
     setMessageError('');
     setSubmitting(true);
     try {
-      await onLogin(targetEmail, targetPassword);
+      await onLogin(cleaned, targetPassword);
       onClose();
     } catch (error) {
-      setMessageError(error instanceof Error ? error.message : 'Não foi possível autenticar na API.');
+      setMessageError(
+        error instanceof Error ? error.message : 'Não foi possível autenticar na API.',
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
+  const expiresFormatted = tokenExpiresAt
+    ? new Date(tokenExpiresAt).toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : null;
+
   return (
     <ModalDialog
-      title="Acesso e perfil da sessão"
+      title="Acesso e sessão JWT"
       onClose={onClose}
       dirty={dirty}
       busy={submitting}
@@ -67,7 +87,7 @@ export function AuthModal({
               }}
               disabled={submitting}
             >
-              Encerrar sessão API
+              Encerrar sessão
             </Button>
           )}
           <Button onClick={requestClose} disabled={submitting}>Fechar</Button>
@@ -78,12 +98,21 @@ export function AuthModal({
       )}
     >
       <div className="notice">
-        Sessão atual: <b>{userCurrent.name}</b> (
-        {userCurrent.role === 'ADMIN' ? 'Administradora' : 'Fisioterapeuta parceira'}) ·{' '}
-        {apiOnline ? 'Conectada à API NestJS (PostgreSQL)' : 'Modo demonstração local'}
+        Sessão atual: <b>{userCurrent.name}</b>
+        {userCurrent.username ? ` (@${userCurrent.username})` : ''} ·{' '}
+        {getRoleLabel(userCurrent.role)} ·{' '}
+        {apiOnline
+          ? `Autenticada via JWT${expiresFormatted ? ` (expira às ${expiresFormatted})` : ''}`
+          : 'Modo demonstração local'}
       </div>
 
-      <div className="form-grid">
+      <form
+        className="form-grid"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleLogin();
+        }}
+      >
         <FormField label="Acesso rápido (seed local)" fullWidth>
           <div className="segmented">
             <button
@@ -91,60 +120,90 @@ export function AuthModal({
               disabled={submitting}
               className={userCurrent.role === 'ADMIN' ? 'active' : ''}
               onClick={() => {
-                setEmail('admin@example.test');
+                setUsername('admin');
                 setPassword('CuidarDemo123!');
                 if (apiOnline) {
-                  void handleLogin('admin@example.test', 'CuidarDemo123!');
+                  void handleLogin('admin', 'CuidarDemo123!');
                 } else {
                   onToggleRoleDemo('ADMIN');
                   onClose();
                 }
               }}
             >
-              Administradora (admin@example.test)
+              Admin (@admin)
+            </button>
+            <button
+              type="button"
+              className={userCurrent.role === 'USER' ? 'active' : ''}
+              onClick={() => {
+                setUsername('paula');
+                setPassword('CuidarDemo123!');
+                if (apiOnline) {
+                  void handleLogin('paula', 'CuidarDemo123!');
+                } else {
+                  onToggleRoleDemo('USER');
+                  onClose();
+                }
+              }}
+            >
+              Clínica (@paula)
             </button>
             <button
               type="button"
               disabled={submitting}
               className={userCurrent.role === 'PARTNER' ? 'active' : ''}
               onClick={() => {
-                setEmail('parceira@example.test');
+                setUsername('parceira');
                 setPassword('CuidarDemo123!');
                 if (apiOnline) {
-                  void handleLogin('parceira@example.test', 'CuidarDemo123!');
+                  void handleLogin('parceira', 'CuidarDemo123!');
                 } else {
                   onToggleRoleDemo('PARTNER');
                   onClose();
                 }
               }}
             >
-              Parceira (parceira@example.test)
+              Parceira (@parceira)
             </button>
           </div>
         </FormField>
 
-        <FormField label="E-mail" htmlFor="auth-email">
+        <FormField label="Nome de usuário" htmlFor="auth-username">
           <input
-            id="auth-email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            id="auth-username"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
           />
         </FormField>
 
         <FormField label="Senha" htmlFor="auth-password">
-          <input
-            id="auth-password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <div className="password-input-wrap">
+            <input
+              id="auth-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword((visible) => !visible)}
+            >
+              {showPassword ? 'Ocultar' : 'Mostrar'}
+            </button>
+          </div>
         </FormField>
-      </div>
+      </form>
 
       <div className="form-note">
-        O token de acesso fica somente em memória no cliente React, conforme o contrato da API, sem
-        persistência em <code>localStorage</code>.
+        O token JWT (<code>Authorization: Bearer</code>) fica somente em memória no cliente React,
+        conforme o contrato de segurança da API, sem persistência em <code>localStorage</code>.
       </div>
 
       <div className="error" role="alert">

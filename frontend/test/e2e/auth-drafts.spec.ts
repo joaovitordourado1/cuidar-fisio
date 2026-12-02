@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
 async function login(page: Page, email: string) {
-  await page.getByLabel('E-mail').fill(email);
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Nome de usuário').fill(email);
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('CONECTADO À API')).toBeVisible();
 }
@@ -26,7 +26,7 @@ async function expireViaReload(page: Page) {
 
 test('rascunhos dos modelos ficam bloqueados e voltam para a mesma conta sem envio automático', async ({ page }) => {
   await page.goto('/');
-  await login(page, 'admin-e2e@example.test');
+  await login(page, 'admin-e2e');
   await openRecord(page);
   await page.getByLabel('Queixa principal').fill('Rascunho motor fictício');
   await page.getByLabel('Movimento').fill('Movimento fictício');
@@ -52,7 +52,7 @@ test('rascunhos dos modelos ficam bloqueados e voltam para a mesma conta sem env
   await expect(page.getByText('Sua sessão expirou. Entre novamente para continuar.')).toBeVisible();
   await expect(page.getByLabel('Queixa principal')).not.toBeVisible();
   await page.unroute('**/api/v1/patients/*/assessments');
-  await login(page, 'admin-e2e@example.test');
+  await login(page, 'admin-e2e');
   await expect(page.getByLabel('Modelo')).toHaveValue('RESPIRATORY');
   await expect(page.getByLabel('Queixa principal')).toHaveValue('Rascunho respiratório fictício');
   await expect(page.getByLabel('Padrão respiratório')).toHaveValue('Padrão fictício');
@@ -64,11 +64,11 @@ test('rascunhos dos modelos ficam bloqueados e voltam para a mesma conta sem env
 
 test('entrar em outra conta descarta rascunhos bloqueados', async ({ page }) => {
   await page.goto('/');
-  await login(page, 'admin-e2e@example.test');
+  await login(page, 'admin-e2e');
   await openRecord(page);
   await page.getByLabel('Queixa principal').fill('Rascunho privado fictício');
   await expireViaReload(page);
-  await login(page, 'partner-e2e@example.test');
+  await login(page, 'partner-e2e');
   await openRecord(page);
   await expect(page.getByLabel('Queixa principal')).toHaveValue('');
   await expect(page.getByText('Rascunho privado fictício')).toHaveCount(0);
@@ -76,19 +76,19 @@ test('entrar em outra conta descarta rascunhos bloqueados', async ({ page }) => 
 
 test('encerrar sessão descarta rascunhos mesmo ao entrar de novo na mesma conta', async ({ page }) => {
   await page.goto('/');
-  await login(page, 'admin-e2e@example.test');
+  await login(page, 'admin-e2e');
   await openRecord(page);
   await page.getByLabel('Queixa principal').fill('Rascunho a descartar fictício');
   await expireViaReload(page);
   await page.getByRole('button', { name: 'Encerrar sessão' }).click();
-  await login(page, 'admin-e2e@example.test');
+  await login(page, 'admin-e2e');
   await openRecord(page);
   await expect(page.getByLabel('Queixa principal')).toHaveValue('');
 });
 
 test('rascunho de evolução mantém atendimento e texto após reautenticação', async ({ page }) => {
   await page.goto('/');
-  await login(page, 'admin-e2e@example.test');
+  await login(page, 'admin-e2e');
   await openRecord(page);
   await page.getByRole('button', { name: 'Evoluções', exact: true }).click();
   await page.getByLabel('Atendimento', { exact: true }).selectOption({ index: 1 });
@@ -98,7 +98,7 @@ test('rascunho de evolução mantém atendimento e texto após reautenticação'
   await page.getByRole('button', { name: 'Evoluções', exact: true }).click();
   await expect(page.getByLabel('Evolução da sessão')).toHaveValue('Evolução em rascunho fictícia');
   await expireViaReload(page);
-  await login(page, 'admin-e2e@example.test');
+  await login(page, 'admin-e2e');
   await expect(page.getByLabel('Atendimento', { exact: true })).toHaveValue(sessionId);
   await expect(page.getByLabel('Evolução da sessão')).toHaveValue('Evolução em rascunho fictícia');
 });

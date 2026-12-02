@@ -1,0 +1,230 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+require('reflect-metadata');
+const argon2 = require('argon2');
+
+const testUrl = process.env.DATABASE_URL_TEST;
+if (!testUrl) throw new Error('Defina DATABASE_URL_TEST para o banco local isolado cuidar_test.');
+const parsed = new URL(testUrl);
+if (!['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) || parsed.pathname !== '/cuidar_test') {
+  throw new Error('Os testes exigem o banco local isolado cuidar_test.');
+}
+process.env.DATABASE_URL = testUrl;
+
+const { NestFactory } = require('@nestjs/core');
+const { AppModule } = require('../dist/app.module');
+const { PrismaService } = require('../dist/prisma/prisma.service');
+
+test('RBAC com 3 papéis (ADMIN, USER, PARTNER) e hierarquia de gestão de usuários', async (t) => {
+  const app = await NestFactory.create(AppModule, { logger: false });
+  app.setGlobalPrefix('api/v1');
+  await app.listen(0, '127.0.0.1');
+  const prisma = app.get(PrismaService);
+  const base = `http://127.0.0.1:${app.getHttpServer().address().port}/api/v1`;
+
+  const suffix = randomUUID().slice(0, 10);
+  const adminProfessionalId = randomUUID();
+  const createdProfessionalIds = [adminProfessionalId];
+  const password = 'SenhaForte123!';
+  const adminUsername = `dev_admin_${suffix}`;
+  const userUsername = `clinica_${suffix}`;
+  const partnerUsername = `parceiro_${suffix}`;
+
+  const call = async (path, { method = 'GET', token, body } = {}) => {
+    const response = await fetch(base + path, {
+      method,
+      headers: {
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: response.status, data: response.status === 204 ? null : await response.json() };
+  };
+
+  try {
+    const hash = await argon2.hash(password, { type: argon2.argon2id });
+    await prisma.professional.create({
+      data: { id: adminProfessionalId, name: 'Admin Dev Teste', role: 'ADMIN' },
+    });
+    const adminAccount = await prisma.account.create({
+      data: { username: adminUsername, passwordHash: hash, professionalId: adminProfessionalId },
+    });
+
+    const adminLogin = await call('/auth/login', {
+      method: 'POST',
+      body: { username: adminUsername, password },
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminToken = adminLogin.data.accessToken;
+
+    let userToken;
+    let partnerToken;
+    let partnerAccountId;
+
+    await t.test('ADMIN cria conta USER (responsável da clínica) e valida acesso operacional e financeiro', async () => {
+      const created = await call('/users', {
+        method: 'POST',
+        token: adminToken,
+        body: {
+          name: 'Paula Responsável',
+          username: userUsername,
+          password,
+          role: 'USER',
+          email: `paula.${suffix}@example.test`,
+        },
+      });
+      assert.equal(created.status, 201);
+      assert.equal(created.data.role, 'USER');
+      assert.equal(created.data.username, userUsername);
+      assert.equal('passwordHash' in created.data, false);
+      createdProfessionalIds.push(created.data.professionalId);
+
+      // Rejeita duplicidade de username com 409 CONFLICT
+      const duplicate = await call('/users', {
+        method: 'POST',
+        token: adminToken,
+        body: {
+          name: 'Duplicado',
+          username: userUsername,
+          password,
+          role: 'USER',
+        },
+      });
+      assert.equal(duplicate.status, 409);
+      assert.equal(duplicate.data.error.code, 'CONFLICT');
+
+      const userLogin = await call('/auth/login', {
+        method: 'POST',
+        body: { username: userUsername, password },
+      });
+      assert.equal(userLogin.status, 200);
+      assert.equal(userLogin.data.professional.role, 'USER');
+      userToken = userLogin.data.accessToken;
+
+      // USER acessa o módulo financeiro (200 = autorizado)
+      const finance = await call('/finance', { token: userToken });
+      assert.equal(finance.status, 200);
+      assert.ok(finance.data.competence && finance.data.cash);
+    });
+
+    await t.test('USER cria PARTNER, mas é bloqueada ao tentar criar USER ou ADMIN', async () => {
+      const attemptAdmin = await call('/users', {
+        method: 'POST',
+        token: userToken,
+        body: {
+          name: 'Tentativa Admin',
+          username: `try_adm_${suffix}`,
+          password,
+          role: 'ADMIN',
+        },
+      });
+      assert.equal(attemptAdmin.status, 403);
+      assert.equal(attemptAdmin.data.error.code, 'FORBIDDEN');
+
+      const attemptUser = await call('/users', {
+        method: 'POST',
+        token: userToken,
+        body: {
+          name: 'Tentativa User',
+          username: `try_usr_${suffix}`,
+          password,
+          role: 'USER',
+        },
+      });
+      assert.equal(attemptUser.status, 403);
+      assert.equal(attemptUser.data.error.code, 'FORBIDDEN');
+
+      const createdPartner = await call('/users', {
+        method: 'POST',
+        token: userToken,
+        body: {
+          name: 'Dra. Carla Parceira',
+          username: partnerUsername,
+          password,
+          role: 'PARTNER',
+        },
+      });
+      assert.equal(createdPartner.status, 201);
+      assert.equal(createdPartner.data.role, 'PARTNER');
+      assert.equal(createdPartner.data.username, partnerUsername);
+      partnerAccountId = createdPartner.data.id;
+      createdProfessionalIds.push(createdPartner.data.professionalId);
+
+      const partnerLogin = await call('/auth/login', {
+        method: 'POST',
+        body: { username: partnerUsername, password },
+      });
+      assert.equal(partnerLogin.status, 200);
+      assert.equal(partnerLogin.data.professional.role, 'PARTNER');
+      partnerToken = partnerLogin.data.accessToken;
+    });
+
+    await t.test('escopo de listagem: ADMIN vê todos os papéis; USER vê apenas PARTNER; PARTNER é bloqueado', async () => {
+      const adminList = await call('/users', { token: adminToken });
+      assert.equal(adminList.status, 200);
+      assert.deepEqual(adminList.data.allowedRolesToCreate, ['ADMIN', 'USER', 'PARTNER']);
+      assert.ok(adminList.data.items.some((u) => u.username === adminUsername));
+      assert.ok(adminList.data.items.some((u) => u.username === userUsername));
+      assert.ok(adminList.data.items.some((u) => u.username === partnerUsername));
+
+      const userList = await call('/users', { token: userToken });
+      assert.equal(userList.status, 200);
+      assert.deepEqual(userList.data.allowedRolesToCreate, ['PARTNER']);
+      assert.ok(userList.data.items.every((u) => u.role === 'PARTNER'));
+      assert.ok(userList.data.items.some((u) => u.username === partnerUsername));
+
+      const partnerList = await call('/users', { token: partnerToken });
+      assert.equal(partnerList.status, 403);
+      const partnerCreate = await call('/users', {
+        method: 'POST',
+        token: partnerToken,
+        body: {
+          name: 'Sem Permissão',
+          username: `no_perm_${suffix}`,
+          password,
+          role: 'PARTNER',
+        },
+      });
+      assert.equal(partnerCreate.status, 403);
+      assert.equal((await call('/finance', { token: partnerToken })).status, 403);
+    });
+
+    await t.test('desativação respeita hierarquia, impede autodesativação e revoga JWTs imediatamente', async () => {
+      // ADMIN não pode desativar a própria conta
+      const selfDisable = await call(`/users/${adminAccount.id}/status`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { active: false },
+      });
+      assert.equal(selfDisable.status, 400);
+
+      // USER não pode desativar ADMIN
+      const userDisableAdmin = await call(`/users/${adminAccount.id}/status`, {
+        method: 'PATCH',
+        token: userToken,
+        body: { active: false },
+      });
+      assert.equal(userDisableAdmin.status, 403);
+
+      // USER pode desativar PARTNER e o JWT do PARTNER é revogado imediatamente
+      const disablePartner = await call(`/users/${partnerAccountId}/status`, {
+        method: 'PATCH',
+        token: userToken,
+        body: { active: false },
+      });
+      assert.equal(disablePartner.status, 200);
+      assert.equal(disablePartner.data.active, false);
+      assert.equal((await call('/auth/me', { token: partnerToken })).status, 401);
+    });
+  } finally {
+    await prisma.account.deleteMany({
+      where: { professionalId: { in: createdProfessionalIds } },
+    });
+    await prisma.professional.deleteMany({
+      where: { id: { in: createdProfessionalIds } },
+    });
+    await app.close();
+  }
+});
