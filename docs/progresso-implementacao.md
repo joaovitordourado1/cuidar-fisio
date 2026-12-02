@@ -4,8 +4,8 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 
 - Base examinada: `refactor/english-naming`, commit `2dcf8ef`; `main` está em outro worktree em `1b16578`.
 - Auditoria original: 35 achados e quatro lacunas em `auditoria-funcional.md`.
-- Estado: etapas 1 a 5 integradas pelos PRs #27 a #31; achados 1–6, 9, 26, 27, 30–34 corrigidos. Etapa 6 (`fix/agenda-calendar-rules`) em andamento, ainda não integrada.
-- Próximo: abrir PR da etapa 6, acompanhar os checks e integrar antes de iniciar a etapa 7 (pacotes).
+- Estado: etapas 1 a 5 integradas pelos PRs #27 a #31; achados 1–6, 9, 26, 27, 30–34 corrigidos. Etapa 6 integrada pelo PR #33; etapa 7 (`fix/package-consumption-workflow`) em andamento.
+- Próximo: abrir PR da etapa 7, acompanhar os checks e integrar antes de iniciar a etapa 8 (prontuário e histórico).
 - Ambiente observado: Node 26.13.1; backend exige Node 22.12–22.x. PostgreSQL do Compose estava desligado. Validar com Node 22 antes de declarar checks oficiais concluídos.
 - Cada branch funcional deve registrar aqui os testes reais executados, limitações e os achados resolvidos.
 
@@ -55,3 +55,10 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 - Terceiro conjunto da etapa 6: local obrigatório clínica/domicílio em novas sessões e séries, incluído na API, demonstração e detalhes; remarcação preserva o local. Migração aditiva mantém local nulo em dados anteriores. Node 22.23.3: 55 testes de integração, 29 E2E e dois E2E focados na exibição passaram em bancos descartáveis; 14 testes unitários backend, seis unitários e 19 de componentes frontend, builds e typecheck passaram. Uma migração sobre sessão fictícia criada antes da alteração preservou o registro com local nulo. Na primeira execução da integração, duas fixtures de concorrência sem o novo campo falharam; foram corrigidas e a suíte passou integralmente. A etapa aguarda PR e checks remotos.
 
 - PR #33 aberto para integrar `fix/agenda-calendar-rules`; checks remotos pendentes.
+
+- PR #33 integrado no merge `650465b`; as execuções remotas `46784406843` e `46784414117` passaram. Criada `fix/package-consumption-workflow` sobre essa main; o worktree local da main permanece preservado.
+
+- Primeiro conjunto da etapa 7: ficha mostra todos os pacotes e consumos, identifica esgotados e deixa de apresentar o primeiro pacote como resumo de todos; criação exige inteiro de 1 a 200 também na demonstração. Node 22.23.3: 20 testes de componentes e dois E2E focados (conectado e demonstração) passaram, com PostgreSQL descartável; build e typecheck frontend passaram. O seletor inicial do novo teste de componentes foi corrigido para incluir o símbolo do botão; após isso passou. Reassociação e equivalência de consumo permanecem pendentes.
+
+- `38ceeaa`: primeiro conjunto da etapa 7 (lista e validação dos pacotes).
+- Segundo e terceiro conjuntos da etapa 7: troca ou remoção explícita de pacote em sessão confirmada; correções em sessões encerradas são exclusivas da administradora, com justificativa e histórico de autoria. Consumo é transferido ou estornado na mesma transação, com bloqueio do pacote para impedir gasto concorrente do último saldo; demonstração aplica as mesmas regras de consumo. Desvio: os dois conjuntos foram implementados juntos porque reassociação segura depende da proteção transacional do saldo. Node 22.23.3: 56 testes de integração e 33 E2E passaram em bancos descartáveis; 14 testes unitários backend, seis unitários e 21 de componentes frontend, builds e typecheck passaram. Uma primeira execução E2E não conectou ao PostgreSQL descartável (P1001); a repetição completa passou. Em testes anteriores, uma asserção de histórico com relógio congelado foi ajustada para não depender da ordem de registros com o mesmo instante e uma asserção visual foi corrigida para refletir o texto exibido. Etapa aguardando PR e checks remotos.

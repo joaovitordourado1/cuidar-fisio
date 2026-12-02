@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import type {
   ApiSession,
   ApiSessionStatusChange,
+  ApiSessionPackageChange,
+  ApiPackage,
   Role,
   SeriesEditScope,
   SessionStatus,
@@ -29,6 +31,9 @@ export interface SessionDetailModalProps {
   roleUserCurrent: Role;
   canModify: boolean;
   summaryPackage?: string;
+  packages: ApiPackage[];
+  onReassignPackage: (sessionId: string, packageId: string | null, reason: string) => Promise<void>;
+  onLoadPackageHistory: (sessionId: string) => Promise<ApiSessionPackageChange[]>;
   onLoadHistoryStatus?: (sessionId: string) => Promise<ApiSessionStatusChange[]>;
   onClose: () => void;
   onEditTime: (session: ApiSession) => void;
@@ -49,6 +54,9 @@ export function SessionDetailModal({
   roleUserCurrent: roleUserCurrent,
   canModify: canModify,
   summaryPackage: summaryPackage,
+  packages,
+  onReassignPackage,
+  onLoadPackageHistory,
   onLoadHistoryStatus: onLoadHistoryStatus,
   onClose: onClose,
   onEditTime: onEditTime,
@@ -61,7 +69,12 @@ export function SessionDetailModal({
   const [submitting, setSubmitting] = useState(false);
   const [messageError, setMessageError] = useState('');
   const [history, setHistory] = useState<ApiSessionStatusChange[]>([]);
-  const dirty = status !== session.status || scopeCancellation !== 'SINGLE';
+  const [packageChoice, setPackageChoice] = useState('');
+  const [packageReason, setPackageReason] = useState('');
+  const [packageHistory, setPackageHistory] = useState<ApiSessionPackageChange[]>([]);
+  const statusDirty = status !== session.status || scopeCancellation !== 'SINGLE';
+  const packageDirty = packageChoice !== '' || packageReason !== '';
+  const dirty = statusDirty || packageDirty;
 
   const belongsToSeries = Boolean(session.seriesId);
   const isEndStatusLocked = session.status !== 'CONFIRMED';
@@ -69,6 +82,12 @@ export function SessionDetailModal({
   const civilDate = extractLocalCivilDate(session.startsAt, session.timeZone);
   const intervalLabel = formatTimeInterval(session.startsAt, session.endsAt, session.timeZone);
   const durationMinutes = getDurationMinutes(session.startsAt, session.endsAt);
+  const packageLabel = (id: string | null) => {
+    if (!id) return 'Sessão avulsa';
+    const patientPackages = packages.filter((pkg) => pkg.patientId === session.patientId);
+    const index = patientPackages.findIndex((pkg) => pkg.id === id);
+    return index < 0 ? 'Pacote indisponível' : `Pacote ${index + 1} (${patientPackages[index].coverageType === 'HEALTH_PLAN' ? 'Convênio' : 'Particular'})`;
+  };
 
   useEffect(() => {
     let active = true;
@@ -83,6 +102,24 @@ export function SessionDetailModal({
       active = false;
     };
   }, [session.id, onLoadHistoryStatus]);
+
+  useEffect(() => {
+    let active = true;
+    onLoadPackageHistory(session.id).then((items) => { if (active) setPackageHistory(items); }).catch(() => {
+      if (active) setMessageError('Não foi possível carregar o histórico de pacotes.');
+    });
+    return () => { active = false; };
+  }, [session.id, onLoadPackageHistory]);
+
+  const savePackage = async () => {
+    if (!packageChoice) { setMessageError('Escolha um pacote ou sessão avulsa.'); return; }
+    if (isEndStatusLocked && !packageReason.trim()) { setMessageError('Informe a justificativa da correção.'); return; }
+    setMessageError('');
+    setSubmitting(true);
+    try { await onReassignPackage(session.id, packageChoice === 'none' ? null : packageChoice, packageReason); }
+    catch (error) { setMessageError(error instanceof Error ? error.message : 'Não foi possível alterar o pacote.'); }
+    finally { setSubmitting(false); }
+  };
 
   const saveStatus = async () => {
     setMessageError('');
@@ -119,7 +156,7 @@ export function SessionDetailModal({
       actions={(requestClose, requestDiscard) => (
         canModify && !isEndStatusLocked ? (
           <>
-            <Button variant="danger" onClick={handleCancellation} disabled={submitting}>
+            <Button variant="danger" onClick={handleCancellation} disabled={submitting || packageDirty}>
               {belongsToSeries && scopeCancellation !== 'SINGLE'
                 ? 'Cancelar série (liberar vagas)'
                 : 'Cancelar sessão (liberar vaga)'}
@@ -127,7 +164,7 @@ export function SessionDetailModal({
             <Button onClick={() => onEditTime(session)} disabled={submitting || dirty}>
               Remarcar horário
             </Button>
-            <Button variant="primary" onClick={saveStatus} disabled={submitting}>
+            <Button variant="primary" onClick={saveStatus} disabled={submitting || packageDirty}>
               {submitting ? 'Salvando...' : 'Salvar status'}
             </Button>
           </>
@@ -136,7 +173,7 @@ export function SessionDetailModal({
             <Button onClick={() => requestDiscard(() => { setModeCorrection(false); setStatus(session.status); setScopeCancellation('SINGLE'); })} disabled={submitting}>
               Cancelar correção
             </Button>
-            <Button variant="primary" onClick={saveStatus} disabled={submitting}>
+            <Button variant="primary" onClick={saveStatus} disabled={submitting || packageDirty}>
               {submitting ? 'Corrigindo...' : 'Aplicar correção'}
             </Button>
           </>
@@ -179,6 +216,25 @@ export function SessionDetailModal({
         )}
       </div>
 
+      {canModify && (!isEndStatusLocked || roleUserCurrent === 'ADMIN') && (
+        <div className="status-history-box">
+          <FormField label="Alterar pacote" htmlFor="reassign-package">
+            <select id="reassign-package" value={packageChoice} onChange={(event) => setPackageChoice(event.target.value)} disabled={submitting}>
+              <option value="" disabled>Selecione uma opção</option>
+              <option value="none">Sessão avulsa</option>
+              {packages.filter((pkg) => pkg.patientId === session.patientId).map((pkg) => (
+                <option key={pkg.id} value={pkg.id} disabled={pkg.remainingSessions <= 0 && pkg.id !== session.packageId && (session.status === 'CONFIRMED' || session.status === 'COMPLETED' || (session.status === 'MISSED' && pkg.coverageType === 'HEALTH_PLAN'))}>
+                  {pkg.coverageType === 'HEALTH_PLAN' ? 'Convênio' : 'Particular'} · {pkg.remainingSessions} restantes{pkg.remainingSessions <= 0 ? ' · Esgotado' : ''}
+                </option>
+              ))}
+            </select>
+          </FormField>
+          {isEndStatusLocked && <FormField label="Justificativa da correção" htmlFor="package-reason"><textarea id="package-reason" value={packageReason} onChange={(event) => setPackageReason(event.target.value)} disabled={submitting} /></FormField>}
+          <Button onClick={savePackage} disabled={submitting || statusDirty}>Salvar pacote</Button>
+        </div>
+      )}
+      {packageHistory.length > 0 && <div className="status-history-box"><b>Histórico de alterações de pacote</b>{packageHistory.map((item) => <div key={item.id}>{packageLabel(item.previousPackageId)} → {packageLabel(item.newPackageId)} · {item.changedBy.name} · {formatHumanDate(extractLocalCivilDate(item.changedAt))} às {extractLocalTimeHHMM(item.changedAt)}{item.reason ? ` · ${item.reason}` : ''}</div>)}</div>}
+
       {isEndStatusLocked && !modeCorrection ? (
         <div className="form-note" style={{ marginBottom: 14 }}>
           Este atendimento já foi registrado como <b>{STATUS_LABELS[session.status]}</b>. Não é mais
@@ -189,7 +245,7 @@ export function SessionDetailModal({
         </div>
       ) : canEditStatus ? (
         <>
-          {dirty && !modeCorrection && <p className="form-note">Para remarcar, salve ou descarte a alteração de status.</p>}
+          {statusDirty && !modeCorrection && <p className="form-note">Para remarcar, salve ou descarte a alteração de status.</p>}
           <FormField
             label={
               modeCorrection

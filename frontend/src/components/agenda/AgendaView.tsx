@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import type {
   ApiSession,
   ApiSessionStatusChange,
+  ApiSessionPackageChange,
   PatientCatalogItem,
   ProfessionalCatalogItem,
   SessionFormData,
@@ -53,6 +54,8 @@ export interface AgendaViewProps {
   ) => Promise<void>;
   onCancelSession: (sessionId: string, scope?: SeriesEditScope) => Promise<void>;
   onLoadHistoryStatus?: (sessionId: string) => Promise<ApiSessionStatusChange[]>;
+  onReassignPackage: (sessionId: string, packageId: string | null, reason: string) => Promise<void>;
+  onLoadPackageHistory: (sessionId: string) => Promise<ApiSessionPackageChange[]>;
 }
 
 export function AgendaView({
@@ -71,6 +74,8 @@ export function AgendaView({
   onUpdateStatus,
   onCancelSession,
   onLoadHistoryStatus,
+  onReassignPackage,
+  onLoadPackageHistory,
 }: AgendaViewProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [sessionInEditing, setSessionInEditing] = useState<ApiSession | null>(null);
@@ -391,6 +396,12 @@ export function AgendaView({
               : null
           }
           summaryPackage={getSummaryPackage(activeSession.packageId)}
+          packages={packages}
+          onLoadPackageHistory={onLoadPackageHistory}
+          onReassignPackage={async (sessionId, packageId, reason) => {
+            await onReassignPackage(sessionId, packageId, reason);
+            setIdSessionActive(null);
+          }}
           idUserCurrent={idUserCurrent}
           roleUserCurrent={roleUserCurrent}
           canModify={

@@ -5,6 +5,7 @@ import type {
   ApiSeriesCreateResponse,
   ApiSession,
   ApiSessionStatusChange,
+  ApiSessionPackageChange,
   AuthProfessional,
   LoginResponse,
   PatientCatalogItem,
@@ -253,6 +254,14 @@ export const agendaApi = {
       `/sessions/${sessionId}/status-history`,
       { token },
     );
+  },
+
+  reassignSessionPackage(token: string, sessionId: string, packageId: string | null, reason?: string): Promise<ApiSession> {
+    return requestJson<ApiSession>(`/sessions/${sessionId}/package`, { method: 'PATCH', token, body: { packageId, reason } });
+  },
+
+  listSessionPackageHistory(token: string, sessionId: string): Promise<{ items: ApiSessionPackageChange[] }> {
+    return requestJson<{ items: ApiSessionPackageChange[] }>(`/sessions/${sessionId}/package-history`, { token });
   },
 
   listHistoryAttendancePatient(
