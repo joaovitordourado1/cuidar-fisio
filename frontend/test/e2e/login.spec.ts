@@ -32,7 +32,7 @@ test('parceira registra avaliação e encontra o histórico após novo acesso', 
   await page.reload();
   await login();
   await openRecord();
-  await expect(page.getByText('Queixa de teste E2E')).toBeVisible();
+  await expect(page.getByText('Queixa: Queixa de teste E2E')).toBeVisible();
 });
 
 test('demonstração exige escolha explícita e informa o modo no celular', async ({ page }) => {
