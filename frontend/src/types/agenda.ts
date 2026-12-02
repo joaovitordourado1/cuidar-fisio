@@ -142,6 +142,16 @@ export interface ApiSessionStatusChange {
   changedAt: string;
 }
 
+export interface ApiSessionPackageChange {
+  id: string;
+  sessionId: string;
+  previousPackageId: string | null;
+  newPackageId: string | null;
+  reason: string | null;
+  changedAt: string;
+  changedBy: { id: string; name: string; role: Role };
+}
+
 export interface ApiSeriesCreateResponse {
   seriesId: string;
   repeatMonths: number;

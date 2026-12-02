@@ -20,6 +20,60 @@ export class AgendaAttendanceService {
     private readonly packages: PackagesService,
   ) {}
 
+  async reassignPackage(user: CurrentUser, appointmentId: string, input: unknown): Promise<SerializedSession> {
+    if (!isValidUuid(appointmentId)) throw validationError('Dados inválidos.', [{ field: 'sessionId', message: 'Identificador de sessão inválido.' }]);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw validationError('Dados inválidos.');
+    const body = input as Record<string, unknown>;
+    if (!Object.prototype.hasOwnProperty.call(body, 'packageId') || (body.packageId !== null && !isValidUuid(body.packageId))) {
+      throw validationError('Dados inválidos.', [{ field: 'packageId', message: 'Selecione um pacote ou informe sessão avulsa.' }]);
+    }
+    if (body.reason !== undefined && typeof body.reason !== 'string') {
+      throw validationError('Dados inválidos.', [{ field: 'reason', message: 'Justificativa inválida.' }]);
+    }
+    const existing = await this.rules.findAppointmentAuthorized(user, appointmentId);
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (existing.status !== StateAppointment.CONFIRMED) {
+      if (user.role !== Role.ADMIN) throw this.rules.accessDenied();
+      if (!reason) throw validationError('Dados inválidos.', [{ field: 'reason', message: 'Informe a justificativa da correção.' }]);
+    }
+    const packageId = body.packageId as string | null;
+    await this.rules.validateReferences(existing.patientId, existing.professionalId, packageId);
+    if (existing.packageId === packageId) return this.rules.serializeAppointment(existing);
+    const now = new Date();
+    try {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const result = await tx.session.updateMany({
+          where: { id: existing.id, status: existing.status, professionalId: existing.professionalId, packageId: existing.packageId },
+          data: { packageId },
+        });
+        if (result.count !== 1) throw this.rules.conflictUpdate();
+        for (const id of [existing.packageId, packageId].filter((id): id is string => Boolean(id)).sort()) {
+          await tx.$queryRaw`SELECT id FROM "Package" WHERE id = ${id}::uuid FOR UPDATE`;
+        }
+        if (packageId && existing.status === StateAppointment.CONFIRMED) {
+          const target = await tx.package.findUniqueOrThrow({ where: { id: packageId }, include: { _count: { select: { consumptions: true } } } });
+          if (target._count.consumptions >= target.totalSessions) {
+            throw validationError('O pacote selecionado já atingiu o limite total de sessões.', [{ field: 'packageId', message: 'Não há saldo de sessões disponível neste pacote.' }]);
+          }
+        }
+        await tx.packageConsumption.deleteMany({ where: { sessionId: existing.id } });
+        await this.packages.syncConsumptionInTransaction(tx, { id: existing.id, packageId }, existing.status, user.professionalId, now);
+        await tx.sessionPackageChange.create({ data: { sessionId: existing.id, previousPackageId: existing.packageId,
+          newPackageId: packageId, reason: reason || null, changedById: user.professionalId, changedAt: now } });
+        return tx.session.findUniqueOrThrow({ where: { id: existing.id } });
+      });
+      return this.rules.serializeAppointment(updated);
+    } catch (error) { throw this.rules.handleErrorPersistence(error); }
+  }
+
+  async listPackageChanges(user: CurrentUser, appointmentId: string) {
+    if (!isValidUuid(appointmentId)) throw validationError('Dados inválidos.', [{ field: 'sessionId', message: 'Identificador de sessão inválido.' }]);
+    const existing = await this.rules.findAppointmentAuthorized(user, appointmentId);
+    const changes = await this.prisma.sessionPackageChange.findMany({ where: { sessionId: existing.id },
+      include: { changedBy: { select: { id: true, name: true, role: true } } }, orderBy: [{ changedAt: 'asc' }, { id: 'asc' }] });
+    return { items: changes.map((change) => ({ ...change, changedAt: change.changedAt.toISOString() })) };
+  }
+
   async listHistoryStatus(user: CurrentUser, appointmentId: string): Promise<{ items: SerializedStatusChange[] }> {
     if (!isValidUuid(appointmentId)) {
       throw validationError('Dados inválidos.', [{ field: 'sessionId', message: 'Identificador de sessão inválido.' }]);
@@ -120,7 +174,7 @@ export class AgendaAttendanceService {
       const updated = await this.prisma.$transaction(async (tx) => {
         // Confere o status atual e a profissional na gravação, evitando duas transições a partir do mesmo estado.
         const result = await tx.session.updateMany({
-          where: { id: existing.id, status: existing.status, professionalId: existing.professionalId,
+          where: { id: existing.id, status: existing.status, professionalId: existing.professionalId, packageId: existing.packageId,
             ...(requiresFinishedSession ? { endsAt: { lte: now } } : {}) },
           data: { status: nextStatus, statusUpdatedAt: now, statusUpdatedById: user.professionalId },
         });

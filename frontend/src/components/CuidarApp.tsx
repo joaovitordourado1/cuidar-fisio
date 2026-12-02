@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   SessionFormData,
   ApiSession,
+  ApiSessionPackageChange,
   AuthProfessional,
   PatientCatalogItem,
   ProfessionalCatalogItem,
@@ -14,7 +15,7 @@ import type {
   SessionStatus,
 } from '../types/agenda';
 import { saveAppointmentToApi } from '../lib/save-appointment';
-import { saveLocalAppointment, changeLocalStatus } from '../demo/local-agenda';
+import { saveLocalAppointment, changeLocalStatus, updateLocalPackageConsumption } from '../demo/local-agenda';
 import { agendaApi, clinicalApi, expireSession, onSessionExpired } from '../lib/api';
 import type { ClinicalDraftStore } from '../lib/clinical-drafts';
 import {
@@ -83,6 +84,7 @@ export function CuidarApp() {
 
   const [sessions, setSessions] = useState<ApiSession[]>(INITIAL_SESSIONS);
   const [packages, setPackages] = useState<ApiPackage[]>(INITIAL_PACKAGES);
+  const [localPackageHistory, setLocalPackageHistory] = useState<ApiSessionPackageChange[]>([]);
   const [patients, setPatients] = useState<DemoPatient[]>(INITIAL_DEMO_PATIENTS);
   const [patientsFromApi, setPatientsFromApi] = useState<PatientCatalogItem[]>([]);
   const [professionals, setProfessionals] =
@@ -293,7 +295,42 @@ export function CuidarApp() {
       return;
     }
 
+    const target = sessions.find((item) => item.id === sessionId);
+    const updatedPackages = target && target.status !== nextStatus
+      ? updateLocalPackageConsumption(packages, target, nextStatus, target.packageId, userCurrent) : packages;
     changeLocalStatus(sessionId, nextStatus, scope, localAgendaState, correction);
+    setPackages(updatedPackages);
+  };
+
+  const reassignPackage = async (sessionId: string, packageId: string | null, reason: string) => {
+    if (token && apiOnline) {
+      await agendaApi.reassignSessionPackage(token, sessionId, packageId, reason);
+      try {
+        const [updated, refreshed] = await Promise.all([
+          fetchWeekFromApi(token, dataSelected, userCurrent.role === 'PARTNER' ? '' : professionalFilter),
+          agendaApi.listPackages(token),
+        ]);
+        if (activeToken.current !== token) return;
+        setPackages(refreshed.items);
+        if (!updated) throw new Error('Atualização substituída.');
+        showToast('Pacote atualizado.');
+      } catch {
+        if (activeToken.current === token) setRefreshWarning('Pacote atualizado. Não foi possível atualizar os dados exibidos. Tente atualizar novamente.');
+      }
+      return;
+    }
+    const target = sessions.find((item) => item.id === sessionId);
+    if (!target) throw new Error('Atendimento não encontrado.');
+    if (userCurrent.role === 'PARTNER' && target.professionalId !== userCurrent.id) throw new Error('Acesso negado.');
+    if (target.status !== 'CONFIRMED' && userCurrent.role !== 'ADMIN') throw new Error('Apenas a administradora pode corrigir atendimentos encerrados.');
+    if (target.status !== 'CONFIRMED' && !reason.trim()) throw new Error('Informe a justificativa da correção.');
+    if (target.packageId === packageId) return;
+    const updated = updateLocalPackageConsumption(packages, target, target.status, packageId, userCurrent);
+    setPackages(updated);
+    setSessions((previous) => previous.map((item) => item.id === sessionId ? { ...item, packageId } : item));
+    setLocalPackageHistory((previous) => [...previous, { id: generateLocalId(), sessionId, previousPackageId: target.packageId,
+      newPackageId: packageId, reason: reason.trim() || null, changedAt: new Date().toISOString(), changedBy: userCurrent }]);
+    showToast('Pacote atualizado.');
   };
 
   const cancelSession = async (
@@ -333,6 +370,7 @@ export function CuidarApp() {
     setPatientsFromApi([]);
     setSessions(INITIAL_SESSIONS);
     setPackages(INITIAL_PACKAGES);
+    setLocalPackageHistory([]);
     setProfessionals(INITIAL_PROFESSIONALS);
     setAssessments({});
     setEvolutions([]);
@@ -437,6 +475,10 @@ export function CuidarApp() {
             onChangeFilterProfessional={changeFilterProfessional}
             onCreateOrReschedule={createOrReschedule}
             onUpdateStatus={handleUpdateStatus}
+            onReassignPackage={reassignPackage}
+            onLoadPackageHistory={async (sessionId) => token && apiOnline
+              ? (await agendaApi.listSessionPackageHistory(token, sessionId)).items
+              : localPackageHistory.filter((item) => item.sessionId === sessionId)}
             onCancelSession={cancelSession}
             onLoadHistoryStatus={async (sessionId) => {
               if (token && apiOnline) {

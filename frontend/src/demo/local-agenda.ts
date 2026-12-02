@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import type { SessionFormData, ApiErrorDetail, SeriesEditScope, AuthProfessional, ApiSession, SessionStatus } from '../types/agenda';
+import type { SessionFormData, ApiErrorDetail, SeriesEditScope, AuthProfessional, ApiSession, ApiPackage, PackageConsumptionReason, SessionStatus } from '../types/agenda';
 import { ApiClientError } from '../lib/api';
 import { extractLocalCivilDate, extractLocalTimeHHMM, generateLocalId, buildLocalWeeklyOccurrences, hasHalfOpenOverlap } from '../lib/date-time';
 
@@ -9,6 +9,29 @@ interface LocalAgendaState {
   setSessions: Dispatch<SetStateAction<ApiSession[]>>;
   setDataSelected: (data: string) => void;
   showToast: (message: string) => void;
+}
+
+export function updateLocalPackageConsumption(packages: ApiPackage[], session: ApiSession, nextStatus: SessionStatus, packageId: string | null, user: AuthProfessional): ApiPackage[] {
+  const target = packageId ? packages.find((pkg) => pkg.id === packageId && pkg.patientId === session.patientId) : undefined;
+  if (packageId && !target) throw new Error('Pacote inválido para este paciente.');
+  const reason: PackageConsumptionReason | null = target && nextStatus === 'COMPLETED' ? 'COMPLETED_ATTENDANCE'
+    : target && nextStatus === 'MISSED' && target.coverageType === 'HEALTH_PLAN' ? 'UNNOTIFIED_HEALTH_PLAN_ABSENCE' : null;
+  const existing = target?.consumptions.find((item) => item.sessionId === session.id);
+  if (target && !existing && target.remainingSessions <= 0 && (reason || nextStatus === 'CONFIRMED')) {
+    throw new Error('Não há saldo de sessões disponível neste pacote.');
+  }
+  const now = new Date().toISOString();
+  return packages.map((pkg) => {
+    const kept = pkg.consumptions.filter((item) => item.sessionId !== session.id);
+    const consumptions = pkg.id === packageId && reason ? [...kept, {
+      id: existing?.id ?? generateLocalId(), packageId: pkg.id, sessionId: session.id, sessionStatus: nextStatus,
+      sessionStartsAt: session.startsAt, sessionEndsAt: session.endsAt, reason, recordedById: user.id, recordedAt: now,
+    }] : kept;
+    const usedSessions = consumptions.length;
+    return { ...pkg, consumptions, usedSessions, remainingSessions: pkg.totalSessions - usedSessions,
+      completedSessionsCount: consumptions.filter((item) => item.reason === 'COMPLETED_ATTENDANCE').length,
+      healthPlanBillableAbsencesCount: consumptions.filter((item) => item.reason === 'UNNOTIFIED_HEALTH_PLAN_ABSENCE').length };
+  });
 }
 
 export function saveLocalAppointment(

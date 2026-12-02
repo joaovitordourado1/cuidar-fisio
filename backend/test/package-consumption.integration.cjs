@@ -357,7 +357,47 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
       check.equal(packageCurrent.completedSessionsCount, 1);
       check.equal(packageCurrent.healthPlanBillableAbsencesCount, 1);
     });
+    await t.test('reassociação explícita protege permissões, saldo e auditoria', async () => {
+      t.mock.timers.setTime(Date.parse('2027-01-10T12:00:00Z'));
+      adminToken = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('admin'), password } })).data.accessToken;
+      tokenPartner = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('parceira'), password } })).data.accessToken;
+      const target = await prisma.package.create({ data: { patientId: healthPlanPatientId, totalSessions: 1, coverageType: 'PRIVATE' } });
+      const session = await prisma.session.create({ data: { patientId: healthPlanPatientId, professionalId: idPartner,
+        startsAt: new Date('2027-01-09T12:00:00Z'), endsAt: new Date('2027-01-09T12:30:00Z'), timeZone: 'America/Fortaleza', status: 'CONFIRMED' } });
+      const change = (token, body) => request(`/sessions/${session.id}/package`, { method: 'PATCH', token, body });
+      check.equal((await change(tokenPartner, { packageId: privatePackage.id })).status, 400);
+      check.equal((await change(tokenPartner, { packageId: target.id })).status, 200);
+      check.equal((await request(`/sessions/${session.id}/status`, { method: 'PATCH', token: tokenPartner, body: { status: 'COMPLETED' } })).status, 200);
+      check.equal((await change(tokenPartner, { packageId: null, reason: 'Correção fictícia' })).status, 403);
+      check.equal((await change(adminToken, { packageId: null })).status, 400);
+      check.equal((await change(adminToken, { packageId: null, reason: 'Correção fictícia' })).status, 200);
+      check.equal((await prisma.packageConsumption.count({ where: { sessionId: session.id } })), 0);
+      const history = await request(`/sessions/${session.id}/package-history`, { token: adminToken });
+      check.equal(history.status, 200);
+      check.equal(history.data.items.length, 2);
+      check.ok(history.data.items.some((item) => item.reason === 'Correção fictícia' && item.newPackageId === null));
+      check.equal((await change(adminToken, { packageId: target.id, reason: 'Restabelecer vínculo' })).status, 200);
+      check.equal(await prisma.packageConsumption.count({ where: { sessionId: session.id } }), 1);
+      const second = await prisma.session.create({ data: { patientId: healthPlanPatientId, professionalId: adminId,
+        startsAt: new Date('2027-01-09T13:00:00Z'), endsAt: new Date('2027-01-09T13:30:00Z'), timeZone: 'America/Fortaleza', status: 'COMPLETED' } });
+      check.equal((await request(`/sessions/${second.id}/package-history`, { token: tokenPartner })).status, 403);
+      check.equal((await request(`/sessions/${second.id}/package`, { method: 'PATCH', token: tokenPartner, body: { packageId: null } })).status, 403);
+      const rejected = await request(`/sessions/${second.id}/package`, { method: 'PATCH', token: adminToken,
+        body: { packageId: target.id, reason: 'Teste fictício de saldo' } });
+      check.equal(rejected.status, 400);
+      check.equal((await prisma.session.findUniqueOrThrow({ where: { id: second.id } })).packageId, null);
+      check.equal(await prisma.sessionPackageChange.count({ where: { sessionId: second.id } }), 0);
+      const limited = await prisma.package.create({ data: { patientId: healthPlanPatientId, totalSessions: 1, coverageType: 'PRIVATE' } });
+      const pair = await Promise.all(['14', '15'].map((hour) => prisma.session.create({ data: {
+        patientId: healthPlanPatientId, professionalId: adminId, packageId: limited.id,
+        startsAt: new Date(`2027-01-09T${hour}:00:00Z`), endsAt: new Date(`2027-01-09T${hour}:30:00Z`), timeZone: 'America/Fortaleza', status: 'CONFIRMED' } })));
+      const responses = await Promise.all(pair.map((item) => request(`/sessions/${item.id}/status`, { method: 'PATCH', token: adminToken, body: { status: 'COMPLETED' } })));
+      check.deepEqual(responses.map((item) => item.status).sort(), [200, 400]);
+      check.equal(await prisma.packageConsumption.count({ where: { packageId: limited.id } }), 1);
+      check.equal(await prisma.session.count({ where: { id: { in: pair.map((item) => item.id) }, status: 'COMPLETED' } }), 1);
+    });
   } finally {
+    await prisma.sessionPackageChange.deleteMany({ where: { session: { professionalId: { in: [adminId, idPartner] } } } });
     await prisma.packageConsumption.deleteMany({
       where: { package: { patientId: { in: [healthPlanPatientId, privatePatientId] } } },
     });

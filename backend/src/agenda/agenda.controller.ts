@@ -93,6 +93,19 @@ export class AgendaController {
     return this.attendance.listHistoryStatus(request.user, appointmentId);
   }
 
+  @ApiOperation({ summary: 'Trocar pacote ou definir sessão avulsa; correções em sessões encerradas exigem administradora e justificativa' })
+  @ApiBody({ schema: { type: 'object', example: { packageId: null, reason: 'Correção do vínculo' } } })
+  @Patch(':sessionId/package')
+  reassignPackage(@Req() request: AuthenticatedRequest, @Param('sessionId') id: string, @Body() body: unknown) {
+    return this.attendance.reassignPackage(request.user, id, body);
+  }
+
+  @ApiOperation({ summary: 'Consultar histórico de alterações do pacote da sessão' })
+  @Get(':sessionId/package-history')
+  packageHistory(@Req() request: AuthenticatedRequest, @Param('sessionId') id: string) {
+    return this.attendance.listPackageChanges(request.user, id);
+  }
+
   @ApiBody({ required: false, schema: { type: 'object', example: { scope: 'SINGLE' } } })
   @Post(':sessionId/cancel')
   @HttpCode(200)
