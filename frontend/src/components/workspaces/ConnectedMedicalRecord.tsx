@@ -156,6 +156,7 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts }: {
               <Button type="submit" variant="primary" disabled={saving}>
                 {saving ? 'Salvando…' : tab === 'avaliacao' ? 'Salvar avaliação' : 'Salvar evolução'}
               </Button>
+              <Button type="button" disabled={saving} onClick={() => { drafts.delete(draftKey); setSubmitError(''); setRevision((previous) => previous + 1); }}>Descartar rascunho</Button>
             </form>
           )}
           {submitError && <p role="alert" className="error">{submitError}</p>}
