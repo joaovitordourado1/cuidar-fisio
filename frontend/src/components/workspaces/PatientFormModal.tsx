@@ -50,7 +50,9 @@ export function PatientFormModal({
       total: initial?.total || 10,
       });
     } catch (failure) {
-      setError(failure instanceof ApiClientError && failure.details.length ? failure.details.map((d) => d.message).join(' ') : 'Não foi possível salvar o paciente.');
+      setError(failure instanceof ApiClientError
+        ? failure.details.length ? failure.details.map((d) => d.message).join(' ') : failure.message
+        : 'Não foi possível salvar o paciente.');
     } finally {
       setSaving(false);
     }

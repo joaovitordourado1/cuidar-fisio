@@ -199,7 +199,7 @@ export function CuidarApp() {
       setUserCurrent(loginRes.professional);
       setApiOnline(true);
       setPatients(patientsResponse.items.map((p) => patientFromApi({
-        ...p, birthDate: null, cpf: null, phone: null, address: null, guardian: null,
+        ...p, birthDate: null, cpf: null, phone: null, address: null, guardian: p.guardian ?? null,
       })));
       setSessions(needsWeekRefresh ? [] : weekResponse.items);
       if (!needsWeekRefresh) setRefreshWarning(null);
@@ -364,7 +364,7 @@ export function CuidarApp() {
       ]);
       setPatientsFromApi(patientList.items);
       setPatients(patientList.items.map((p) => patientFromApi({
-        ...p, birthDate: null, cpf: null, phone: null, address: null, guardian: null,
+        ...p, birthDate: null, cpf: null, phone: null, address: null, guardian: p.guardian ?? null,
       })));
       setProfessionals(professionalList.items);
       setPackages(packageList.items);
@@ -470,7 +470,7 @@ export function CuidarApp() {
                 : [...previous, saved]);
               if (apiOnline) {
                 setPatientsFromApi((previous) => [
-                  ...previous.filter((p) => p.id !== saved.id), { id: saved.id, name: saved.name },
+                  ...previous.filter((p) => p.id !== saved.id), { id: saved.id, name: saved.name, guardian: saved.responsible || null },
                 ]);
               }
               showToast(apiOnline ? 'Paciente salvo na API.' : 'Paciente salvo no modo demonstração.');
