@@ -1,5 +1,12 @@
 import type { ClinicalAssessment, AssessmentInput, AssessmentAmendmentInput, EvolutionInput, EvolutionAmendmentInput, PatientInput, ClinicalEvolution, ClinicalPatient, EvolutionSession } from "../types/clinical";
 import type {
+  ApiFinancialEntry,
+  ApiFinancialReconciliation,
+  CreateFinancialEntryInput,
+  CreateFinancialReversalInput,
+  CreateFinancialSettlementInput,
+} from '../types/finance';
+import type {
   ApiErrorDetail,
   ApiErrorResponse,
   ApiSeriesCreateResponse,
@@ -15,6 +22,7 @@ import type {
   ApiPackage,
   PackageCoverageType,
   ApiAttendanceHistoryResponse,
+  ApiPendingEvolutionsResponse,
   ApiPatientSessionsResponse,
   ApiWeeklyOperationalSummary,
   ApiMonthlyOperationalSummary,
@@ -236,14 +244,35 @@ export const agendaApi = {
     status: SessionStatus,
     scope: SeriesEditScope = 'SINGLE',
     correction = false,
+    reason?: string,
   ): Promise<ApiSession & { updatedItems?: ApiSession[] }> {
     return requestJson<ApiSession & { updatedItems?: ApiSession[] }>(
       `/sessions/${sessionId}/status`,
       {
         method: 'PATCH',
         token,
-        body: { status, scope: scope, ...(correction ? { correction: true } : {}) },
+        body: {
+          status,
+          scope: scope,
+          ...(correction ? { correction: true } : {}),
+          ...(reason ? { reason } : {}),
+        },
       },
+    );
+  },
+
+  listPendingEvolutions(
+    token: string,
+    params: { page?: number; limit?: number; professionalId?: string } = {},
+  ): Promise<ApiPendingEvolutionsResponse> {
+    const parameters = new URLSearchParams({
+      page: String(params.page ?? 1),
+      limit: String(params.limit ?? 20),
+    });
+    if (params.professionalId) parameters.set('professionalId', params.professionalId);
+    return requestJson<ApiPendingEvolutionsResponse>(
+      `/sessions/pending-evolutions?${parameters.toString()}`,
+      { token },
     );
   },
 
@@ -424,5 +453,21 @@ export const clinicalApi = {
   amendEvolution(token: string, patientId: string, evolutionId: string, data: EvolutionAmendmentInput) {
     return requestJson<ClinicalEvolution>(`/patients/${patientId}/evolutions/${evolutionId}/amendments`,
       { token, method: 'POST', body: data });
+  },
+};
+
+export const financeApi = {
+  getReconciliation(token: string, month?: string) {
+    const query = month ? `?month=${encodeURIComponent(month)}` : '';
+    return requestJson<ApiFinancialReconciliation>(`/finance/reports/reconciliation${query}`, { token });
+  },
+  createEntry(token: string, data: CreateFinancialEntryInput) {
+    return requestJson<ApiFinancialEntry>('/finance/entries', { token, method: 'POST', body: data });
+  },
+  createSettlement(token: string, entryId: string, data: CreateFinancialSettlementInput) {
+    return requestJson<ApiFinancialEntry>(`/finance/entries/${entryId}/settlements`, { token, method: 'POST', body: data });
+  },
+  createReversal(token: string, entryId: string, data: CreateFinancialReversalInput) {
+    return requestJson<ApiFinancialEntry>(`/finance/entries/${entryId}/reversals`, { token, method: 'POST', body: data });
   },
 };

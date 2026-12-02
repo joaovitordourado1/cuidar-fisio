@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 async function login(page: Page, email: string) {
   await page.getByLabel('Nome de usuário').fill(email);
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('CONECTADO À API')).toBeVisible();
 }

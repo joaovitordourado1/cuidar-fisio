@@ -74,6 +74,12 @@ export type ClinicalEvolution = EvolutionInput & {
   createdAt: string;
   version?: number;
   revisions?: EvolutionRevision[];
+  statusDivergence?: {
+    currentStatus: 'CONFIRMED' | 'MISSED' | 'CANCELLED';
+    reason: string | null;
+    changedAt: string | null;
+    changedBy: Author | null;
+  } | null;
   session: Omit<EvolutionSession, 'status'> & { status: 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED' };
 };
 export type EvolutionAmendmentInput = {

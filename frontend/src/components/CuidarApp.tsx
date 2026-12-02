@@ -34,6 +34,7 @@ import { PatientsWorkspace } from './workspaces/PatientsWorkspace';
 import type { ClinicalPatient } from '../types/clinical';
 import { MedicalRecordsWorkspace } from './workspaces/MedicalRecordsWorkspace';
 import { FinanceWorkspace } from './workspaces/FinanceWorkspace';
+import { ConnectedFinanceWorkspace } from './workspaces/ConnectedFinanceWorkspace';
 import { ReportsWorkspace } from './workspaces/ReportsWorkspace';
 import { SettingsWorkspace } from './workspaces/SettingsWorkspace';
 import type { DemoPatient, DemoAssessment, DemoEvolution } from '../types/demo';
@@ -61,6 +62,8 @@ function initialSelectedDate() {
 export function CuidarApp() {
   const [showLogin, setShowLogin] = useState(true);
   const [recordInitial, setRecordInitial] = useState<string | null>(null);
+  const [recordInitialTab, setRecordInitialTab] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>('avaliacao');
+  const [initialEvolutionSessionId, setInitialEvolutionSessionId] = useState<string | null>(null);
   const [sectionActive, setSectionActive] = useState<SectionNavigation>('Agenda');
   const [menuSidebarOpen, setMenuSidebarOpen] = useState(false);
   const [modalAuthOpen, setModalAuthOpen] = useState(false);
@@ -267,6 +270,7 @@ export function CuidarApp() {
     nextStatus: SessionStatus,
     scope: SeriesEditScope = 'SINGLE',
     correction = false,
+    reason?: string,
   ) => {
     if (token && apiOnline) {
       const response = await agendaApi.updateStatusSession(
@@ -275,6 +279,7 @@ export function CuidarApp() {
         nextStatus,
         scope,
         correction,
+        reason,
       );
       const count = response.updatedItems?.length || 1;
       const message = correction
@@ -489,15 +494,23 @@ export function CuidarApp() {
               }
               return [];
             }}
+            onOpenEvolution={(patientId, sessionId) => {
+              setRecordInitial(patientId);
+              setRecordInitialTab('evolucoes');
+              setInitialEvolutionSessionId(sessionId);
+              setSectionActive('Pacientes');
+            }}
           />
         )}
 
         {sectionActive === 'Pacientes' && (
           <PatientsWorkspace
-            key={apiOnline ? userCurrent.id : 'demonstracao'}
+            key={`${apiOnline ? userCurrent.id : 'demonstracao'}-${recordInitial ?? 'list'}-${recordInitialTab}-${initialEvolutionSessionId ?? ''}`}
             clinicalDrafts={clinicalDrafts.current}
             clinicalToken={apiOnline ? token : null}
             recordInitial={recordInitial}
+            recordInitialTab={recordInitialTab}
+            initialEvolutionSessionId={initialEvolutionSessionId}
             patients={patients}
             sessions={sessions}
             packages={packages}
@@ -572,17 +585,33 @@ export function CuidarApp() {
           <MedicalRecordsWorkspace
             patients={patients}
             evolutions={apiOnline ? [] : evolutions}
+            sessions={sessions}
+            professional={userCurrent}
+            token={apiOnline ? token : null}
             connected={apiOnline}
-            onOpenPatient={(id) => { setRecordInitial(id); setSectionActive('Pacientes'); }}
+            onOpenPatient={(id) => {
+              setRecordInitial(id);
+              setRecordInitialTab('avaliacao');
+              setInitialEvolutionSessionId(null);
+              setSectionActive('Pacientes');
+            }}
+            onOpenEvolution={(patientId, sessionId) => {
+              setRecordInitial(patientId);
+              setRecordInitialTab('evolucoes');
+              setInitialEvolutionSessionId(sessionId);
+              setSectionActive('Pacientes');
+            }}
           />
         )}
 
         {sectionActive === 'Financeiro' && userCurrent.role === 'ADMIN' && (
-          apiOnline ? (
-            <section className="panel detail-section">
-              <h1>Financeiro</h1>
-              <p>O controle financeiro ainda não está disponível na conta conectada.</p>
-            </section>
+          apiOnline && token ? (
+            <ConnectedFinanceWorkspace
+              token={token}
+              patients={patients}
+              professionals={professionals}
+              packages={packages}
+            />
           ) : <FinanceWorkspace ledger={INITIAL_ENTRIES} patients={patients} />
         )}
 

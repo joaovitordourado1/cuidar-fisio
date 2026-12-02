@@ -23,6 +23,7 @@ export interface SerializedStatusChange {
   sessionId: string;
   previousStatus: StateAppointment | null;
   newStatus: StateAppointment;
+  reason: string | null;
   changedById: string;
   changedBy: { id: string; name: string; role: Role };
   changedAt: string;

@@ -161,6 +161,7 @@ export interface ApiSessionStatusChange {
   sessionId: string;
   previousStatus: SessionStatus | null;
   newStatus: SessionStatus;
+  reason?: string | null;
   changedById: string;
   changedBy: {
     id: string;
@@ -168,6 +169,25 @@ export interface ApiSessionStatusChange {
     role: Role;
   };
   changedAt: string;
+}
+
+export interface ApiPendingEvolutionItem {
+  sessionId: string;
+  sessionDate: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  serviceLocation: 'CLINIC' | 'HOME' | null;
+  patient: { id: string; name: string };
+  professional: { id: string; name: string };
+}
+
+export interface ApiPendingEvolutionsResponse {
+  totalPending: number;
+  items: ApiPendingEvolutionItem[];
+  page: number;
+  limit: number;
+  hasMore: boolean;
 }
 
 export interface ApiSessionPackageChange {

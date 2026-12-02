@@ -47,6 +47,17 @@ export interface SerializedPatientSessionItem {
   consumptionReason: 'COMPLETED_ATTENDANCE' | 'UNNOTIFIED_HEALTH_PLAN_ABSENCE' | null;
 }
 
+export interface SerializedPendingEvolutionItem {
+  sessionId: string;
+  sessionDate: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  serviceLocation: 'CLINIC' | 'HOME' | null;
+  patient: { id: string; name: string };
+  professional: { id: string; name: string };
+}
+
 export interface WeeklyOperationalSummary {
   weekStart: string;
   weekEnd: string;
@@ -286,6 +297,93 @@ export class OperationalReportsService {
       patientName: patient.name,
       totalSessions,
       items: pageItems,
+      page,
+      limit,
+      hasMore: records.length > limit,
+    };
+  }
+
+  /**
+   * Lista sessões realizadas (COMPLETED) sem evolução clínica vinculada no escopo da profissional.
+   */
+  async listPendingEvolutions(
+    user: CurrentUser,
+    rawQuery: unknown,
+  ): Promise<{
+    totalPending: number;
+    items: SerializedPendingEvolutionItem[];
+    page: number;
+    limit: number;
+    hasMore: boolean;
+  }> {
+    const query =
+      rawQuery && typeof rawQuery === 'object' && !Array.isArray(rawQuery)
+        ? (rawQuery as Record<string, unknown>)
+        : {};
+    const { page, limit, fromInstant, toInstant } = parsePagination(query, [
+      'fromDate',
+      'toDate',
+      'date',
+      'timeZone',
+      'professionalId',
+    ]);
+    const requestedProfessionalId =
+      typeof query.professionalId === 'string' && query.professionalId !== ''
+        ? query.professionalId
+        : undefined;
+    if (requestedProfessionalId && !hasUuidFormat(requestedProfessionalId)) {
+      throw this.patientNotFound();
+    }
+    if (
+      user.role === Role.PARTNER &&
+      requestedProfessionalId &&
+      requestedProfessionalId !== user.professionalId
+    ) {
+      throw this.accessDenied();
+    }
+    const effectiveProfessionalId =
+      user.role === Role.PARTNER ? user.professionalId : requestedProfessionalId ?? null;
+
+    const where: Prisma.SessionWhereInput = {
+      status: StateAppointment.COMPLETED,
+      evolutions: { none: {} },
+      ...(effectiveProfessionalId ? { professionalId: effectiveProfessionalId } : {}),
+      ...(fromInstant || toInstant
+        ? {
+            startsAt: {
+              ...(fromInstant ? { gte: fromInstant } : {}),
+              ...(toInstant ? { lt: toInstant } : {}),
+            },
+          }
+        : {}),
+    };
+
+    const [totalPending, records] = await Promise.all([
+      this.prisma.session.count({ where }),
+      this.prisma.session.findMany({
+        where,
+        include: {
+          patient: { select: { id: true, name: true } },
+          professional: { select: { id: true, name: true } },
+        },
+        orderBy: [{ startsAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit + 1,
+      }),
+    ]);
+
+    return {
+      totalPending,
+      items: records.slice(0, limit).map((session) => ({
+        sessionId: session.id,
+        sessionDate: formatSessionLocalDate(session.startsAt, session.timeZone),
+        startsAt: session.startsAt.toISOString(),
+        endsAt: session.endsAt.toISOString(),
+        timeZone: session.timeZone,
+        serviceLocation: session.serviceLocation ?? null,
+        patient: session.patient,
+        professional: session.professional,
+      })),
       page,
       limit,
       hasMore: records.length > limit,

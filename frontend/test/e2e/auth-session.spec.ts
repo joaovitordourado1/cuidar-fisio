@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('uma resposta 401 bloqueia a conta e permite reautenticação', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('CONECTADO À API')).toBeVisible();
   await page.route('**/api/v1/sessions?*', (route) => route.fulfill({
@@ -17,7 +17,7 @@ test('uma resposta 401 bloqueia a conta e permite reautenticação', async ({ pa
   await expect(page.getByRole('button', { name: 'Entrar na demonstração' })).toHaveCount(0);
   await page.unroute('**/api/v1/sessions?*');
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('CONECTADO À API')).toBeVisible();
 });
@@ -26,7 +26,7 @@ test('o prazo da sessão bloqueia a interface mesmo sem uma requisição', async
   await page.clock.install();
   await page.goto('/');
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('CONECTADO À API')).toBeVisible();
   await page.clock.fastForward('15:01');
@@ -40,7 +40,7 @@ test('trocar de conta limpa o filtro e ignora respostas pendentes da conta anter
   await page.clock.setFixedTime(new Date('2026-12-01T15:00:00Z'));
   await page.goto('/');
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('CONECTADO À API')).toBeVisible();
 
@@ -64,7 +64,7 @@ test('trocar de conta limpa o filtro e ignora respostas pendentes da conta anter
   await started;
   await page.getByRole('button', { name: 'Role de acesso' }).click();
   await page.getByLabel('Nome de usuário').fill('partner-e2e');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar na API' }).click();
   await expect(page.getByText('Parceira E2E').first()).toBeVisible();
   const delayedResponse = page.waitForResponse((response) =>
@@ -78,7 +78,7 @@ test('trocar de conta limpa o filtro e ignora respostas pendentes da conta anter
 
   await page.getByRole('button', { name: 'Role de acesso' }).click();
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
-  await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar na API' }).click();
   await expect(page.getByLabel('Filtrar por profissional')).toHaveValue('');
 });
