@@ -138,14 +138,22 @@ export function LoginScreen({
           <span>Contas fictícias do ambiente local</span>
         </div>
 
-        <div className="login-quick-actions">
+        <div className="login-quick-actions login-quick-actions-3">
           <button
             type="button"
             className="btn"
             disabled={submitting}
             onClick={() => fillDemoAccount('admin')}
           >
-            Preencher Administradora (@admin)
+            Admin (@admin)
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={submitting}
+            onClick={() => fillDemoAccount('paula')}
+          >
+            Clínica (@paula)
           </button>
           <button
             type="button"
@@ -153,7 +161,7 @@ export function LoginScreen({
             disabled={submitting}
             onClick={() => fillDemoAccount('parceira')}
           >
-            Preencher Parceira (@parceira)
+            Parceira (@parceira)
           </button>
         </div>
 

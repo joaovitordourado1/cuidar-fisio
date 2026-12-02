@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { SessionFormData, ApiErrorDetail, SeriesEditScope, AuthProfessional, ApiSession, SessionStatus } from '../types/agenda';
 import { ApiClientError } from '../lib/api';
+import { isClinicManager } from '../lib/roles';
 import { extractLocalCivilDate, extractLocalTimeHHMM, generateLocalId, buildLocalWeeklyOccurrences, hasHalfOpenOverlap } from '../lib/date-time';
 
 interface LocalAgendaState {
@@ -23,7 +24,7 @@ export function saveLocalAppointment(
   const endUtc = new Date(payload.endsAt).toISOString();
 
   if (!payload.sessionId && payload.repeatMonths && payload.repeatMonths > 0) {
-    if (userCurrent.role !== 'ADMIN') {
+    if (!isClinicManager(userCurrent.role)) {
       throw new Error('Apenas a administradora pode criar séries recorrentes.');
     }
     const civilDate = extractLocalCivilDate(startUtc, payload.timeZone);
@@ -207,7 +208,7 @@ export function changeLocalStatus(
   const target = sessions.find((s) => s.id === sessionId);
   if (!target) return;
 
-  if (target.status !== 'CONFIRMED' && !(correction && userCurrent.role === 'ADMIN')) {
+  if (target.status !== 'CONFIRMED' && !(correction && isClinicManager(userCurrent.role))) {
     throw new Error('Atendimento já encerrado (Realizado, Faltou ou Desmarcado) não pode mais ser alterado.');
   }
 

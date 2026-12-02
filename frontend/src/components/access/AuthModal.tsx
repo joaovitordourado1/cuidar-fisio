@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { AuthProfessional, Role } from '../../types/agenda';
+import { getRoleLabel } from '../../lib/roles';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 import { ModalDialog } from '../ui/ModalDialog';
@@ -87,7 +88,7 @@ export function AuthModal({
       <div className="notice">
         Sessão atual: <b>{userCurrent.name}</b>
         {userCurrent.username ? ` (@${userCurrent.username})` : ''} ·{' '}
-        {userCurrent.role === 'ADMIN' ? 'Administradora' : 'Fisioterapeuta parceira'} ·{' '}
+        {getRoleLabel(userCurrent.role)} ·{' '}
         {apiOnline
           ? `Autenticada via JWT${expiresFormatted ? ` (expira às ${expiresFormatted})` : ''}`
           : 'Modo demonstração local'}
@@ -116,7 +117,23 @@ export function AuthModal({
                 }
               }}
             >
-              Administradora (@admin)
+              Admin (@admin)
+            </button>
+            <button
+              type="button"
+              className={userCurrent.role === 'USER' ? 'active' : ''}
+              onClick={() => {
+                setUsername('paula');
+                setPassword('CuidarDemo123!');
+                if (apiOnline) {
+                  void handleLogin('paula', 'CuidarDemo123!');
+                } else {
+                  onToggleRoleDemo('USER');
+                  onClose();
+                }
+              }}
+            >
+              Clínica (@paula)
             </button>
             <button
               type="button"

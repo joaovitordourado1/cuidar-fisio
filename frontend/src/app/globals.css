@@ -111,6 +111,9 @@
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+.login-quick-actions-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
 .login-quick-actions .btn {
   font-size: 11px;
   padding: 9px 10px;

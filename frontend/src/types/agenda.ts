@@ -1,4 +1,4 @@
-export type Role = 'ADMIN' | 'PARTNER';
+export type Role = 'ADMIN' | 'USER' | 'PARTNER';
 
 export type SessionStatus = 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED';
 
@@ -112,6 +112,29 @@ export interface LoginResponse {
   tokenType: 'Bearer';
   expiresIn: number;
   professional: AuthProfessional;
+}
+
+export interface ManagedUserApi {
+  id: string;
+  professionalId: string;
+  name: string;
+  username: string;
+  email: string | null;
+  role: Role;
+  active: boolean;
+}
+
+export interface ManagedUsersResponse {
+  items: ManagedUserApi[];
+  allowedRolesToCreate: Role[];
+}
+
+export interface CreateUserInput {
+  name: string;
+  username: string;
+  password: string;
+  role: Role;
+  email?: string;
 }
 
 export interface ApiSession {

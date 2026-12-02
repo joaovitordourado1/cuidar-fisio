@@ -1,4 +1,5 @@
 import type { Role } from '../../types/agenda';
+import { getRoleLabel } from '../../lib/roles';
 import { Button } from '../ui/Button';
 import { PageHeader } from '../ui/PageHeader';
 import { Panel } from '../ui/Panel';
@@ -28,7 +29,7 @@ export function SettingsWorkspace({
         <div className="mini-panel">
           <p>
             Role ativo:{' '}
-            <b>{roleUser === 'ADMIN' ? 'Administradora' : 'Fisioterapeuta parceira'}</b> · Modo:{' '}
+            <b>{getRoleLabel(roleUser)}</b> · Modo:{' '}
             <b>{apiOnline ? 'Conectado à API NestJS' : 'Demonstração local'}</b>
           </p>
           <div className="inline-actions">

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isClinicManager } from '../../lib/roles';
 import type {
   SessionFormData,
   ApiErrorDetail,
@@ -135,7 +136,7 @@ export function SessionFormModal({
         startsAt: startsAt,
         endsAt: end,
         timeZone: DEFAULT_TIME_ZONE,
-        ...(!isEditing && roleUserCurrent === 'ADMIN' && repeatMonths > 0
+        ...(!isEditing && isClinicManager(roleUserCurrent) && repeatMonths > 0
           ? { repeatMonths: repeatMonths }
           : {}),
         ...(isEditing && belongsToSeries ? { scope: scope } : {}),
@@ -276,7 +277,7 @@ export function SessionFormModal({
           </div>
         </FormField>
 
-        {!isEditing && roleUserCurrent === 'ADMIN' && (
+        {!isEditing && isClinicManager(roleUserCurrent) && (
           <FormField label="Repetição semanal (horário fixo)" htmlFor="session-repeat" fullWidth>
             <select
               id="session-repeat"
@@ -291,7 +292,7 @@ export function SessionFormModal({
           </FormField>
         )}
 
-        {isEditing && belongsToSeries && roleUserCurrent === 'ADMIN' && (
+        {isEditing && belongsToSeries && isClinicManager(roleUserCurrent) && (
           <FormField label="Alcance da remarcação na série" htmlFor="session-scope" fullWidth>
             <select
               id="session-scope"
