@@ -476,6 +476,9 @@ export function CuidarApp() {
               showToast(apiOnline ? 'Paciente salvo na API.' : 'Paciente salvo no modo demonstração.');
             }}
             onCreatePackage={async (dataPackage) => {
+              if (!Number.isSafeInteger(dataPackage.totalSessions) || dataPackage.totalSessions < 1 || dataPackage.totalSessions > 200) {
+                throw new Error('Informe uma quantidade inteira de sessões entre 1 e 200.');
+              }
               if (token && apiOnline) {
                 const newPackage = await agendaApi.createPackage(token, dataPackage);
                 setPackages((previous) => [newPackage, ...previous]);

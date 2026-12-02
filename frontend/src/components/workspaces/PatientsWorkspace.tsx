@@ -110,9 +110,6 @@ export function PatientsWorkspace({
   }, [clinicalToken, idPatientSelected, revisionRegistration]);
   const filtered = patients.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()));
 
-  const getPackagePrimary = (patientId: string): ApiPackage | undefined =>
-    packages.find((pkg) => pkg.patientId === patientId);
-
   useEffect(() => {
     let isActive = true;
     if (!idPatientSelected || tab !== 'historico' || !onLoadHistoryAttendance) {
@@ -164,25 +161,17 @@ export function PatientsWorkspace({
       .filter((s) => s.patientId === selectedPatient.id)
       .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
     const packagesPatient = packages.filter((pkg) => pkg.patientId === selectedPatient.id);
-    const packageActive = packagesPatient[0];
     const patientEvolutions = evolutions
       .filter((ev) => ev.pid === selectedPatient.id)
       .sort((a, b) => b.date.localeCompare(a.date));
     const assessment = assessments[selectedPatient.id];
 
-    const usedDisplay = packageActive ? packageActive.usedSessions : selectedPatient.used;
-    const totalDisplay = packageActive ? packageActive.totalSessions : selectedPatient.total;
-    const remainingDisplay = packageActive
-      ? packageActive.remainingSessions
-      : Math.max(0, totalDisplay - usedDisplay);
-    const coverageTypeDisplay = packageActive
-      ? packageActive.coverageType === 'HEALTH_PLAN'
-        ? 'Convênio'
-        : 'Particular'
-      : selectedPatient.plan;
-
     const saveNewPackage = async () => {
       setErrorNewPackage('');
+      if (!Number.isSafeInteger(totalNewPackage) || totalNewPackage < 1 || totalNewPackage > 200) {
+        setErrorNewPackage('Informe uma quantidade inteira de sessões entre 1 e 200.');
+        return;
+      }
       setSavingPackage(true);
       try {
         await onCreatePackage({
@@ -217,7 +206,7 @@ export function PatientsWorkspace({
               <div className="eyebrow">FICHA DO PACIENTE</div>
               <h2>{selectedPatient.name}</h2>
               <p>
-                {coverageTypeDisplay} · Responsável:{' '}
+                Responsável:{' '}
                 {selectedPatient.responsible || 'não informado'}
               </p>
             </div>
@@ -303,61 +292,33 @@ export function PatientsWorkspace({
               <p className="section-caption">
                 Saldo operacional de sessões (independente de quitação financeira).
               </p>
-              <div className="balance-box">
-                Sessões consumidas ({coverageTypeDisplay})
-                <strong>
-                  {usedDisplay} <small>de {totalDisplay}</small>
-                </strong>
-                <div className="bar">
-                  <i
-                    style={{
-                      width: `${Math.min(100, (usedDisplay / Math.max(1, totalDisplay)) * 100)}%`,
-                    }}
-                  />
-                </div>
-                <small>{remainingDisplay} sessões restantes no pacote</small>
-              </div>
-
-              {packageActive && (
-                <div style={{ marginTop: 14 }}>
-                  <div className="detail-row">
-                    <span>Atendimentos realizados (presença)</span>
-                    <b>{packageActive.completedSessionsCount}</b>
+              {packagesPatient.length === 0 ? (
+                <p>Nenhum pacote cadastrado.</p>
+              ) : packagesPatient.map((pkg, index) => (
+                <div key={pkg.id} style={{ marginTop: 14 }}>
+                  <div className="balance-box">
+                    <b>Pacote {index + 1} · {pkg.coverageType === 'HEALTH_PLAN' ? 'Convênio' : 'Particular'}</b>
+                    <strong>{pkg.usedSessions} <small>de {pkg.totalSessions} sessões consumidas</small></strong>
+                    <div className="bar"><i style={{ width: `${Math.min(100, (pkg.usedSessions / Math.max(1, pkg.totalSessions)) * 100)}%` }} /></div>
+                    <small>{pkg.remainingSessions} sessões restantes{pkg.remainingSessions <= 0 ? ' · Esgotado' : ''}</small>
                   </div>
-                  <div className="detail-row">
-                    <span>Faltas contabilizadas no convênio (RN02)</span>
-                    <b>{packageActive.healthPlanBillableAbsencesCount}</b>
-                  </div>
-                  {packageActive.consumptions.length > 0 && (
+                  <div className="detail-row"><span>Atendimentos realizados (presença)</span><b>{pkg.completedSessionsCount}</b></div>
+                  <div className="detail-row"><span>Faltas contabilizadas no convênio</span><b>{pkg.healthPlanBillableAbsencesCount}</b></div>
+                  {pkg.consumptions.length > 0 && (
                     <div className="status-history-box" style={{ marginTop: 12, marginBottom: 0 }}>
                       <b>Registros que abateram deste pacote</b>
                       <div className="status-history-list">
-                        {packageActive.consumptions.map((consumption) => {
-                          const dataSession = formatHumanDate(
-                            extractLocalCivilDate(consumption.sessionStartsAt),
-                          );
-                          const interval = formatTimeInterval(
-                            consumption.sessionStartsAt,
-                            consumption.sessionEndsAt,
-                          );
-                          return (
-                            <div key={consumption.id} className="status-history-row">
-                              <span>
-                                {dataSession} · {interval}
-                              </span>
-                              <small>
-                                {consumption.reason === 'COMPLETED_ATTENDANCE'
-                                  ? 'Presença realizada'
-                                  : 'Falta sem aviso (convênio)'}
-                              </small>
-                            </div>
-                          );
-                        })}
+                        {pkg.consumptions.map((consumption) => (
+                          <div key={consumption.id} className="status-history-row">
+                            <span>{formatHumanDate(extractLocalCivilDate(consumption.sessionStartsAt))} · {formatTimeInterval(consumption.sessionStartsAt, consumption.sessionEndsAt)}</span>
+                            <small>{consumption.reason === 'COMPLETED_ATTENDANCE' ? 'Presença realizada' : 'Falta sem aviso (convênio)'}</small>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   )}
                 </div>
-              )}
+              ))}
 
               <p className="form-note" style={{ marginTop: 12, marginBottom: 0 }}>
                 Atendimentos realizados abatem 1 sessão. Em convênio, faltas sem aviso contam no
@@ -588,7 +549,7 @@ export function PatientsWorkspace({
                 {patientSessions.length > 0 ? (
                   patientSessions.map((s) => {
                     const localDate = extractLocalCivilDate(s.startsAt, s.timeZone);
-                    const consumptionLinked = packageActive?.consumptions.find(
+                    const consumptionLinked = packagesPatient.flatMap((pkg) => pkg.consumptions).find(
                       (c) => c.sessionId === s.id,
                     );
                     return (
@@ -807,27 +768,16 @@ export function PatientsWorkspace({
         <div className="simple-list">
           {filtered.length > 0 ? (
             filtered.map((p) => {
-              const pkg = getPackagePrimary(p.id);
-              const used = pkg ? pkg.usedSessions : p.used;
-              const total = pkg ? pkg.totalSessions : p.total;
-              const coverageType = pkg
-                ? pkg.coverageType === 'HEALTH_PLAN'
-                  ? 'Convênio'
-                  : 'Particular'
-                : p.plan;
+              const countPackages = packages.filter((pkg) => pkg.patientId === p.id).length;
               return (
                 <div key={p.id} className="list-row">
                   <div className="avatar">{getInitials(p.name)}</div>
                   <div className="grow">
                     <b>{p.name}</b>
                     <p>
-                      {p.responsible || 'Sem responsável informado'} · {coverageType}
+                      {p.responsible || 'Sem responsável informado'} · {countPackages} {countPackages === 1 ? 'pacote' : 'pacotes'}
                     </p>
-                    <div className="progress" style={{ maxWidth: 200 }}>
-                      <i style={{ width: `${Math.min(100, (used / Math.max(1, total)) * 100)}%` }} />
-                    </div>
                   </div>
-                  <StatusPill label={`${used}/${total} sessões`} tone="blue" />
                   <Button
                     variant="link"
                     onClick={() => {
