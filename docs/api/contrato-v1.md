@@ -40,8 +40,8 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 | `GET /auth/me` | Identificar profissional autenticada | `200 {"id":"<uuid>","name":"Profissional Demo","role":"ADMIN"}` |
 | `POST /auth/logout` | Encerrar a sessão atual | `204`, sem corpo |
 | `GET /finance` | Ponto protegido; funcionalidade financeira ainda não implementada | `403` para parceira; `501` para administradora |
-| `GET /patients?page=1&limit=20` | Listar pacientes | `200 {"items":[{"id":"33333333-3333-4333-8333-333333333333","name":"Paciente Exemplo"}],"page":1,"limit":20,"hasMore":false}` |
-| `POST /patients/search` | Buscar por nome sem distinguir maiúsculas e minúsculas; corpo `{"q":"Exemplo","page":1,"limit":20}` | `200` com o mesmo formato da listagem |
+| `GET /patients?page=1&limit=20` | Listar pacientes com responsável quando informado | `200 {"items":[{"id":"33333333-3333-4333-8333-333333333333","name":"Paciente Exemplo","guardian":"Responsável Exemplo"}],"page":1,"limit":20,"hasMore":false}`; `guardian` pode ser `null` |
+| `POST /patients/search` | Buscar por nome sem distinguir maiúsculas e minúsculas; corpo `{"q":"Exemplo","page":1,"limit":20}` | `200` paginado com itens contendo apenas `id` e `name` |
 | `GET /patients/{patientId}` | Consultar dados cadastrais | `200 <paciente>`; `404` se não existir |
 | `POST /patients` | Cadastrar paciente; apenas administradora | `201 <paciente>`; `409 PATIENT_CONFLICT` se CPF já cadastrado |
 | `PATCH /patients/{patientId}` | Editar campos cadastrais | `200 <paciente>`; `400` para dados inválidos ou registro incompleto |

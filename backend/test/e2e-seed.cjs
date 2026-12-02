@@ -16,7 +16,7 @@ async function main() {
   await prisma.patient.create({ data: {
     id: '33333333-3333-4333-8333-333333333333', name: 'Paciente E2E Fictício',
     birthDate: new Date('1990-01-01T00:00:00Z'), cpf: '00000000191',
-    phone: '85900000000', address: 'Rua Fictícia, 100',
+    phone: '85900000000', address: 'Rua Fictícia, 100', guardian: 'Responsável E2E Fictício',
   } });
   await prisma.session.create({ data: {
     id: '44444444-4444-4444-8444-444444444444',

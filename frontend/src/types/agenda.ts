@@ -150,6 +150,7 @@ export interface ApiSeriesCreateResponse {
 export interface PatientCatalogItem {
   id: string;
   name: string;
+  guardian?: string | null;
 }
 
 export interface ProfessionalCatalogItem {

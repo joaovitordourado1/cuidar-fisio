@@ -722,16 +722,18 @@ export function PatientsWorkspace({
           <ModalDialog
             title={`Novo pacote · ${selectedPatient.name}`}
             onClose={() => setModalPackageOpen(false)}
-            actions={
+            dirty={totalNewPackage !== 10 || coverageTypeNewPackage !== (selectedPatient.plan === 'Convênio' ? 'HEALTH_PLAN' : 'PRIVATE')}
+            busy={savingPackage}
+            actions={(requestClose) => (
               <>
-                <Button onClick={() => setModalPackageOpen(false)} disabled={savingPackage}>
+                <Button onClick={requestClose} disabled={savingPackage}>
                   Cancelar
                 </Button>
                 <Button variant="primary" onClick={saveNewPackage} disabled={savingPackage}>
                   {savingPackage ? 'Criando...' : 'Criar pacote'}
                 </Button>
               </>
-            }
+            )}
           >
             <div className="form-grid">
               <FormField label="Modalidade de cobertura" htmlFor="pkg-coverage">

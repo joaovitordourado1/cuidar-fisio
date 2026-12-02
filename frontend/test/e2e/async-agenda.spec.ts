@@ -47,7 +47,7 @@ for (const oldStatus of [200, 503]) {
   });
 }
 
-test('uma seleção feita durante o login é consultada novamente para a sessão renovada', async ({ page }) => {
+test('uma seleção da agenda é mantida durante a renovação da sessão', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-01T15:00:00Z'));
   await page.goto('/');
   await page.getByLabel('E-mail').fill('admin-e2e@example.test');
@@ -56,6 +56,9 @@ test('uma seleção feita durante o login é consultada novamente para a sessão
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   const oldToken = (await (await initialLogin).json()).accessToken as string;
   await expect(page.getByLabel('Escolher data')).toBeVisible();
+  await page.getByLabel('Escolher data').fill('2025-01-06');
+  const count = page.locator('.stat').filter({ hasText: 'Agendamentos' }).locator('strong');
+  await expect(count).toHaveText('1');
 
   let release!: () => void;
   let started!: () => void;
@@ -63,7 +66,7 @@ test('uma seleção feita durante o login é consultada novamente para a sessão
   const waiting = new Promise<void>((resolve) => { started = resolve; });
   await page.route('**/api/v1/sessions?*', async (route) => {
     const request = route.request();
-    if (request.headers().authorization !== `Bearer ${oldToken}` && new URL(request.url()).searchParams.get('week') === '2026-12-01') {
+    if (request.headers().authorization !== `Bearer ${oldToken}` && new URL(request.url()).searchParams.get('week') === '2025-01-06') {
       started();
       await gate;
     }
@@ -74,17 +77,12 @@ test('uma seleção feita durante o login é consultada novamente para a sessão
   await page.getByLabel('Senha').fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar na API' }).click();
   await waiting;
-  await page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).first().click();
-  await page.getByLabel('Escolher data').fill('2025-01-06');
-  const count = page.locator('.stat').filter({ hasText: 'Agendamentos' }).locator('strong');
-  await expect(count).toHaveText('1');
-  const updatedWeek = page.waitForResponse((response) =>
-    response.url().includes('/api/v1/sessions?') &&
-    new URL(response.url()).searchParams.get('week') === '2025-01-06' &&
-    response.request().headers().authorization !== `Bearer ${oldToken}`);
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).first()).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeVisible();
   release();
-  await updatedWeek;
   await page.unrouteAll({ behavior: 'wait' });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByLabel('Escolher data')).toHaveValue('2025-01-06');
   await expect(count).toHaveText('1');
 });
