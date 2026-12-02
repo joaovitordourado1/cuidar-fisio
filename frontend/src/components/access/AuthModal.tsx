@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { AuthProfessional, Role } from '../../types/agenda';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
@@ -30,6 +30,9 @@ export function AuthModal({
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [messageError, setMessageError] = useState('');
+  const initialValues = useRef({ username, password });
+  const dirty =
+    username !== initialValues.current.username || password !== initialValues.current.password;
 
   const handleLogin = async (targetUsername = username, targetPassword = password) => {
     const cleaned = targetUsername.trim();
@@ -63,26 +66,35 @@ export function AuthModal({
     <ModalDialog
       title="Acesso e sessão JWT"
       onClose={onClose}
-      actions={
+      dirty={dirty}
+      busy={submitting}
+      actions={(requestClose) => (
         <>
           {apiOnline && (
             <Button
               variant="danger"
               onClick={async () => {
-                await onLogout();
-                onClose();
+                setSubmitting(true);
+                try {
+                  await onLogout();
+                  onClose();
+                } catch (error) {
+                  setMessageError(error instanceof Error ? error.message : 'Não foi possível encerrar a sessão.');
+                } finally {
+                  setSubmitting(false);
+                }
               }}
               disabled={submitting}
             >
               Encerrar sessão
             </Button>
           )}
-          <Button onClick={onClose}>Fechar</Button>
+          <Button onClick={requestClose} disabled={submitting}>Fechar</Button>
           <Button variant="primary" onClick={() => handleLogin()} disabled={submitting}>
-            {submitting ? 'Autenticando...' : 'Entrar com JWT'}
+            {submitting ? 'Autenticando...' : 'Entrar na API'}
           </Button>
         </>
-      }
+      )}
     >
       <div className="notice">
         Sessão atual: <b>{userCurrent.name}</b>
@@ -104,6 +116,7 @@ export function AuthModal({
           <div className="segmented">
             <button
               type="button"
+              disabled={submitting}
               className={userCurrent.role === 'ADMIN' ? 'active' : ''}
               onClick={() => {
                 setUsername('admin');
@@ -120,6 +133,7 @@ export function AuthModal({
             </button>
             <button
               type="button"
+              disabled={submitting}
               className={userCurrent.role === 'PARTNER' ? 'active' : ''}
               onClick={() => {
                 setUsername('parceira');

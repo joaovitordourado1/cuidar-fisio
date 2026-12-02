@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type {
   SessionFormData,
   ApiErrorDetail,
@@ -89,6 +89,8 @@ export function SessionFormModal({
   const [submitting, setSubmitting] = useState(false);
   const [messageError, setMessageError] = useState<string>('');
   const [detailsConflict, setDetailsConflict] = useState<ApiErrorDetail[]>([]);
+  const initialValues = useRef({ patientId, packageId, professionalId, data, timeInitial, timeEnd, repeatMonths, scope });
+  const dirty = JSON.stringify({ patientId, packageId, professionalId, data, timeInitial, timeEnd, repeatMonths, scope }) !== JSON.stringify(initialValues.current);
 
   const professionalsAvailable =
     roleUserCurrent === 'PARTNER'
@@ -160,9 +162,11 @@ export function SessionFormModal({
     <ModalDialog
       title={isEditing ? 'Remarcar agendamento' : 'Novo agendamento'}
       onClose={onClose}
-      actions={
+      dirty={dirty}
+      busy={submitting}
+      actions={(requestClose) => (
         <>
-          <Button onClick={onClose} disabled={submitting}>
+          <Button onClick={requestClose} disabled={submitting}>
             Cancelar
           </Button>
           <Button variant="primary" onClick={save} disabled={submitting}>
@@ -175,7 +179,7 @@ export function SessionFormModal({
                   : 'Criar agendamento'}
           </Button>
         </>
-      }
+      )}
     >
       <div className="form-grid">
         <FormField label="Paciente" htmlFor="session-patient" fullWidth>

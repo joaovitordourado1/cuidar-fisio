@@ -61,6 +61,7 @@ export function SessionDetailModal({
   const [submitting, setSubmitting] = useState(false);
   const [messageError, setMessageError] = useState('');
   const [history, setHistory] = useState<ApiSessionStatusChange[]>([]);
+  const dirty = status !== session.status || scopeCancellation !== 'SINGLE';
 
   const belongsToSeries = Boolean(session.seriesId);
   const isEndStatusLocked = session.status !== 'CONFIRMED';
@@ -113,7 +114,9 @@ export function SessionDetailModal({
     <ModalDialog
       title="Detalhes do atendimento"
       onClose={onClose}
-      actions={
+      dirty={dirty}
+      busy={submitting}
+      actions={(requestClose, requestDiscard) => (
         canModify && !isEndStatusLocked ? (
           <>
             <Button variant="danger" onClick={handleCancellation} disabled={submitting}>
@@ -121,7 +124,7 @@ export function SessionDetailModal({
                 ? 'Cancelar série (liberar vagas)'
                 : 'Cancelar sessão (liberar vaga)'}
             </Button>
-            <Button onClick={() => onEditTime(session)} disabled={submitting}>
+            <Button onClick={() => onEditTime(session)} disabled={submitting || dirty}>
               Remarcar horário
             </Button>
             <Button variant="primary" onClick={saveStatus} disabled={submitting}>
@@ -130,7 +133,7 @@ export function SessionDetailModal({
           </>
         ) : modeCorrection && roleUserCurrent === 'ADMIN' ? (
           <>
-            <Button onClick={() => setModeCorrection(false)} disabled={submitting}>
+            <Button onClick={() => requestDiscard(() => { setModeCorrection(false); setStatus(session.status); setScopeCancellation('SINGLE'); })} disabled={submitting}>
               Cancelar correção
             </Button>
             <Button variant="primary" onClick={saveStatus} disabled={submitting}>
@@ -144,10 +147,10 @@ export function SessionDetailModal({
                 Corrigir status e saldo
               </Button>
             )}
-            <Button onClick={onClose}>Fechar</Button>
+            <Button onClick={requestClose} disabled={submitting}>Fechar</Button>
           </>
         )
-      }
+      )}
     >
       <div className="notice">
         <div className="notice-header-row">
@@ -184,6 +187,7 @@ export function SessionDetailModal({
         </div>
       ) : canEditStatus ? (
         <>
+          {dirty && !modeCorrection && <p className="form-note">Para remarcar, salve ou descarte a alteração de status.</p>}
           <FormField
             label={
               modeCorrection

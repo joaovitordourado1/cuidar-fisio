@@ -1,58 +1,53 @@
-import React, { useState } from 'react';
+import React, { useState, type FormEvent } from 'react';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 
 export interface LoginScreenProps {
-  initialNotice?: string | null;
   onLogin: (username: string, password: string) => Promise<void>;
-  onEnterDemoMode: () => void;
+  onDemo: () => void;
+  expired?: boolean;
+  onExit?: () => void;
 }
 
 export function LoginScreen({
-  initialNotice,
   onLogin,
-  onEnterDemoMode,
+  onDemo,
+  expired = false,
+  onExit,
 }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const submitCredentials = async (targetUsername: string, targetPassword: string) => {
-    const trimmedUsername = targetUsername.trim();
-    if (!trimmedUsername || !targetPassword) {
-      setErrorMessage('Informe seu nome de usuário e senha.');
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedUsername = username.trim();
+    if (!trimmedUsername || !password) {
+      setError('Informe seu nome de usuário e senha.');
       return;
     }
-
-    setErrorMessage('');
-    setSubmitting(true);
+    setError('');
+    setLoading(true);
     try {
-      await onLogin(trimmedUsername, targetPassword);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Não foi possível autenticar na API.',
-      );
+      await onLogin(trimmedUsername, password);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Não foi possível entrar.');
     } finally {
-      setSubmitting(false);
+      setLoading(false);
     }
-  };
-
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    await submitCredentials(username, password);
-  };
+  }
 
   const fillDemoAccount = (demoUsername: string) => {
     setUsername(demoUsername);
     setPassword('CuidarDemo123!');
-    setErrorMessage('');
+    setError('');
   };
 
   return (
-    <div className="login-page">
-      <div className="login-card">
+    <main className="login-page login-screen">
+      <section className="panel login-card login-panel">
         <div className="brand login-brand">
           <span className="brandmark">✳</span>
           <span>
@@ -65,17 +60,22 @@ export function LoginScreen({
 
         <div className="login-header">
           <div className="eyebrow">AUTENTICAÇÃO SEGURA · JWT</div>
-          <h1>Entrar no sistema</h1>
-          <p>Acesse a agenda, pacientes e prontuários com seu nome de usuário e senha.</p>
+          <h1>Cuidar</h1>
+          <p>
+            {expired
+              ? 'Sua sessão expirou. Entre novamente para continuar.'
+              : 'Entre com seu nome de usuário e senha para acessar sua conta.'}
+          </p>
         </div>
 
-        {initialNotice && (
+        {expired && (
           <div className="notice" role="status">
-            {initialNotice}
+            Rascunhos clínicos ficam guardados nesta página para a mesma conta e não são enviados
+            automaticamente. Encerrar a sessão ou entrar em outra conta descarta os rascunhos.
           </div>
         )}
 
-        <form className="login-form" onSubmit={handleSubmit} noValidate>
+        <form className="login-form" onSubmit={submit}>
           <FormField label="Nome de usuário" htmlFor="login-username" fullWidth>
             <input
               id="login-username"
@@ -85,12 +85,11 @@ export function LoginScreen({
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              autoFocus
               placeholder="Ex.: admin"
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              disabled={submitting}
               required
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              disabled={loading}
             />
           </FormField>
 
@@ -102,10 +101,10 @@ export function LoginScreen({
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 placeholder="Digite sua senha"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                disabled={submitting}
                 required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={loading}
               />
               <button
                 type="button"
@@ -118,60 +117,64 @@ export function LoginScreen({
             </div>
           </FormField>
 
-          {errorMessage && (
-            <div className="error" role="alert">
-              {errorMessage}
-            </div>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
           )}
 
-          <Button
-            type="submit"
-            variant="primary"
-            className="login-submit"
-            disabled={submitting}
-          >
-            {submitting ? 'Autenticando...' : 'Entrar'}
+          <Button type="submit" variant="primary" className="login-submit" disabled={loading}>
+            {loading ? 'Entrando…' : 'Entrar'}
           </Button>
         </form>
 
-        <div className="login-divider">
-          <span>Contas fictícias do ambiente local</span>
-        </div>
-
-        <div className="login-quick-actions">
-          <button
-            type="button"
-            className="btn"
-            disabled={submitting}
-            onClick={() => fillDemoAccount('admin')}
-          >
-            Preencher Administradora (@admin)
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={submitting}
-            onClick={() => fillDemoAccount('parceira')}
-          >
-            Preencher Parceira (@parceira)
-          </button>
-        </div>
+        {!expired && (
+          <>
+            <div className="login-divider">
+              <span>Contas fictícias do ambiente local</span>
+            </div>
+            <div className="login-quick-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={loading}
+                onClick={() => fillDemoAccount('admin')}
+              >
+                Administradora (@admin)
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={loading}
+                onClick={() => fillDemoAccount('parceira')}
+              >
+                Parceira (@parceira)
+              </button>
+            </div>
+          </>
+        )}
 
         <div className="login-footer">
           <p className="form-note" style={{ margin: 0 }}>
             A sessão utiliza <b>Token JWT (Bearer HS256)</b> mantido exclusivamente em memória, sem
             persistência em <code>localStorage</code>.
           </p>
-          <button
-            type="button"
-            className="btn-link"
-            onClick={onEnterDemoMode}
-            disabled={submitting}
-          >
-            Continuar em modo demonstração offline →
-          </button>
+          {expired ? (
+            <Button onClick={onExit} disabled={loading}>
+              Encerrar sessão
+            </Button>
+          ) : (
+            <>
+              <p className="form-note" style={{ margin: 0 }}>
+                Quer conhecer o sistema com dados fictícios?
+              </p>
+              <Button onClick={onDemo} disabled={loading}>
+                Entrar na demonstração
+              </Button>
+            </>
+          )}
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }

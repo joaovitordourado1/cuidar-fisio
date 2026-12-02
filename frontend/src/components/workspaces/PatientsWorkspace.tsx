@@ -18,6 +18,7 @@ import {
   getInitials,
 } from '../../lib/date-time';
 import { clinicalApi } from '../../lib/api';
+import type { ClinicalDraftStore } from '../../lib/clinical-drafts';
 import type { ClinicalPatient } from '../../types/clinical';
 import { ConnectedMedicalRecord } from './ConnectedMedicalRecord';
 import { Button } from '../ui/Button';
@@ -36,6 +37,7 @@ export interface PatientsWorkspaceProps {
   evolutions: DemoEvolution[];
   roleUser: Role;
   clinicalToken?: string | null;
+  clinicalDrafts: ClinicalDraftStore;
   recordInitial?: string | null;
   onSavePatient: (patient: DemoPatient, idExistente?: string) => Promise<void>;
   onCreatePackage: (data: {
@@ -60,6 +62,7 @@ export function PatientsWorkspace({
   evolutions,
   roleUser,
   clinicalToken,
+  clinicalDrafts,
   recordInitial,
   onSavePatient,
   onCreatePackage,
@@ -623,7 +626,7 @@ export function PatientsWorkspace({
         )}
 
         {clinicalToken && (tab === 'avaliacao' || tab === 'evolucoes') && (
-          <ConnectedMedicalRecord key={selectedPatient.id} token={clinicalToken} patientId={selectedPatient.id} tab={tab} />
+          <ConnectedMedicalRecord key={selectedPatient.id} token={clinicalToken} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} />
         )}
         {!clinicalToken && tab === 'avaliacao' && (
           <div className="panel detail-section" style={{ marginTop: 18 }}>
@@ -719,16 +722,18 @@ export function PatientsWorkspace({
           <ModalDialog
             title={`Novo pacote · ${selectedPatient.name}`}
             onClose={() => setModalPackageOpen(false)}
-            actions={
+            dirty={totalNewPackage !== 10 || coverageTypeNewPackage !== (selectedPatient.plan === 'Convênio' ? 'HEALTH_PLAN' : 'PRIVATE')}
+            busy={savingPackage}
+            actions={(requestClose) => (
               <>
-                <Button onClick={() => setModalPackageOpen(false)} disabled={savingPackage}>
+                <Button onClick={requestClose} disabled={savingPackage}>
                   Cancelar
                 </Button>
                 <Button variant="primary" onClick={saveNewPackage} disabled={savingPackage}>
                   {savingPackage ? 'Criando...' : 'Criar pacote'}
                 </Button>
               </>
-            }
+            )}
           >
             <div className="form-grid">
               <FormField label="Modalidade de cobertura" htmlFor="pkg-coverage">

@@ -101,7 +101,7 @@ test('pacientes persistem e só são acessíveis aos perfis permitidos', async (
     });
     let initial;
     await t.test('cria cadastro, normaliza CPF e telefone e impede duplicidade', async () => {
-      initial = { ...example(), name: `Paciente Fictício ${nameSuffix}` };
+      initial = { ...example(), name: `Paciente Fictício ${nameSuffix}`, guardian: 'Responsável Fictício' };
       const formattedCpf = `${initial.cpf.slice(0, 3)}.${initial.cpf.slice(3, 6)}.${initial.cpf.slice(6, 9)}-${initial.cpf.slice(9)}`;
       const created = await call('/patients', { method: 'POST', token: adminToken, body: { ...initial, cpf: formattedCpf } });
       assert.equal(created.status, 201);
@@ -114,6 +114,20 @@ test('pacientes persistem e só são acessíveis aos perfis permitidos', async (
       assert.equal(duplicate.status, 409);
       assert.equal(duplicate.data.error.code, 'PATIENT_CONFLICT');
       assert.equal(JSON.stringify(duplicate.data).includes(initial.cpf), false);
+    });
+    await t.test('listagem inclui responsável sem expor CPF ou outros dados cadastrais', async () => {
+      for (const token of [adminToken, partnerToken]) {
+        let page = 1;
+        let found;
+        while (!found) {
+          const result = await call(`/patients?page=${page}&limit=50`, { token });
+          assert.equal(result.status, 200);
+          found = result.data.items.find((item) => item.id === patientId);
+          if (found || !result.data.hasMore) break;
+          page++;
+        }
+        assert.deepEqual(found, { id: patientId, name: initial.name, guardian: initial.guardian });
+      }
     });
     await t.test('busca por nome é paginada e não retorna dados cadastrais', async () => {
       for (const token of [adminToken, partnerToken]) {

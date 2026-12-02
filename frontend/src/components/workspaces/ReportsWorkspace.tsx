@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ProfessionalCatalogItem,
   Role,
@@ -57,47 +57,58 @@ export function ReportsWorkspace({
     useState<ApiWeeklyOperationalSummary | null>(null);
   const [summaryMonthlyApi, setSummaryMonthlyApi] =
     useState<ApiMonthlyOperationalSummary | null>(null);
-  const [loading, setLoading] = useState(false);
+  const connected = Boolean(onLoadWeeklySummary || onLoadMonthlySummary);
+  const [loadingWeekly, setLoadingWeekly] = useState(Boolean(onLoadWeeklySummary));
+  const [loadingMonthly, setLoadingMonthly] = useState(Boolean(onLoadMonthlySummary));
+  const [errorWeekly, setErrorWeekly] = useState(connected && !onLoadWeeklySummary);
+  const [errorMonthly, setErrorMonthly] = useState(connected && !onLoadMonthlySummary);
+  const [retryWeekly, setRetryWeekly] = useState(0);
+  const [retryMonthly, setRetryMonthly] = useState(0);
+  const weeklyGeneration = useRef(0);
+  const monthlyGeneration = useRef(0);
 
   useEffect(() => {
     let isActive = true;
+    const generation = ++weeklyGeneration.current;
     const filterId =
       roleUser === 'PARTNER' ? undefined : professionalFilter || undefined;
 
-    if (onLoadWeeklySummary || onLoadMonthlySummary) {
-      setLoading(true);
-      Promise.all([
-        onLoadWeeklySummary
-          ? onLoadWeeklySummary(weekDate, filterId).catch(() => null)
-          : Promise.resolve(null),
-        onLoadMonthlySummary
-          ? onLoadMonthlySummary(referenceMonth, filterId).catch(() => null)
-          : Promise.resolve(null),
-      ])
-        .then(([weekly, monthly]) => {
-          if (!isActive) return;
-          if (weekly) setSummaryWeeklyApi(weekly);
-          if (monthly) setSummaryMonthlyApi(monthly);
-        })
-        .finally(() => {
-          if (isActive) setLoading(false);
-        });
+    if (!onLoadWeeklySummary) {
+      setSummaryWeeklyApi(null); setLoadingWeekly(false); setErrorWeekly(connected);
+      return;
     }
+    setLoadingWeekly(true);
+    setErrorWeekly(false);
+    setSummaryWeeklyApi(null);
+    onLoadWeeklySummary(weekDate, filterId)
+      .then((weekly) => { if (isActive && generation === weeklyGeneration.current) setSummaryWeeklyApi(weekly); })
+      .catch(() => { if (isActive && generation === weeklyGeneration.current) setErrorWeekly(true); })
+      .finally(() => { if (isActive && generation === weeklyGeneration.current) setLoadingWeekly(false); });
     return () => {
       isActive = false;
     };
-  }, [
-    weekDate,
-    referenceMonth,
-    professionalFilter,
-    roleUser,
-    onLoadWeeklySummary,
-    onLoadMonthlySummary,
-  ]);
+  }, [weekDate, professionalFilter, roleUser, onLoadWeeklySummary, retryWeekly, connected]);
 
-  const summaryWeeklyComputed = useMemo((): ApiWeeklyOperationalSummary => {
-    if (summaryWeeklyApi) return summaryWeeklyApi;
+  useEffect(() => {
+    let isActive = true;
+    const generation = ++monthlyGeneration.current;
+    const filterId = roleUser === 'PARTNER' ? undefined : professionalFilter || undefined;
+    if (!onLoadMonthlySummary) {
+      setSummaryMonthlyApi(null); setLoadingMonthly(false); setErrorMonthly(connected);
+      return;
+    }
+    setLoadingMonthly(true);
+    setErrorMonthly(false);
+    setSummaryMonthlyApi(null);
+    onLoadMonthlySummary(referenceMonth, filterId)
+      .then((monthly) => { if (isActive && generation === monthlyGeneration.current) setSummaryMonthlyApi(monthly); })
+      .catch(() => { if (isActive && generation === monthlyGeneration.current) setErrorMonthly(true); })
+      .finally(() => { if (isActive && generation === monthlyGeneration.current) setLoadingMonthly(false); });
+    return () => { isActive = false; };
+  }, [referenceMonth, professionalFilter, roleUser, onLoadMonthlySummary, retryMonthly, connected]);
 
+  const summaryWeeklyComputed = useMemo((): ApiWeeklyOperationalSummary | null => {
+    if (connected) return null;
     const dates = getWeekDates(parseCivilDate(weekDate));
     const startWeek = toIsoDate(dates[0]);
     const endWeek = toIsoDate(dates[4]);
@@ -143,11 +154,10 @@ export function ReportsWorkspace({
       },
       absentPatients: Array.from(absentMap.values()),
     };
-  }, [summaryWeeklyApi, weekDate, roleUser, idUserCurrent, professionalFilter, sessions, patients]);
+  }, [connected, weekDate, roleUser, idUserCurrent, professionalFilter, sessions, patients]);
 
-  const summaryMonthlyComputed = useMemo((): ApiMonthlyOperationalSummary => {
-    if (summaryMonthlyApi) return summaryMonthlyApi;
-
+  const summaryMonthlyComputed = useMemo((): ApiMonthlyOperationalSummary | null => {
+    if (connected) return null;
     const effectiveId =
       roleUser === 'PARTNER' ? idUserCurrent : professionalFilter || null;
     const sessionsMonth = sessions.filter((s) => {
@@ -168,7 +178,10 @@ export function ReportsWorkspace({
         totalScheduled: sessionsMonth.length,
       },
     };
-  }, [summaryMonthlyApi, referenceMonth, roleUser, idUserCurrent, professionalFilter, sessions]);
+  }, [connected, referenceMonth, roleUser, idUserCurrent, professionalFilter, sessions]);
+
+  const weekly = connected ? summaryWeeklyApi : summaryWeeklyComputed;
+  const monthly = connected ? summaryMonthlyApi : summaryMonthlyComputed;
 
   return (
     <>
@@ -180,7 +193,7 @@ export function ReportsWorkspace({
             ? 'Consulte seus totais semanais e mensais de atendimentos (sem dados financeiros).'
             : 'Resumo semanal de realizados, faltas e desmarcações e indicadores do mês.'
         }
-        action={<Button onClick={() => window.print()}>↓ Imprimir / salvar PDF</Button>}
+        action={<Button disabled={connected && (!weekly || !monthly || loadingWeekly || loadingMonthly)} onClick={() => window.print()}>↓ Imprimir / salvar PDF</Button>}
       />
 
       <div className="filterbar">
@@ -191,8 +204,10 @@ export function ReportsWorkspace({
             type="date"
             value={weekDate}
             onChange={(e) => {
-              if (e.target.value) {
+              if (e.target.value && e.target.value !== weekDate) {
+                weeklyGeneration.current++;
                 setSummaryWeeklyApi(null);
+                if (connected) { setLoadingWeekly(true); setErrorWeekly(false); }
                 setDataWeek(e.target.value);
               }
             }}
@@ -206,8 +221,10 @@ export function ReportsWorkspace({
             type="month"
             value={referenceMonth}
             onChange={(e) => {
-              if (e.target.value) {
+              if (e.target.value && e.target.value !== referenceMonth) {
+                monthlyGeneration.current++;
                 setSummaryMonthlyApi(null);
+                if (connected) { setLoadingMonthly(true); setErrorMonthly(false); }
                 setMonthReference(e.target.value);
               }
             }}
@@ -221,8 +238,15 @@ export function ReportsWorkspace({
               id="report-pro"
               value={professionalFilter}
               onChange={(e) => {
+                if (e.target.value === professionalFilter) return;
+                weeklyGeneration.current++;
+                monthlyGeneration.current++;
                 setSummaryWeeklyApi(null);
                 setSummaryMonthlyApi(null);
+                if (connected) {
+                  setLoadingWeekly(true); setLoadingMonthly(true);
+                  setErrorWeekly(false); setErrorMonthly(false);
+                }
                 setFilterProfessional(e.target.value);
               }}
             >
@@ -237,37 +261,59 @@ export function ReportsWorkspace({
         )}
       </div>
 
+      {connected && loadingWeekly && <p role="status">Carregando resumo semanal…</p>}
+      {connected && errorWeekly && (
+        <div className="notice" role="alert">
+          <p>Não foi possível consultar o resumo semanal.</p>
+          <Button onClick={() => { weeklyGeneration.current++; setErrorWeekly(false); setLoadingWeekly(true); setRetryWeekly((value) => value + 1); }}>Tentar novamente resumo semanal</Button>
+        </div>
+      )}
+      {connected && loadingMonthly && <p role="status">Carregando resumo mensal…</p>}
+      {connected && errorMonthly && (
+        <div className="notice" role="alert">
+          <p>Não foi possível consultar o resumo mensal.</p>
+          <Button onClick={() => { monthlyGeneration.current++; setErrorMonthly(false); setLoadingMonthly(true); setRetryMonthly((value) => value + 1); }}>Tentar novamente resumo mensal</Button>
+        </div>
+      )}
+      {weekly && weekly.totals.totalScheduled === 0 && <p className="empty">Nenhum atendimento na semana selecionada.</p>}
+      {monthly && monthly.totals.totalScheduled === 0 && <p className="empty">Nenhum atendimento no mês selecionado.</p>}
+
       <div className="stats">
+        {weekly && <>
         <StatCard
           label="Realizados (semana)"
-          value={summaryWeeklyComputed.totals.completed}
-          legend={`${formatHumanDate(summaryWeeklyComputed.weekStart)} a ${formatHumanDate(summaryWeeklyComputed.weekEnd)}`}
+          value={weekly.totals.completed}
+          legend={`${formatHumanDate(weekly.weekStart)} a ${formatHumanDate(weekly.weekEnd)}`}
           icon="✓"
         />
         <StatCard
           label="Faltas (semana)"
-          value={summaryWeeklyComputed.totals.missed}
+          value={weekly.totals.missed}
           legend="sem comparecimento"
           icon="◷"
         />
         <StatCard
           label="Desmarcações (semana)"
-          value={summaryWeeklyComputed.totals.cancelled}
+          value={weekly.totals.cancelled}
           legend="horários liberados"
           icon="×"
         />
+        </>}
+        {monthly && (
         <StatCard
           label="Total no mês"
-          value={summaryMonthlyComputed.totals.completed}
-          legend={`realizados em ${summaryMonthlyComputed.month}`}
+          value={monthly.totals.completed}
+          legend={`realizados em ${monthly.month}`}
           icon="▥"
         />
+        )}
       </div>
 
       <div className="section-grid">
+        {weekly && (
         <Panel
           title="Resumo semanal"
-          subtitle={`${formatHumanDate(summaryWeeklyComputed.weekStart)} a ${formatHumanDate(summaryWeeklyComputed.weekEnd)}${loading ? ' · Atualizando...' : ''}`}
+          subtitle={`${formatHumanDate(weekly.weekStart)} a ${formatHumanDate(weekly.weekEnd)}`}
         >
           <div className="simple-list">
             <div className="list-row">
@@ -275,7 +321,7 @@ export function ReportsWorkspace({
                 <b>{STATUS_LABELS.COMPLETED}</b>
               </div>
               <StatusPill
-                label={String(summaryWeeklyComputed.totals.completed)}
+                label={String(weekly.totals.completed)}
                 tone="default"
               />
             </div>
@@ -284,7 +330,7 @@ export function ReportsWorkspace({
                 <b>{STATUS_LABELS.MISSED}</b>
               </div>
               <StatusPill
-                label={String(summaryWeeklyComputed.totals.missed)}
+                label={String(weekly.totals.missed)}
                 tone="amber"
               />
             </div>
@@ -293,7 +339,7 @@ export function ReportsWorkspace({
                 <b>{STATUS_LABELS.CANCELLED}</b>
               </div>
               <StatusPill
-                label={String(summaryWeeklyComputed.totals.cancelled)}
+                label={String(weekly.totals.cancelled)}
                 tone="red"
               />
             </div>
@@ -302,15 +348,17 @@ export function ReportsWorkspace({
                 <b>{STATUS_LABELS.CONFIRMED}</b>
               </div>
               <StatusPill
-                label={String(summaryWeeklyComputed.totals.confirmed)}
+                label={String(weekly.totals.confirmed)}
                 tone="blue"
               />
             </div>
           </div>
         </Panel>
+        )}
 
+        {monthly && (
         <Panel
-          title={`Totais do mês (${summaryMonthlyComputed.month})`}
+          title={`Totais do mês (${monthly.month})`}
           subtitle={
             roleUser === 'PARTNER'
               ? 'Sua produção física mensal (sem informações financeiras)'
@@ -323,7 +371,7 @@ export function ReportsWorkspace({
                 <b>Atendimentos realizados</b>
               </div>
               <StatusPill
-                label={String(summaryMonthlyComputed.totals.completed)}
+                label={String(monthly.totals.completed)}
                 tone="default"
               />
             </div>
@@ -332,7 +380,7 @@ export function ReportsWorkspace({
                 <b>Faltas registradas</b>
               </div>
               <StatusPill
-                label={String(summaryMonthlyComputed.totals.missed)}
+                label={String(monthly.totals.missed)}
                 tone="amber"
               />
             </div>
@@ -341,7 +389,7 @@ export function ReportsWorkspace({
                 <b>Desmarcações prévias</b>
               </div>
               <StatusPill
-                label={String(summaryMonthlyComputed.totals.cancelled)}
+                label={String(monthly.totals.cancelled)}
                 tone="red"
               />
             </div>
@@ -350,22 +398,24 @@ export function ReportsWorkspace({
                 <b>Agendados / confirmados</b>
               </div>
               <StatusPill
-                label={String(summaryMonthlyComputed.totals.confirmed)}
+                label={String(monthly.totals.confirmed)}
                 tone="blue"
               />
             </div>
           </div>
         </Panel>
+        )}
       </div>
 
+      {weekly && (
       <div style={{ marginTop: 16 }}>
         <Panel
           title="Pacientes com faltas ou desmarcações na semana"
           subtitle="Acompanhamento de ausências no período semanal selecionado"
         >
           <div className="simple-list">
-            {summaryWeeklyComputed.absentPatients.length > 0 ? (
-              summaryWeeklyComputed.absentPatients.map((item) => (
+            {weekly.absentPatients.length > 0 ? (
+              weekly.absentPatients.map((item) => (
                 <div key={item.patientId} className="list-row">
                   <div className="grow">
                     <b>{item.patientName}</b>
@@ -390,6 +440,7 @@ export function ReportsWorkspace({
           </div>
         </Panel>
       </div>
+      )}
     </>
   );
 }

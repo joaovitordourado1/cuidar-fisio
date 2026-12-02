@@ -42,8 +42,7 @@ export function FinanceWorkspace({
         subtitle="Acompanhe o caixa, os repasses da clínica e a situação dos pacotes."
       />
       <div className="notice">
-        Visão restrita ao perfil Administradora (bloqueada para Parceira na interface e no servidor
-        com <code>403 FORBIDDEN</code>).
+        Demonstração com valores fictícios. O controle financeiro da conta conectada ainda não está disponível.
       </div>
       <div className="stats">
         <StatCard

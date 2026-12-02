@@ -1,6 +1,6 @@
 # Roteiro de validação: Demo Web II
 
-Faça o roteiro com um banco local e dados fictícios. Siga as instruções do [README](../README.md) para aplicar as migrações, executar o seed, subir a API e abrir o frontend Next.js. Em **Perfil de acesso**, clique em **Entrar na API**. Confirme que o frontend mostra **Conectado à API**; o modo demonstração não comprova persistência.
+Faça o roteiro com um banco local e dados fictícios. Siga as instruções do [README](../README.md) para aplicar as migrações, executar o seed, subir a API e abrir o frontend Next.js. Na tela inicial, informe as credenciais e clique em **Entrar**. Confirme que o frontend mostra **Conectado à API**; o modo demonstração não comprova persistência.
 
 1. Entre como administradora, cadastre um paciente fictício e confirme que ele aparece na busca e no seletor da agenda.
 2. No paciente fictício, crie um pacote de 10 sessões. Na agenda, associe o pacote a uma série semanal de um mês, iniciando às 17h20 em data livre, com duração de 30 minutos. Em uma ocorrência, use a opção de remarcação individual. Confirme na semana seguinte que a outra ocorrência manteve o horário.
