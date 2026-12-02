@@ -85,7 +85,7 @@ export function AgendaView({
   const referenceDate = useMemo(() => parseCivilDate(dataSelected), [dataSelected]);
   const weekDates = useMemo(() => getWeekDates(referenceDate), [referenceDate]);
   const firstDayIso = toIsoDate(weekDates[0]);
-  const lastDayIso = toIsoDate(weekDates[4]);
+  const lastDayIso = toIsoDate(weekDates[6]);
 
   const patientMap = useMemo(
     () => new Map(patients.map((p) => [p.id, p.name])),
@@ -245,7 +245,7 @@ export function AgendaView({
                 ‹
               </button>
               <span className="date-label">
-                {formatShortDate(weekDates[0])} — {formatShortDate(weekDates[4])}
+                {formatShortDate(weekDates[0])} — {formatShortDate(weekDates[6])}
               </span>
               <button
                 type="button"
