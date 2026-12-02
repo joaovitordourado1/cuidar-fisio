@@ -502,6 +502,7 @@ export function CuidarApp() {
             assessments={assessments}
             evolutions={evolutions}
             roleUser={userCurrent.role}
+            professional={userCurrent}
             onSavePatient={async (patient, idExistente) => {
               const saved = token && apiOnline ? patientFromApi(await clinicalApi.savePatient(token, {
                 name: patient.name, birthDate: patient.birth, cpf: patient.cpf, phone: patient.phone,

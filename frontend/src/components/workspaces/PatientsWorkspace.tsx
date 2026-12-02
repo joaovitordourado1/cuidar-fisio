@@ -5,6 +5,7 @@ import type {
   Role,
   ApiAttendanceHistoryResponse,
   ApiSession,
+  AuthProfessional,
 } from '../../types/agenda';
 import type {
   DemoPatient,
@@ -21,6 +22,7 @@ import { clinicalApi } from '../../lib/api';
 import type { ClinicalDraftStore } from '../../lib/clinical-drafts';
 import type { ClinicalPatient } from '../../types/clinical';
 import { ConnectedMedicalRecord } from './ConnectedMedicalRecord';
+import { DemoMedicalRecord } from './DemoMedicalRecord';
 import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 import { ModalDialog } from '../ui/ModalDialog';
@@ -36,6 +38,7 @@ export interface PatientsWorkspaceProps {
   assessments: Record<string, DemoAssessment>;
   evolutions: DemoEvolution[];
   roleUser: Role;
+  professional: AuthProfessional;
   clinicalToken?: string | null;
   clinicalDrafts: ClinicalDraftStore;
   recordInitial?: string | null;
@@ -61,6 +64,7 @@ export function PatientsWorkspace({
   assessments,
   evolutions,
   roleUser,
+  professional,
   clinicalToken,
   clinicalDrafts,
   recordInitial,
@@ -587,95 +591,12 @@ export function PatientsWorkspace({
         )}
 
         {clinicalToken && (tab === 'avaliacao' || tab === 'evolucoes') && (
-          <ConnectedMedicalRecord key={selectedPatient.id} token={clinicalToken} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} />
+          <ConnectedMedicalRecord key={selectedPatient.id} token={clinicalToken} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} birthDate={selectedPatient.birth} />
         )}
-        {!clinicalToken && tab === 'avaliacao' && (
-          <div className="panel detail-section" style={{ marginTop: 18 }}>
-            <h3>Avaliação inicial</h3>
-            <p className="section-caption">Ficha estruturada com marcações rápidas.</p>
-            {assessment ? (
-              <div className="clinical-grid">
-                <div className="clinical-card">
-                  <h4>Triagem rápida</h4>
-                  <div className="detail-row">
-                    <span>Data</span>
-                    <b>{formatHumanDate(assessment.date)}</b>
-                  </div>
-                  <div className="detail-row">
-                    <span>Prematuridade</span>
-                    <b>{assessment.prem}</b>
-                  </div>
-                  <div className="detail-row">
-                    <span>Crise convulsiva</span>
-                    <b>{assessment.conv}</b>
-                  </div>
-                </div>
-                <div className="clinical-card">
-                  <h4>Queixa e objetivos</h4>
-                  <p>{assessment.complaint}</p>
-                  <p>{assessment.goals}</p>
-                </div>
-              </div>
-            ) : (
-              <div className="empty">
-                Nenhuma avaliação cadastrada.{' '}
-                <Button
-                  variant="link"
-                  onClick={() =>
-                    onSaveAssessment(selectedPatient.id, {
-                      date: new Date().toISOString().slice(0, 10),
-                      prem: 'Não',
-                      conv: 'Não',
-                      complaint: 'Avaliação motora e funcional inicial.',
-                      history: 'Paciente em acompanhamento regular.',
-                      goals: 'Ganho de equilíbrio e coordenação.',
-                      notes: '',
-                    })
-                  }
-                >
-                  Criar avaliação padrão →
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {!clinicalToken && tab === 'evolucoes' && (
-          <div className="panel detail-section" style={{ marginTop: 18 }}>
-            <div className="section-title">
-              <div>
-                <h3>Evoluções clínicas</h3>
-                <p className="section-caption">Registros em ordem cronológica.</p>
-              </div>
-              <Button
-                variant="primary"
-                onClick={() =>
-                  onSaveEvolution({
-                    id: Math.random().toString(36).slice(2, 10),
-                    pid: selectedPatient.id,
-                    date: new Date().toISOString().slice(0, 10),
-                    text: 'Atividades de equilíbrio e mobilidade funcional com boa resposta.',
-                    professional: 'Profissional Demo',
-                  })
-                }
-              >
-                ＋ Nova evolução rápida
-              </Button>
-            </div>
-            {patientEvolutions.length > 0 ? (
-              patientEvolutions.map((ev) => (
-                <div key={ev.id} className="timeline-item">
-                  <div className="timeline-date">{formatHumanDate(ev.date)}</div>
-                  <div className="timeline-main">
-                    <b>{ev.professional}</b>
-                    <p>{ev.text}</p>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <div className="empty">Nenhuma evolução registrada.</div>
-            )}
-          </div>
+        {!clinicalToken && (tab === 'avaliacao' || tab === 'evolucoes') && (
+          <DemoMedicalRecord key={`${selectedPatient.id}-${professional.id}`} patientId={selectedPatient.id} tab={tab} drafts={clinicalDrafts} sessions={sessions} birthDate={selectedPatient.birth}
+            professional={professional} assessment={assessment} evolutions={patientEvolutions}
+            onSaveAssessment={onSaveAssessment} onSaveEvolution={onSaveEvolution} />
         )}
 
         {modalRegistration}

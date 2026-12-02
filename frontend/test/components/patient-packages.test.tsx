@@ -15,7 +15,7 @@ const packages: ApiPackage[] = [
 it('mostra todos os pacotes, saldos e consumos e impede quantidades inválidas', async () => {
   const user = userEvent.setup();
   const onCreatePackage = vi.fn().mockResolvedValue(undefined);
-  render(<PatientsWorkspace patients={[patient]} sessions={[]} packages={packages} assessments={{}} evolutions={[]} roleUser="ADMIN" clinicalDrafts={new Map()} onSavePatient={vi.fn()} onCreatePackage={onCreatePackage} onSaveAssessment={vi.fn()} onSaveEvolution={vi.fn()} />);
+  render(<PatientsWorkspace patients={[patient]} sessions={[]} packages={packages} assessments={{}} evolutions={[]} roleUser="ADMIN" professional={{ id: "pro", name: "Profissional Fictícia", role: "ADMIN" }} clinicalDrafts={new Map()} onSavePatient={vi.fn()} onCreatePackage={onCreatePackage} onSaveAssessment={vi.fn()} onSaveEvolution={vi.fn()} />);
   expect(screen.getByText(/2 pacotes/)).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Ver ficha →' }));
   expect(screen.getByText('Pacote 1 · Particular')).toBeInTheDocument();

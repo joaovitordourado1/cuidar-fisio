@@ -1,0 +1,42 @@
+import React from 'react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { ConnectedMedicalRecord } from '../../src/components/workspaces/ConnectedMedicalRecord';
+import { clinicalApi } from '../../src/lib/api';
+import type { ClinicalEvolution, EvolutionSession } from '../../src/types/clinical';
+
+afterEach(() => vi.restoreAllMocks());
+const visit: EvolutionSession = { id: 'session', startsAt: '2025-01-01T12:00:00Z', endsAt: '2025-01-01T12:30:00Z', timeZone: 'America/Fortaleza', status: 'COMPLETED', professional: { id: 'p', name: 'Profissional Fictícia' } };
+const evolution: ClinicalEvolution = { id: 'ev', sessionId: 'session', evolutionDate: '2025-01-01', notes: 'Registro fictício', author: { id: 'p', name: 'Autora Fictícia' }, createdAt: '2025-01-01T13:00:00Z', session: visit };
+
+it('mostra histórico disponível durante falha independente e permite nova tentativa', async () => {
+  const user = userEvent.setup();
+  const assessments = vi.spyOn(clinicalApi, 'loadAssessments').mockRejectedValueOnce(new Error('falha')).mockResolvedValue([]);
+  vi.spyOn(clinicalApi, 'loadEvolutions').mockResolvedValue([evolution]);
+  vi.spyOn(clinicalApi, 'listEvolutionSessions').mockResolvedValue({ items: [visit], hasMore: false });
+  render(<ConnectedMedicalRecord token="token-ficticio" patientId="patient" tab="avaliacao" drafts={new Map()} />);
+  expect(await screen.findByText(/Evolução: Registro fictício/)).toBeInTheDocument();
+  expect(screen.getByText(/Atendimento: 01\/01\/2025 · 09:00–09:30 · Profissional Fictícia · Realizado/)).toBeInTheDocument();
+  expect(screen.getByLabelText('Queixa principal')).toBeInTheDocument();
+  await user.click(await screen.findByRole('button', { name: 'Tentar novamente avaliações' }));
+  await waitFor(() => expect(assessments).toHaveBeenCalledTimes(2));
+  expect(screen.queryByText(/Não foi possível carregar avaliações/)).not.toBeInTheDocument();
+});
+
+it('pagina atendimentos mantendo a seleção e o texto do rascunho', async () => {
+  const user = userEvent.setup();
+  vi.spyOn(clinicalApi, 'loadAssessments').mockResolvedValue([]);
+  vi.spyOn(clinicalApi, 'loadEvolutions').mockResolvedValue([]);
+  const second = { ...visit, id: 'second', professional: { id: 'p2', name: 'Outra Profissional' } };
+  vi.spyOn(clinicalApi, 'listEvolutionSessions').mockImplementation(async (_token, _id, query) => query?.page === 2 ? { items: [second], hasMore: false } : { items: [visit], hasMore: true });
+  render(<ConnectedMedicalRecord token="token-ficticio" patientId="patient" tab="evolucoes" drafts={new Map()} />);
+  const select = await screen.findByLabelText('Atendimento', { exact: true });
+  await user.selectOptions(select, 'session');
+  await user.type(screen.getByLabelText('Evolução da sessão'), 'Rascunho fictício');
+  await user.click(screen.getByRole('button', { name: 'Mais atendimentos' }));
+  const newSelect = await screen.findByLabelText('Atendimento', { exact: true });
+  expect(newSelect).toHaveValue('session');
+  expect(within(newSelect).getByRole('option', { name: /Outra Profissional/ })).toBeInTheDocument();
+  expect(screen.getByLabelText('Evolução da sessão')).toHaveValue('Rascunho fictício');
+});

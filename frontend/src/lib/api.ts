@@ -319,6 +319,16 @@ export const agendaApi = {
   },
 };
 
+async function loadClinicalPages<T>(token: string, id: string, resource: string): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; page <= 10000; page++) {
+    const response = await requestJson<{ items: T[]; hasMore: boolean }>(`/patients/${id}/${resource}?page=${page}&limit=50`, { token });
+    items.push(...response.items);
+    if (!response.hasMore) return items;
+  }
+  throw new Error('O histórico excede o limite de consulta.');
+}
+
 export const clinicalApi = {
   getPatient(token: string, id: string) {
     return requestJson<ClinicalPatient>(`/patients/${id}`, { token });
@@ -327,25 +337,13 @@ export const clinicalApi = {
     return requestJson<ClinicalPatient>(id ? `/patients/${id}` : '/patients',
       { token, method: id ? 'PATCH' : 'POST', body: data });
   },
-  async loadHistory(token: string, id: string) {
-    async function list<T>(resource: string): Promise<T[]> {
-      const items: T[] = [];
-      for (let page = 1; page <= 10000; page++) {
-        const response = await requestJson<{ items: T[]; hasMore: boolean }>(
-          `/patients/${id}/${resource}?page=${page}&limit=50`, { token },
-        );
-        items.push(...response.items);
-        if (!response.hasMore) return items;
-      }
-      throw new Error('O histórico excede o limite de consulta.');
-    }
-
-    const [assessments, evolutions, sessions] = await Promise.all([
-      list<ClinicalAssessment>('assessments'),
-      list<ClinicalEvolution>('evolutions'),
-      requestJson<{ items: EvolutionSession[] }>(`/patients/${id}/evolutions/sessions`, { token }),
-    ]);
-    return { assessments, evolutions, sessions: sessions.items };
+  loadAssessments(token: string, id: string) { return loadClinicalPages<ClinicalAssessment>(token, id, 'assessments'); },
+  loadEvolutions(token: string, id: string) { return loadClinicalPages<ClinicalEvolution>(token, id, 'evolutions'); },
+  listEvolutionSessions(token: string, id: string, sessionQuery: { page?: number; fromDate?: string; toDate?: string } = {}) {
+    const sessionParams = new URLSearchParams({ page: String(sessionQuery.page ?? 1), limit: '50' });
+    if (sessionQuery.fromDate) sessionParams.set('fromDate', sessionQuery.fromDate);
+    if (sessionQuery.toDate) sessionParams.set('toDate', sessionQuery.toDate);
+    return requestJson<{ items: EvolutionSession[]; hasMore: boolean }>(`/patients/${id}/evolutions/sessions?${sessionParams}`, { token });
   },
   createAssessment(token: string, id: string, data: AssessmentInput) {
     return requestJson<ClinicalAssessment>(`/patients/${id}/assessments`,

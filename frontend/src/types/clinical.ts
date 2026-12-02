@@ -11,5 +11,5 @@ export type AssessmentInput = {
 };
 export type ClinicalAssessment = AssessmentInput & { id: string; author: Author; createdAt: string };
 export type EvolutionInput = { sessionId: string; evolutionDate: string; notes: string };
-export type ClinicalEvolution = EvolutionInput & { id: string; author: Author; createdAt: string };
-export type EvolutionSession = { id: string; startsAt: string; timeZone: string };
+export type ClinicalEvolution = EvolutionInput & { id: string; author: Author; createdAt: string; session: Omit<EvolutionSession, 'status'> & { status: 'CONFIRMED' | 'COMPLETED' | 'MISSED' | 'CANCELLED' } };
+export type EvolutionSession = { id: string; startsAt: string; endsAt: string; timeZone: string; status: 'COMPLETED'; professional: Author };
