@@ -62,3 +62,35 @@ export function validateAssessment(body: unknown): Data {
   return { type: type!, assessmentDate: assessmentDate!, complaint: complaint!, history, goals,
     respiratoryPattern, respiratoryEffort, motorMovement, motorBalance };
 }
+
+export function validateAmendmentMeta(body: Record<string, unknown>, errors: Detail[]): { expectedVersion: number; reason: string } {
+  const versionRaw = body.expectedVersion;
+  const expectedVersion = typeof versionRaw === 'number' && Number.isSafeInteger(versionRaw) && versionRaw >= 1 ? versionRaw : 0;
+  if (!expectedVersion) {
+    errors.push({ field: 'expectedVersion', message: 'Informe a versão atual do registro para retificação.' });
+  }
+  const reasonRaw = typeof body.reason === 'string' && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(body.reason) ? body.reason.trim() : '';
+  if (reasonRaw.length < 3 || reasonRaw.length > 500) {
+    errors.push({ field: 'reason', message: 'Informe o motivo da retificação (3 a 500 caracteres).' });
+  }
+  return { expectedVersion, reason: reasonRaw };
+}
+
+export function validateAssessmentAmendment(body: unknown, existingType: AssessmentType): Data & { expectedVersion: number; reason: string } {
+  if (!record(body)) return invalid([{ field: 'body', message: 'Envie um objeto JSON.' }]);
+  if (Object.keys(body).some((key) => !['expectedVersion', 'reason', 'assessmentDate', 'complaint', 'history', 'goals', 'specific'].includes(key))) {
+    return invalid([{ field: 'body', message: 'A retificação contém campos não permitidos.' }]);
+  }
+  const errors: Detail[] = [];
+  const { expectedVersion, reason } = validateAmendmentMeta(body, errors);
+  const assessmentData = validateAssessment({
+    type: existingType,
+    assessmentDate: body.assessmentDate,
+    complaint: body.complaint,
+    history: body.history,
+    goals: body.goals,
+    specific: body.specific,
+  });
+  if (errors.length) return invalid(errors);
+  return { ...assessmentData, expectedVersion, reason };
+}

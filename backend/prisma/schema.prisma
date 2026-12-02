@@ -51,7 +51,9 @@ model Professional {
   series                SessionSeries[]
   account               Account?
   assessments           Assessment[]
+  assessmentRevisions   AssessmentRevision[]
   evolutions            Evolution[]
+  evolutionRevisions    EvolutionRevision[]
 }
 
 model Account {
@@ -90,11 +92,11 @@ model Patient {
 }
 
 model Assessment {
-  id                 String         @id @default(uuid()) @db.Uuid
-  patientId          String         @db.Uuid
-  authorId           String         @db.Uuid
+  id                 String               @id @default(uuid()) @db.Uuid
+  patientId          String               @db.Uuid
+  authorId           String               @db.Uuid
   type               AssessmentType
-  assessmentDate     DateTime       @db.Date
+  assessmentDate     DateTime             @db.Date
   complaint          String
   history            String?
   goals              String?
@@ -102,11 +104,35 @@ model Assessment {
   respiratoryEffort  String?
   motorMovement      String?
   motorBalance       String?
-  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
-  patient            Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  author             Professional   @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  version            Int                  @default(1)
+  createdAt          DateTime             @default(now()) @db.Timestamptz(3)
+  patient            Patient              @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  author             Professional         @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  revisions          AssessmentRevision[]
 
   @@index([patientId, assessmentDate, createdAt, id])
+}
+
+model AssessmentRevision {
+  id                 String       @id @default(uuid()) @db.Uuid
+  assessmentId       String       @db.Uuid
+  version            Int
+  assessmentDate     DateTime     @db.Date
+  complaint          String
+  history            String?
+  goals              String?
+  respiratoryPattern String?
+  respiratoryEffort  String?
+  motorMovement      String?
+  motorBalance       String?
+  reason             String?
+  authorId           String       @db.Uuid
+  createdAt          DateTime     @default(now()) @db.Timestamptz(3)
+  assessment         Assessment   @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  author             Professional @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentId, version])
+  @@index([assessmentId, version])
 }
 
 model Package {
@@ -211,16 +237,34 @@ model SessionStatusChange {
 }
 
 model Evolution {
-  id            String       @id @default(uuid()) @db.Uuid
-  sessionId     String       @db.Uuid
-  patientId     String       @db.Uuid
-  authorId      String       @db.Uuid
-  evolutionDate DateTime     @db.Date
+  id            String              @id @default(uuid()) @db.Uuid
+  sessionId     String              @db.Uuid
+  patientId     String              @db.Uuid
+  authorId      String              @db.Uuid
+  evolutionDate DateTime            @db.Date
   notes         String
-  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
-  session       Session      @relation(fields: [sessionId, patientId], references: [id, patientId], onDelete: Restrict, map: "Evolution_session_patient_fkey")
-  author        Professional @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  version       Int                 @default(1)
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  session       Session             @relation(fields: [sessionId, patientId], references: [id, patientId], onDelete: Restrict, map: "Evolution_session_patient_fkey")
+  author        Professional        @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  revisions     EvolutionRevision[]
 
   @@index([patientId, evolutionDate, createdAt, id])
   @@index([sessionId, patientId])
+}
+
+model EvolutionRevision {
+  id            String       @id @default(uuid()) @db.Uuid
+  evolutionId   String       @db.Uuid
+  version       Int
+  evolutionDate DateTime     @db.Date
+  notes         String
+  reason        String?
+  authorId      String       @db.Uuid
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  evolution     Evolution    @relation(fields: [evolutionId], references: [id], onDelete: Cascade)
+  author        Professional @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@unique([evolutionId, version])
+  @@index([evolutionId, version])
 }

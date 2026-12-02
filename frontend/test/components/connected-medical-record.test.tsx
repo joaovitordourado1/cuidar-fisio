@@ -40,3 +40,35 @@ it('pagina atendimentos mantendo a seleção e o texto do rascunho', async () =>
   expect(within(newSelect).getByRole('option', { name: /Outra Profissional/ })).toBeInTheDocument();
   expect(screen.getByLabelText('Evolução da sessão')).toHaveValue('Rascunho fictício');
 });
+
+it('exibe retificação com histórico imutável e impede parceira de retificar registro de outra profissional', async () => {
+  const user = userEvent.setup();
+  const amendedEvolution: ClinicalEvolution = {
+    ...evolution,
+    notes: 'Registro retificado',
+    version: 2,
+    revisions: [
+      { id: 'r1', version: 1, evolutionDate: '2025-01-01', notes: 'Registro original', reason: null, author: { id: 'p', name: 'Autora Fictícia' }, createdAt: '2025-01-01T13:00:00Z' },
+      { id: 'r2', version: 2, evolutionDate: '2025-01-01', notes: 'Registro retificado', reason: 'Complemento clínico', author: { id: 'admin', name: 'Admin Fictícia' }, createdAt: '2025-01-02T13:00:00Z' },
+    ],
+  };
+  vi.spyOn(clinicalApi, 'loadAssessments').mockResolvedValue([]);
+  vi.spyOn(clinicalApi, 'loadEvolutions').mockResolvedValue([amendedEvolution]);
+  vi.spyOn(clinicalApi, 'listEvolutionSessions').mockResolvedValue({ items: [visit], hasMore: false });
+
+  render(
+    <ConnectedMedicalRecord
+      token="token-ficticio"
+      patientId="patient"
+      tab="avaliacao"
+      drafts={new Map()}
+      professional={{ id: 'outra', name: 'Parceira Outra', role: 'PARTNER' }}
+    />,
+  );
+
+  expect(await screen.findByText(/v2 \(retificado\)/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Retificar' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: /Ver histórico de revisões \(2\)/ }));
+  expect(screen.getByText('Evolução: Registro original')).toBeInTheDocument();
+  expect(screen.getByText(/Motivo: Complemento clínico/)).toBeInTheDocument();
+});
