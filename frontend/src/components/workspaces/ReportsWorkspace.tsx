@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { isClinicManager } from '../../lib/roles';
 import type {
   ProfessionalCatalogItem,
   Role,
@@ -231,7 +232,7 @@ export function ReportsWorkspace({
           />
         </div>
 
-        {roleUser === 'ADMIN' && (
+        {isClinicManager(roleUser) && (
           <div className="field">
             <label htmlFor="report-pro">Profissional</label>
             <select

@@ -60,9 +60,16 @@ export const INITIAL_DEMO_PATIENTS: DemoPatient[] = [
 
 export const DEMO_ADMIN: AuthProfessional = {
   id: '11111111-1111-4111-8111-111111111111',
-  name: 'Profissional Demo',
+  name: 'Admin Sistema',
   username: 'admin',
   role: 'ADMIN',
+};
+
+export const DEMO_USER: AuthProfessional = {
+  id: '11111111-1111-4111-8111-111111111112',
+  name: 'Paula (Clínica)',
+  username: 'paula',
+  role: 'USER',
 };
 
 export const DEMO_PARTNER: AuthProfessional = {
@@ -72,7 +79,11 @@ export const DEMO_PARTNER: AuthProfessional = {
   role: 'PARTNER',
 };
 
-export const INITIAL_PROFESSIONALS: ProfessionalCatalogItem[] = [DEMO_ADMIN, DEMO_PARTNER];
+export const INITIAL_PROFESSIONALS: ProfessionalCatalogItem[] = [
+  DEMO_ADMIN,
+  DEMO_USER,
+  DEMO_PARTNER,
+];
 
 export const INITIAL_SESSIONS: ApiSession[] = [
   {

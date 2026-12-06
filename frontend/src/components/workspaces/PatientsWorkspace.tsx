@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isClinicManager } from '../../lib/roles';
 import type {
   PackageCoverageType,
   ApiPackage,
@@ -370,7 +371,7 @@ export function PatientsWorkspace({
               </p>
             </div>
             <div className="inline-actions">
-              {roleUser === 'ADMIN' && (
+              {isClinicManager(roleUser) && (
                 <Button
                   variant="primary"
                   onClick={() => {
@@ -994,7 +995,7 @@ export function PatientsWorkspace({
         eyebrow="Cuidado contínuo"
         title="Pacientes"
         subtitle="Os detalhes de cada história, sempre por perto."
-        action={roleUser === 'ADMIN' ? (
+        action={isClinicManager(roleUser) ? (
           <Button
             variant="primary"
             onClick={() => {

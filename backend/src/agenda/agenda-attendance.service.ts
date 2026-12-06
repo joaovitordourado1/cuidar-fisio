@@ -33,7 +33,7 @@ export class AgendaAttendanceService {
     const existing = await this.rules.findAppointmentAuthorized(user, appointmentId);
     const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
     if (existing.status !== StateAppointment.CONFIRMED) {
-      if (user.role !== Role.ADMIN) throw this.rules.accessDenied();
+      if (user.role !== Role.ADMIN && user.role !== Role.USER) throw this.rules.accessDenied();
       if (!reason) throw validationError('Dados inválidos.', [{ field: 'reason', message: 'Informe a justificativa da correção.' }]);
     }
     const packageId = body.packageId as string | null;
@@ -142,7 +142,8 @@ export class AgendaAttendanceService {
     }
 
     if (existing.status !== StateAppointment.CONFIRMED) {
-      const isAdministrativeCorrection = correctionRaw === true && user.role === Role.ADMIN;
+      const isAdministrativeCorrection =
+        correctionRaw === true && (user.role === Role.ADMIN || user.role === Role.USER);
       if (!isAdministrativeCorrection) {
         throw validationError('Atendimento já encerrado (Realizado, Faltou ou Desmarcado) não pode ter o status alterado.', [
           { field: 'status', message: 'Sessões com status Realizado, Faltou ou Desmarcado não podem mais ser alteradas.' },
@@ -156,7 +157,7 @@ export class AgendaAttendanceService {
     }
 
     if (scope !== 'SINGLE' && existing.seriesId) {
-      if (user.role !== Role.ADMIN) {
+      if (user.role !== Role.ADMIN && user.role !== Role.USER) {
         throw this.rules.accessDenied();
       }
       if (nextStatus !== StateAppointment.CANCELLED) {

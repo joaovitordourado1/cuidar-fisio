@@ -133,14 +133,22 @@ export function LoginScreen({
             <div className="login-divider">
               <span>Contas fictícias do ambiente local</span>
             </div>
-            <div className="login-quick-actions">
+            <div className="login-quick-actions login-quick-actions-3">
               <button
                 type="button"
                 className="btn"
                 disabled={loading}
                 onClick={() => fillDemoAccount('admin')}
               >
-                Administradora (@admin)
+                Admin (@admin)
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={loading}
+                onClick={() => fillDemoAccount('paula')}
+              >
+                Clínica (@paula)
               </button>
               <button
                 type="button"

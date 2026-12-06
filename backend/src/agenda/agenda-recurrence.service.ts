@@ -22,7 +22,7 @@ export class AgendaRecurrenceService {
   ) {}
 
   async createSeriesRecurring(user: CurrentUser, input: unknown): Promise<SerializedSeriesResult> {
-    if (user.role !== Role.ADMIN) {
+    if (user.role !== Role.ADMIN && user.role !== Role.USER) {
       throw this.rules.accessDenied();
     }
     if (!input || typeof input !== 'object' || Array.isArray(input)) {

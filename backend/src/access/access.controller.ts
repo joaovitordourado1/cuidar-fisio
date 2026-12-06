@@ -31,7 +31,7 @@ export class AccessController {
     return this.access.login(body);
   }
 
-  @Roles(Role.ADMIN, Role.PARTNER)
+  @Roles(Role.ADMIN, Role.USER, Role.PARTNER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Retornar o perfil da profissional autenticada pelo token JWT' })
   @Get('me')
@@ -40,7 +40,7 @@ export class AccessController {
     return { id: professionalId, name, username, role };
   }
 
-  @Roles(Role.ADMIN, Role.PARTNER)
+  @Roles(Role.ADMIN, Role.USER, Role.PARTNER)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Revogar a sessão do token JWT atual' })
   @Post('logout')

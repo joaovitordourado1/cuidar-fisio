@@ -184,7 +184,7 @@ export class AgendaAppointmentsService {
       throw this.rules.accessDenied();
     }
 
-    if (scope !== 'SINGLE' && user.role !== Role.ADMIN) {
+    if (scope !== 'SINGLE' && user.role !== Role.ADMIN && user.role !== Role.USER) {
       throw this.rules.accessDenied();
     }
 

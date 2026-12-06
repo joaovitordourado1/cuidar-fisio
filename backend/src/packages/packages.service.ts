@@ -143,7 +143,7 @@ export class PackagesService {
   }
 
   async createPackage(user: CurrentUser, input: unknown): Promise<SerializedPackage> {
-    if (user.role !== Role.ADMIN) {
+    if (user.role !== Role.ADMIN && user.role !== Role.USER) {
       throw new ForbiddenException({
         error: { code: 'FORBIDDEN', message: 'Acesso negado.', details: [] },
       });

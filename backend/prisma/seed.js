@@ -9,9 +9,11 @@ async function inserirDadosFicticios() {
     throw new Error('O seed de demonstração só pode ser usado no banco local cuidar_demo.');
   }
   // IDs e nomes fictícios e estáveis para documentação e testes locais.
-  await prisma.professional.upsert({ where: { id: '11111111-1111-4111-8111-111111111111' }, update: {}, create: { id: '11111111-1111-4111-8111-111111111111', name: 'Profissional Demo', role: 'ADMIN' } });
+  await prisma.professional.upsert({ where: { id: '11111111-1111-4111-8111-111111111111' }, update: {}, create: { id: '11111111-1111-4111-8111-111111111111', name: 'Admin Sistema', role: 'ADMIN' } });
+  await prisma.professional.upsert({ where: { id: '11111111-1111-4111-8111-111111111112' }, update: {}, create: { id: '11111111-1111-4111-8111-111111111112', name: 'Paula (Clínica)', role: 'USER' } });
   await prisma.professional.upsert({ where: { id: '22222222-2222-4222-8222-222222222222' }, update: {}, create: { id: '22222222-2222-4222-8222-222222222222', name: 'Parceira Demo', role: 'PARTNER' } });
   const hashAdministradora = await argon2.hash('CuidarDemo123!', { type: argon2.argon2id });
+  const hashResponsavel = await argon2.hash('CuidarDemo123!', { type: argon2.argon2id });
   const hashParceira = await argon2.hash('CuidarDemo123!', { type: argon2.argon2id });
   await prisma.account.upsert({
     where: { professionalId: '11111111-1111-4111-8111-111111111111' },
@@ -21,6 +23,16 @@ async function inserirDadosFicticios() {
       email: 'admin@example.test',
       passwordHash: hashAdministradora,
       professionalId: '11111111-1111-4111-8111-111111111111',
+    },
+  });
+  await prisma.account.upsert({
+    where: { professionalId: '11111111-1111-4111-8111-111111111112' },
+    update: {},
+    create: {
+      username: 'paula',
+      email: 'paula@example.test',
+      passwordHash: hashResponsavel,
+      professionalId: '11111111-1111-4111-8111-111111111112',
     },
   });
   await prisma.account.upsert({

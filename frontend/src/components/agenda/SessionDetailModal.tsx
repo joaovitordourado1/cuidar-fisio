@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { isClinicManager } from '../../lib/roles';
 import type {
   ApiSession,
   ApiSessionStatusChange,
@@ -172,7 +173,7 @@ export function SessionDetailModal({
               {submitting ? 'Salvando...' : 'Salvar status'}
             </Button>
           </>
-        ) : modeCorrection && roleUserCurrent === 'ADMIN' ? (
+        ) : modeCorrection && isClinicManager(roleUserCurrent) ? (
           <>
             <Button onClick={() => requestDiscard(() => { setModeCorrection(false); setStatus(session.status); setScopeCancellation('SINGLE'); })} disabled={submitting}>
               Cancelar correção
@@ -183,7 +184,7 @@ export function SessionDetailModal({
           </>
         ) : (
           <>
-            {isEndStatusLocked && roleUserCurrent === 'ADMIN' && (
+            {isEndStatusLocked && isClinicManager(roleUserCurrent) && (
               <Button onClick={() => setModeCorrection(true)}>
                 Corrigir status e saldo
               </Button>
@@ -241,7 +242,7 @@ export function SessionDetailModal({
         </div>
       )}
 
-      {canModify && (!isEndStatusLocked || roleUserCurrent === 'ADMIN') && (
+      {canModify && (!isEndStatusLocked || isClinicManager(roleUserCurrent)) && (
         <div className="status-history-box">
           <FormField label="Alterar pacote" htmlFor="reassign-package">
             <select id="reassign-package" value={packageChoice} onChange={(event) => setPackageChoice(event.target.value)} disabled={submitting}>
@@ -264,7 +265,7 @@ export function SessionDetailModal({
         <div className="form-note" style={{ marginBottom: 14 }}>
           Este atendimento já foi registrado como <b>{STATUS_LABELS[session.status]}</b>. Não é mais
           possível alterar seu status, remarcar ou cancelar a sessão
-          {roleUserCurrent === 'ADMIN'
+          {isClinicManager(roleUserCurrent)
             ? ' (use "Corrigir status e saldo" caso seja necessário um ajuste administrativo).'
             : '.'}
         </div>
@@ -298,7 +299,7 @@ export function SessionDetailModal({
             </FormField>
           )}
 
-          {!modeCorrection && belongsToSeries && roleUserCurrent === 'ADMIN' && (
+          {!modeCorrection && belongsToSeries && isClinicManager(roleUserCurrent) && (
             <FormField label="Alcance do cancelamento na série" htmlFor="session-cancel-scope">
               <select
                 id="session-cancel-scope"

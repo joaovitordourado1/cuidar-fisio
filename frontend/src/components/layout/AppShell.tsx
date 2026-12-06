@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Role } from '../../types/agenda';
 import { getInitials } from '../../lib/date-time';
+import { getRoleLabel, isClinicManager } from '../../lib/roles';
 
 export type SectionNavigation =
   | 'Agenda'
@@ -8,6 +9,7 @@ export type SectionNavigation =
   | 'Prontuários'
   | 'Financeiro'
   | 'Relatórios'
+  | 'Usuários'
   | 'Configurações';
 
 const NAVIGATION_ICONS: Record<SectionNavigation, string> = {
@@ -16,6 +18,7 @@ const NAVIGATION_ICONS: Record<SectionNavigation, string> = {
   Prontuários: '▤',
   'Financeiro': '◫',
   Relatórios: '▥',
+  'Usuários': '◎',
   Configurações: '⚙',
 };
 
@@ -25,6 +28,7 @@ const ALL_SECTIONS: SectionNavigation[] = [
   'Prontuários',
   'Financeiro',
   'Relatórios',
+  'Usuários',
   'Configurações',
 ];
 
@@ -58,10 +62,11 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const sectionsVisible = ALL_SECTIONS.filter(
-    (section) => roleUser === 'ADMIN' || section !== 'Financeiro',
+    (section) =>
+      isClinicManager(roleUser) || (section !== 'Financeiro' && section !== 'Usuários'),
   );
   const initials = getInitials(nameUser);
-  const labelRole = roleUser === 'ADMIN' ? 'Administradora' : 'Fisioterapeuta parceira';
+  const labelRole = getRoleLabel(roleUser);
 
   return (
     <div className="app">

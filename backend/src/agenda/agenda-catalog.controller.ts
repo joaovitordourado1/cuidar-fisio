@@ -4,7 +4,7 @@ import { Role as Role } from '@prisma/client';
 import { Roles } from '../access/access.decorators';
 import { PrismaService } from '../prisma/prisma.service';
 
-@Roles(Role.ADMIN, Role.PARTNER)
+@Roles(Role.ADMIN, Role.USER, Role.PARTNER)
 @ApiTags('Agenda')
 @ApiBearerAuth()
 @Controller()

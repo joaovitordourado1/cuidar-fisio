@@ -6,7 +6,7 @@ import { Roles } from '../access/access.decorators';
 import { AuthenticatedRequest } from '../access/access.types';
 import { AssessmentsService } from './assessments.service';
 
-@Roles(Role.ADMIN, Role.PARTNER)
+@Roles(Role.ADMIN, Role.USER, Role.PARTNER)
 @ApiTags('Avaliações')
 @ApiBearerAuth()
 @Controller('patients/:patientId/assessments')
@@ -41,7 +41,7 @@ export class AssessmentsController {
   }
 }
 
-@Roles(Role.ADMIN, Role.PARTNER)
+@Roles(Role.ADMIN, Role.USER, Role.PARTNER)
 @ApiTags('Evoluções')
 @ApiBearerAuth()
 @Controller('patients/:patientId/evolutions')
