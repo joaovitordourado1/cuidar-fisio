@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { hashToken } from './access.guard';
 import { JwtAccessPayload } from './access.types';
@@ -107,6 +107,65 @@ export class AccessService {
         name: account.professional.name,
         username: account.username,
         role: account.professional.role,
+      },
+    };
+  }
+
+  async restoreSession(token: string) {
+    if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
+      return null;
+    }
+
+    let payload: JwtAccessPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<JwtAccessPayload>(token, {
+        algorithms: [JWT_ALGORITHM],
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      });
+    } catch {
+      return null;
+    }
+
+    if (!payload?.jti || !payload?.sub) {
+      return null;
+    }
+
+    const session = await this.prisma.authSession.findUnique({
+      where: { id: payload.jti },
+      include: { account: { include: { professional: true } } },
+    });
+
+    if (!session || session.expiresAt <= new Date() || !session.account.active) {
+      return null;
+    }
+
+    const expectedHash = Buffer.from(session.tokenHash, 'hex');
+    const actualHash = Buffer.from(hashToken(token), 'hex');
+    if (
+      expectedHash.length !== actualHash.length ||
+      !timingSafeEqual(expectedHash, actualHash)
+    ) {
+      return null;
+    }
+
+    const professional = session.account.professional;
+    if (professional.id !== payload.sub) {
+      return null;
+    }
+
+    const remainingMs = Math.max(0, session.expiresAt.getTime() - Date.now());
+    const expiresIn = Math.max(1, Math.floor(remainingMs / 1000));
+
+    return {
+      accessToken: token,
+      tokenType: 'Bearer' as const,
+      expiresIn,
+      professional: {
+        id: professional.id,
+        name: professional.name,
+        username: session.account.username,
+        role: professional.role,
       },
     };
   }
