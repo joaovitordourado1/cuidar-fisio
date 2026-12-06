@@ -14,9 +14,9 @@ Este documento é o acordo para implementação paralela, versão `v1`. Estão i
 
 ## Autenticação
 
-`POST /auth/login` é público e recebe `{"email":"admin@example.test","password":"CuidarDemo123!"}`. Resposta `200`: `{"accessToken":"<token>","tokenType":"Bearer","expiresIn":900,"professional":{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo","role":"ADMIN"}}`. O seed local fornece essa conta e `parceira@example.test`, com a mesma senha fictícia; não use essas credenciais fora do banco local de demonstração.
+`POST /auth/login` é público e recebe `{"username":"admin","password":"CuidarDemo123!"}`. Resposta `200`: `{"accessToken":"<jwt>","tokenType":"Bearer","expiresIn":900,"professional":{"id":"11111111-1111-4111-8111-111111111111","name":"Profissional Demo","username":"admin","role":"ADMIN"}}`. O seed local fornece essa conta (`admin`) e `parceira`, com a mesma senha fictícia; não use essas credenciais fora do banco local de demonstração.
 
-O token é opaco, expira em 900 segundos e deve ser enviado como `Authorization: Bearer <token>` nas demais rotas, exceto saúde e login. Só seu hash é armazenado no servidor. `POST /auth/logout` invalida a sessão atual; `GET /auth/me` identifica a profissional. Ao expirar, faça novo login. Não persista o token em `localStorage`. Credenciais inválidas retornam `401` sem indicar se a conta existe; o login aceita até 10 tentativas por IP por minuto e retorna `429` ao exceder o limite. Esse limite é local a cada processo. HTTPS é necessário fora do ambiente local.
+O token de acesso é um **JWT (RFC 7519)** assinado com algoritmo explícito `HS256` (`sub`, `jti`, `username`, `role`, `iss`, `aud`, `iat`, `exp`), expira em 900 segundos (configurável por `JWT_EXPIRES_IN`) e deve ser enviado como `Authorization: Bearer <jwt>` nas demais rotas, exceto saúde e login. Em produção, `JWT_SECRET` é obrigatório com pelo menos 32 bytes. Somente o hash SHA-256 do token (vinculado ao `jti`) é armazenado no servidor em `AuthSession`, permitindo revogação imediata em `POST /auth/logout` e validação do estado atual da conta e perfil a cada requisição. `GET /auth/me` identifica a profissional autenticada (`id`, `name`, `username`, `role`). Ao expirar, faça novo login. Não persista o token em `localStorage`. Credenciais inválidas retornam `401` sem indicar se o usuário existe; o login aceita até 10 tentativas por IP por minuto e retorna `429` ao exceder o limite. Esse limite é local a cada processo. HTTPS é necessário fora do ambiente local.
 
 No frontend, o prazo informado em `expiresIn` ou um `401` de uma requisição autenticada bloqueia a sessão e apresenta novo login; credenciais inválidas no login não são tratadas como expiração de outra sessão. O token expirado não é reutilizado em novas requisições. A sessão conectada não muda automaticamente para demonstração.
 
@@ -38,7 +38,7 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 | --- | --- | --- |
 | `GET /health` | API e conexão com banco; pública; **já implementada** | `200 {"status":"ok","database":"ok"}`; falha `503 SERVICE_UNAVAILABLE` |
 | `POST /auth/login` | Iniciar acesso; pública | `200`, conforme seção de autenticação |
-| `GET /auth/me` | Identificar profissional autenticada | `200 {"id":"<uuid>","name":"Profissional Demo","role":"ADMIN"}` |
+| `GET /auth/me` | Identificar profissional autenticada pelo JWT | `200 {"id":"<uuid>","name":"Profissional Demo","username":"admin","role":"ADMIN"}` |
 | `POST /auth/logout` | Encerrar a sessão atual | `204`, sem corpo |
 | `GET /finance?month=YYYY-MM` | Resumo financeiro operacional e conciliação mensal (exclusivo administradora) | `200 <conciliação>` para administradora; `403` para parceira |
 | `GET /finance/entries?page=1&limit=20&competenceMonth=&direction=&category=&status=&patientId=` | Listar títulos financeiros manuais (`RECEIVABLE`/`PAYABLE`) com valores em centavos inteiros, liquidações, estornos e saldos (exclusivo administradora) | `200 {"totalEntries":1,"items":[<título>],"page":1,"limit":20,"hasMore":false}`; `403` para parceira |

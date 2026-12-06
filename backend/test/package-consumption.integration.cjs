@@ -15,6 +15,7 @@ process.env.DATABASE_URL = testDatabaseUrl;
 const { NestFactory } = require('@nestjs/core');
 const { AppModule } = require('../dist/app.module');
 const { PrismaService } = require('../dist/prisma/prisma.service');
+const { extendTestJwt } = require('./test-jwt.cjs');
 
 test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, desmarcação, idempotência, correção e separação financeira', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-30T12:00:00Z') });
@@ -32,7 +33,7 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
   const healthPlanPatientId = generateUuid();
   const privatePatientId = generateUuid();
 
-  const addressEmail = (role) => `${role}-pacotes-${suffix}@example.test`;
+  const username = (role) => `${role}_pkg_${suffix.slice(0, 12)}`;
   const request = async (path, { method: method = 'GET', token, body: body } = {}) => {
     const response = await fetch(addressBase + path, {
       method: method,
@@ -59,8 +60,8 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
     });
     await prisma.account.createMany({
       data: [
-        { email: addressEmail('admin'), passwordHash: hashPassword, professionalId: adminId },
-        { email: addressEmail('parceira'), passwordHash: hashPassword, professionalId: idPartner },
+        { username: username('admin'), passwordHash: hashPassword, professionalId: adminId },
+        { username: username('parceira'), passwordHash: hashPassword, professionalId: idPartner },
       ],
     });
     await prisma.patient.createMany({
@@ -70,18 +71,26 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
       ],
     });
 
-    adminToken = (
-      await request('/auth/login', {
-        method: 'POST',
-        body: { email: addressEmail('admin'), password: password },
-      })
-    ).data.accessToken;
-    tokenPartner = (
-      await request('/auth/login', {
-        method: 'POST',
-        body: { email: addressEmail('parceira'), password: password },
-      })
-    ).data.accessToken;
+    adminToken = await extendTestJwt(
+      app,
+      prisma,
+      (
+        await request('/auth/login', {
+          method: 'POST',
+          body: { username: username('admin'), password: password },
+        })
+      ).data.accessToken,
+    );
+    tokenPartner = await extendTestJwt(
+      app,
+      prisma,
+      (
+        await request('/auth/login', {
+          method: 'POST',
+          body: { username: username('parceira'), password: password },
+        })
+      ).data.accessToken,
+    );
 
     await t.test('cria pacotes (convênio e particular) e garante que saldo de sessões não inclui estado financeiro', async () => {
       // Parceira não pode criar pacote
@@ -195,7 +204,11 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
       const before = await request(`/packages/${healthPlanPackage.id}`, { token: adminToken });
       check.equal(before.data.usedSessions, 0);
       t.mock.timers.setTime(Date.parse('2026-12-16T12:00:00Z'));
-      adminToken = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('admin'), password } })).data.accessToken;
+      adminToken = await extendTestJwt(
+        app,
+        prisma,
+        (await request('/auth/login', { method: 'POST', body: { username: username('admin'), password } })).data.accessToken,
+      );
 
       // 1) s1 marcada como COMPLETED (Realizado) -> abate 1 sessão por presença
       const r1 = await request(`/sessions/${s1.id}/status`, {
@@ -299,7 +312,11 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
       check.equal(confirmAgain.status, 200);
 
       t.mock.timers.setTime(Date.parse('2026-12-17T11:40:00Z'));
-      adminToken = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('admin'), password } })).data.accessToken;
+      adminToken = await extendTestJwt(
+        app,
+        prisma,
+        (await request('/auth/login', { method: 'POST', body: { username: username('admin'), password } })).data.accessToken,
+      );
       // Dispara 2 requisições concorrentes marcando COMPLETED na mesma sessão -> apenas 1 débito pode existir
       const concurrentRequests = await Promise.all([
         request(`/sessions/${session.id}/status`, {
@@ -359,8 +376,16 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
     });
     await t.test('reassociação explícita protege permissões, saldo e auditoria', async () => {
       t.mock.timers.setTime(Date.parse('2027-01-10T12:00:00Z'));
-      adminToken = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('admin'), password } })).data.accessToken;
-      tokenPartner = (await request('/auth/login', { method: 'POST', body: { email: addressEmail('parceira'), password } })).data.accessToken;
+      adminToken = await extendTestJwt(
+        app,
+        prisma,
+        (await request('/auth/login', { method: 'POST', body: { username: username('admin'), password } })).data.accessToken,
+      );
+      tokenPartner = await extendTestJwt(
+        app,
+        prisma,
+        (await request('/auth/login', { method: 'POST', body: { username: username('parceira'), password } })).data.accessToken,
+      );
       const target = await prisma.package.create({ data: { patientId: healthPlanPatientId, totalSessions: 1, coverageType: 'PRIVATE' } });
       const session = await prisma.session.create({ data: { patientId: healthPlanPatientId, professionalId: idPartner,
         startsAt: new Date('2027-01-09T12:00:00Z'), endsAt: new Date('2027-01-09T12:30:00Z'), timeZone: 'America/Fortaleza', status: 'CONFIRMED' } });

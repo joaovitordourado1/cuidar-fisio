@@ -19,7 +19,7 @@ it('notifica somente o token que recebeu 401 autenticado', async () => {
   const listener = vi.fn();
   const unsubscribe = onSessionExpired(listener);
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 401 })));
-  await expect(agendaApi.login('ficticio@example.test', 'senha-ficticia')).rejects.toMatchObject({ status: 401 });
+  await expect(agendaApi.login('usuario-ficticio', 'senha-ficticia')).rejects.toMatchObject({ status: 401 });
   expect(listener).not.toHaveBeenCalled();
   await expect(agendaApi.listProfessionals('token-ficticio-expirado')).rejects.toMatchObject({ status: 401 });
   expect(listener).toHaveBeenCalledOnce();

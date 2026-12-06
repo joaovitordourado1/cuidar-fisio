@@ -9,11 +9,11 @@ it('pede credenciais e exibe erro sem abrir a demonstração', async () => {
   const onDemo = vi.fn();
   const user = userEvent.setup();
   render(<LoginScreen onLogin={onLogin} onDemo={onDemo} />);
-  await user.type(screen.getByLabelText('E-mail'), 'teste@example.test');
+  await user.type(screen.getByLabelText('Nome de usuário'), 'usuario-teste');
   await user.type(screen.getByLabelText('Senha'), 'senha-ficticia');
   await user.click(screen.getByRole('button', { name: 'Entrar', exact: true }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Credenciais inválidas.');
-  expect(onLogin).toHaveBeenCalledWith('teste@example.test', 'senha-ficticia');
+  expect(onLogin).toHaveBeenCalledWith('usuario-teste', 'senha-ficticia');
   expect(onDemo).not.toHaveBeenCalled();
 });
 

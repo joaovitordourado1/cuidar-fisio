@@ -1,10 +1,20 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
 import { Role } from '@prisma/client';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { PUBLIC_KEY, ROLES_KEY } from './access.decorators';
-import { AuthenticatedRequest } from './access.types';
+import { AuthenticatedRequest, JwtAccessPayload } from './access.types';
+import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from './jwt.config';
+
+const BEARER_JWT_PATTERN = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i;
 
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -12,7 +22,11 @@ export function hashToken(token: string): string {
 
 @Injectable()
 export class AccessGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector, private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly prisma: PrismaService,
+    private readonly jwtService: JwtService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
@@ -20,26 +34,70 @@ export class AccessGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const header = request.headers.authorization || '';
-    const match = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(header);
+    const match = BEARER_JWT_PATTERN.exec(header);
     if (!match) throw this.unauthenticated();
 
+    const token = match[1];
+    let payload: JwtAccessPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<JwtAccessPayload>(token, {
+        algorithms: [JWT_ALGORITHM],
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      });
+    } catch {
+      throw this.unauthenticated();
+    }
+
+    if (!payload?.jti || !payload?.sub) {
+      throw this.unauthenticated();
+    }
+
     const session = await this.prisma.authSession.findUnique({
-      where: { tokenHash: hashToken(match[1]) },
+      where: { id: payload.jti },
       include: { account: { include: { professional: true } } },
     });
-    if (!session || session.expiresAt <= new Date() || !session.account.active) throw this.unauthenticated();
+
+    if (!session || session.expiresAt <= new Date() || !session.account.active) {
+      throw this.unauthenticated();
+    }
+
+    const expectedHash = Buffer.from(session.tokenHash, 'hex');
+    const actualHash = Buffer.from(hashToken(token), 'hex');
+    if (
+      expectedHash.length !== actualHash.length ||
+      !timingSafeEqual(expectedHash, actualHash)
+    ) {
+      throw this.unauthenticated();
+    }
 
     const professional = session.account.professional;
-    request.user = { accountId: session.accountId, professionalId: professional.id, name: professional.name, role: professional.role, sessionId: session.id };
+    if (professional.id !== payload.sub) {
+      throw this.unauthenticated();
+    }
+
+    request.user = {
+      accountId: session.accountId,
+      professionalId: professional.id,
+      username: session.account.username,
+      name: professional.name,
+      role: professional.role,
+      sessionId: session.id,
+    };
+
     const allowedRoles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, targets);
     // Exigir autorização explícita também para novas rotas, evitando exposição por omissão.
     if (!allowedRoles || !allowedRoles.includes(professional.role)) {
-      throw new ForbiddenException({ error: { code: 'FORBIDDEN', message: 'Acesso negado.', details: [] } });
+      throw new ForbiddenException({
+        error: { code: 'FORBIDDEN', message: 'Acesso negado.', details: [] },
+      });
     }
     return true;
   }
 
   private unauthenticated() {
-    return new UnauthorizedException({ error: { code: 'UNAUTHENTICATED', message: 'Autenticação necessária.', details: [] } });
+    return new UnauthorizedException({
+      error: { code: 'UNAUTHENTICATED', message: 'Autenticação necessária.', details: [] },
+    });
   }
 }

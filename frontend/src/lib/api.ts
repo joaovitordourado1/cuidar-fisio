@@ -102,10 +102,10 @@ async function requestJson<T>(
 export const agendaApi = {
   baseUrl: API_BASE_URL,
 
-  login(email: string, password: string): Promise<LoginResponse> {
+  login(username: string, password: string): Promise<LoginResponse> {
     return requestJson<LoginResponse>('/auth/login', {
       method: 'POST',
-      body: { email, password: password },
+      body: { username: username.trim(), password },
     });
   },
 
