@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PatientsWorkspace } from '../../src/components/workspaces/PatientsWorkspace';
-import { agendaApi, clinicalApi } from '../../src/lib/api';
+import { agendaApi, ApiClientError, clinicalApi } from '../../src/lib/api';
 import type { ApiAttendanceHistoryResponse, ApiPatientSessionsResponse, AuthProfessional } from '../../src/types/agenda';
 import type { DemoPatient } from '../../src/types/demo';
 
@@ -192,4 +192,49 @@ it('carrega todas as páginas antes de imprimir relatório dedicado e bloqueia e
   expect(within(report).getByText(/não presume nem substitui assinatura/)).toBeInTheDocument();
   expect(within(report).getByText('10/01/2025')).toBeInTheDocument();
   expect(within(report).getByText('17/01/2025')).toBeInTheDocument();
+});
+
+it('exibe aviso informativo amigável quando histórico de presença retorna 404 para parceiro sem vínculo', async () => {
+  const user = userEvent.setup();
+  vi.spyOn(clinicalApi, 'getPatient').mockResolvedValue({
+    id: patient.id,
+    name: patient.name,
+    birthDate: patient.birth,
+    cpf: patient.cpf,
+    phone: patient.phone,
+    address: patient.address,
+    guardian: patient.responsible,
+  });
+  const notFound = new ApiClientError(404, {
+    error: { code: 'NOT_FOUND', message: 'Paciente não encontrado.', details: [] },
+  });
+
+  render(
+    <PatientsWorkspace
+      patients={[patient]}
+      sessions={[]}
+      packages={[]}
+      assessments={{}}
+      evolutions={[]}
+      roleUser="PARTNER"
+      professional={{ id: 'partner-new', name: 'Parceiro Novo', role: 'PARTNER' }}
+      clinicalToken="token-ficticio"
+      clinicalDrafts={new Map()}
+      recordInitial={patient.id}
+      onSavePatient={vi.fn(async () => {})}
+      onCreatePackage={vi.fn(async () => {})}
+      onLoadHistoryAttendance={async () => {
+        throw notFound;
+      }}
+      onSaveAssessment={vi.fn()}
+      onSaveEvolution={vi.fn()}
+    />,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Histórico de presença' }));
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    /Histórico indisponível para este acesso/,
+  );
+  expect(screen.queryByText(/Não foi possível consultar o histórico na API/)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Verificar novamente' })).toBeInTheDocument();
 });
