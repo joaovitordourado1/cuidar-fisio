@@ -31,6 +31,23 @@ import type {
   CreateUserInput,
 } from '../types/agenda';
 
+function resolveApiBaseUrl(): string {
+  const configured = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3333/api/v1').replace(/\/$/, '');
+  if (typeof window === 'undefined') return configured;
+  try {
+    const parsed = new URL(configured);
+    const pageHost = window.location.hostname;
+    const isLoopback = (host: string) => host === 'localhost' || host === '127.0.0.1';
+    if (isLoopback(parsed.hostname) && isLoopback(pageHost) && parsed.hostname !== pageHost) {
+      parsed.hostname = pageHost;
+      return parsed.toString().replace(/\/$/, '');
+    }
+  } catch {
+    return configured;
+  }
+  return configured;
+}
+
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3333/api/v1').replace(/\/$/, '');
 
 const expiredTokens = new Set<string>();
@@ -68,11 +85,12 @@ function ensureSessionActive(token?: string | null) {
 
 async function requestJson<T>(
   path: string,
-  options: { method?: string; token?: string | null; body?: unknown } = {},
+  options: { method?: string; token?: string | null; body?: unknown; credentials?: RequestCredentials } = {},
 ): Promise<T> {
   ensureSessionActive(options.token);
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(`${resolveApiBaseUrl()}${path}`, {
     method: options.method || 'GET',
+    ...(options.credentials ? { credentials: options.credentials } : {}),
     headers: {
       ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
@@ -108,7 +126,15 @@ export const agendaApi = {
   login(username: string, password: string): Promise<LoginResponse> {
     return requestJson<LoginResponse>('/auth/login', {
       method: 'POST',
+      credentials: 'include',
       body: { username: username.trim(), password },
+    });
+  },
+
+  restoreSession(): Promise<LoginResponse> {
+    return requestJson<LoginResponse>('/auth/session', {
+      method: 'GET',
+      credentials: 'include',
     });
   },
 
@@ -117,7 +143,11 @@ export const agendaApi = {
   },
 
   logout(token: string): Promise<void> {
-    return requestJson<void>('/auth/logout', { method: 'POST', token });
+    return requestJson<void>('/auth/logout', {
+      method: 'POST',
+      token,
+      credentials: 'include',
+    });
   },
 
   listUsers(token: string): Promise<ManagedUsersResponse> {

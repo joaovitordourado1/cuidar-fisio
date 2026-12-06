@@ -164,8 +164,8 @@ export function LoginScreen({
 
         <div className="login-footer">
           <p className="form-note" style={{ margin: 0 }}>
-            A sessão utiliza <b>Token JWT (Bearer HS256)</b> mantido exclusivamente em memória, sem
-            persistência em <code>localStorage</code>.
+            A sessão utiliza <b>Token JWT (Bearer HS256)</b> com cookie <code>HttpOnly</code> para
+            manter o acesso ao recarregar, sem persistência em <code>localStorage</code>.
           </p>
           {expired ? (
             <Button onClick={onExit} disabled={loading}>

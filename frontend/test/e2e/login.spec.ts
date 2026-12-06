@@ -30,7 +30,7 @@ test('parceira registra avaliação e encontra o histórico após novo acesso', 
   await page.getByRole('button', { name: 'Salvar avaliação' }).click();
   await expect(page.getByText('Registro salvo no prontuário.')).toBeVisible();
   await page.reload();
-  await login();
+  await expect(page.getByText('CONECTADO À API', { exact: true })).toBeVisible();
   await openRecord();
   await expect(page.getByText('Queixa: Queixa de teste E2E')).toBeVisible();
 });
