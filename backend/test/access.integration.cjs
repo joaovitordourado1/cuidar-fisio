@@ -47,16 +47,22 @@ test('autenticação por nome de usuário e senha com token JWT e permissões', 
   const ids = [randomUUID(), randomUUID()];
   const username = (kind) => `${kind}_${suffix}`;
 
-  const call = async (path, { method = 'GET', token, body } = {}) => {
+  const call = async (path, { method = 'GET', token, body, cookie } = {}) => {
     const response = await fetch(base + path, {
       method,
       headers: {
         ...(body ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(cookie ? { cookie } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    return { status: response.status, data: response.status === 204 ? null : await response.json() };
+    return {
+      status: response.status,
+      data: response.status === 204 ? null : await response.json(),
+      setCookie: response.headers.get('set-cookie'),
+      cacheControl: response.headers.get('cache-control'),
+    };
   };
 
   const login = (kind, pass = password) =>
@@ -216,7 +222,34 @@ test('autenticação por nome de usuário e senha com token JWT e permissões', 
       await prisma.account.update({ where: { professionalId: ids[1] }, data: { active: true } });
     });
 
-    await t.test('expiração e logout revogam o JWT imediatamente', async () => {
+    await t.test('expiração e logout revogam o JWT imediatamente e limpam cookie HttpOnly', async () => {
+      // Login emite cookie HttpOnly e GET /auth/session restaura o JWT ativo
+      const freshLogin = await login('admin');
+      assert.equal(freshLogin.status, 200);
+      assert.ok(freshLogin.setCookie && freshLogin.setCookie.includes('cuidar_session='));
+      assert.ok(freshLogin.setCookie.includes('HttpOnly'));
+      assert.ok(freshLogin.setCookie.includes('SameSite=Lax'));
+      const cookiePair = freshLogin.setCookie.split(';')[0];
+
+      assert.equal((await call('/auth/session')).status, 401);
+      const restored = await call('/auth/session', { cookie: cookiePair });
+      assert.equal(restored.status, 200);
+      assert.equal(restored.cacheControl, 'no-store');
+      assert.equal(restored.data.accessToken, freshLogin.data.accessToken);
+      assert.equal(restored.data.professional.username, username('admin'));
+
+      const invalidSession = await call('/auth/session', { cookie: 'cuidar_session=invalido' });
+      assert.equal(invalidSession.status, 401);
+      assert.ok(invalidSession.setCookie && invalidSession.setCookie.includes('Max-Age=0'));
+
+      const logoutFresh = await call('/auth/logout', {
+        method: 'POST',
+        token: freshLogin.data.accessToken,
+      });
+      assert.equal(logoutFresh.status, 204);
+      assert.ok(logoutFresh.setCookie && logoutFresh.setCookie.includes('Max-Age=0'));
+      assert.equal((await call('/auth/session', { cookie: cookiePair })).status, 401);
+
       const partnerClaims = decodeJwtPart(partnerToken.split('.')[1]);
       await prisma.authSession.update({
         where: { id: partnerClaims.jti },
