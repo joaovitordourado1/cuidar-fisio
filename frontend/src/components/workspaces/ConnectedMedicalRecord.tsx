@@ -26,6 +26,10 @@ function message(error: unknown) {
   return 'Não foi possível comunicar com a API.';
 }
 
+function isNotFoundError(error: unknown): boolean {
+  return error instanceof ApiClientError && error.status === 404;
+}
+
 export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDate, professional, initialSessionId }: {
   token: string; patientId: string; tab: 'avaliacao' | 'evolucoes';
   drafts: ClinicalDraftStore; birthDate?: string; professional?: AuthProfessional;
@@ -37,6 +41,9 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
   const [assessmentError, setAssessmentError] = useState('');
   const [evolutionError, setEvolutionError] = useState('');
   const [sessionError, setSessionError] = useState('');
+  const [assessmentNotFound, setAssessmentNotFound] = useState(false);
+  const [evolutionNotFound, setEvolutionNotFound] = useState(false);
+  const [sessionNotFound, setSessionNotFound] = useState(false);
   const [assessmentRetry, retryAssessments] = useState(0);
   const [evolutionRetry, retryEvolutions] = useState(0);
   const [sessionRetry, retrySessions] = useState(0);
@@ -70,23 +77,44 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
 
   useEffect(() => {
     let active = true;
-    setAssessments(null); setAssessmentError('');
-    clinicalApi.loadAssessments(token, patientId).then((data) => { if (active) setAssessments(data); }).catch((failure) => { if (active) setAssessmentError(message(failure)); });
+    setAssessments(null); setAssessmentError(''); setAssessmentNotFound(false);
+    clinicalApi.loadAssessments(token, patientId)
+      .then((data) => { if (active) setAssessments(data); })
+      .catch((failure) => {
+        if (!active) return;
+        setAssessmentNotFound(isNotFoundError(failure));
+        setAssessmentError(message(failure));
+      });
     return () => { active = false; };
   }, [token, patientId, rev, assessmentRetry]);
 
   useEffect(() => {
     let active = true;
-    setEvolutions(null); setEvolutionError('');
-    clinicalApi.loadEvolutions(token, patientId).then((data) => { if (active) setEvolutions(data); }).catch((failure) => { if (active) setEvolutionError(message(failure)); });
+    setEvolutions(null); setEvolutionError(''); setEvolutionNotFound(false);
+    clinicalApi.loadEvolutions(token, patientId)
+      .then((data) => { if (active) setEvolutions(data); })
+      .catch((failure) => {
+        if (!active) return;
+        setEvolutionNotFound(isNotFoundError(failure));
+        setEvolutionError(message(failure));
+      });
     return () => { active = false; };
   }, [token, patientId, rev, evolutionRetry]);
 
   useEffect(() => {
-    if (tab !== 'evolucoes') return;
+    if (tab !== 'evolucoes') {
+      setSessionNotFound(false);
+      return;
+    }
     let active = true;
-    setSessionResult(null); setSessionError('');
-    clinicalApi.listEvolutionSessions(token, patientId, { page: sessionPage, fromDate, toDate }).then((data) => { if (active) setSessionResult(data); }).catch((failure) => { if (active) setSessionError(message(failure)); });
+    setSessionResult(null); setSessionError(''); setSessionNotFound(false);
+    clinicalApi.listEvolutionSessions(token, patientId, { page: sessionPage, fromDate, toDate })
+      .then((data) => { if (active) setSessionResult(data); })
+      .catch((failure) => {
+        if (!active) return;
+        setSessionNotFound(isNotFoundError(failure));
+        setSessionError(message(failure));
+      });
     return () => { active = false; };
   }, [token, patientId, tab, rev, sessionPage, fromDate, toDate, sessionRetry]);
 
@@ -237,6 +265,42 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
       ],
     })),
   ].sort((a, b) => b.data.localeCompare(a.data) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+
+  const recordUnavailable =
+    assessmentNotFound &&
+    evolutionNotFound &&
+    (tab !== 'evolucoes' || sessionNotFound);
+
+  if (recordUnavailable) {
+    return (
+      <section className="panel detail-section prontuario-conectado">
+        <h3>Prontuário indisponível para este acesso</h3>
+        <div className="notice" role="status" style={{ marginTop: 12 }}>
+          {professional?.role === 'PARTNER' ? (
+            <>
+              O prontuário deste paciente fica disponível para fisioterapeutas parceiros apenas
+              quando há pelo menos um atendimento próprio não cancelado vinculado ao paciente.
+              <br />
+              Após agendar ou realizar um atendimento com este paciente, avaliações e evoluções
+              ficarão acessíveis aqui.
+            </>
+          ) : (
+            'Prontuário não encontrado ou indisponível para este paciente no momento.'
+          )}
+        </div>
+        <Button
+          type="button"
+          onClick={() => {
+            retryAssessments((v) => v + 1);
+            retryEvolutions((v) => v + 1);
+            retrySessions((v) => v + 1);
+          }}
+        >
+          Verificar novamente
+        </Button>
+      </section>
+    );
+  }
 
   return (
     <section className="panel detail-section prontuario-conectado" aria-busy={(!assessments && !assessmentError) || (!evolutions && !evolutionError)}>
