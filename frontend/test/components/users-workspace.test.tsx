@@ -16,6 +16,39 @@ describe('UsersWorkspace', () => {
     active: true,
   };
 
+  it('permite ao ADMIN editar e desativar outra conta, mas não a própria', async () => {
+    const user = userEvent.setup();
+    const admin: ManagedUserApi = {
+      ...partnerUser,
+      id: 'acc-admin',
+      professionalId: 'prof-admin',
+      name: 'Conta administradora',
+      role: 'ADMIN',
+    };
+    const onToggleUserStatus = vi.fn(async () => ({ ...partnerUser, active: false }));
+    render(
+      <UsersWorkspace
+        currentUserId={admin.professionalId}
+        userRole="ADMIN"
+        apiOnline={true}
+        onLoadUsers={async () => ({
+          items: [admin, partnerUser],
+          allowedRolesToCreate: ['ADMIN', 'USER', 'PARTNER'],
+        })}
+        onCreateUser={vi.fn()}
+        onUpdateUser={vi.fn()}
+        onToggleUserStatus={onToggleUserStatus}
+      />,
+    );
+    expect(await screen.findByTitle('Você não pode desativar a própria conta')).toBeDisabled();
+    await user.click(screen.getByTitle('Editar dados de Dra. Carla Parceira'));
+    expect(screen.getByRole('heading', { name: 'Editar usuário' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await user.click(screen.getByTitle('Desativar conta e encerrar sessões'));
+    expect(onToggleUserStatus).toHaveBeenCalledWith(partnerUser.id, false);
+    expect(await screen.findByRole('button', { name: 'Reativar' })).toBeInTheDocument();
+  });
+
   it('permite à responsável (USER) editar dados de um parceiro sem exigir nova senha', async () => {
     const user = userEvent.setup();
     let currentList: ManagedUserApi[] = [partnerUser];

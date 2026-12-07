@@ -159,7 +159,7 @@ export function UsersWorkspace({
         title={userRole === 'ADMIN' ? 'Usuários e papéis' : 'Profissionais parceiros'}
         subtitle={
           userRole === 'ADMIN'
-            ? 'Crie contas de responsáveis pela clínica (USER), fisioterapeutas parceiros (PARTNER) ou administradores (ADMIN).'
+            ? 'Crie, edite ou desative contas de responsáveis pela clínica, parceiros e administradores.'
             : 'Cadastre e gerencie o acesso dos fisioterapeutas parceiros que atendem na clínica.'
         }
         action={
@@ -208,7 +208,6 @@ export function UsersWorkspace({
                     label={item.active ? 'Ativo' : 'Inativo'}
                     tone={item.active ? 'blue' : 'red'}
                   />
-                  {userRole !== 'ADMIN' && <>
                   <Button
                     disabled={togglingId === item.id}
                     onClick={() => openEditModal(item)}
@@ -234,7 +233,6 @@ export function UsersWorkspace({
                         ? 'Desativar'
                         : 'Reativar'}
                   </Button>
-                  </>}
                 </div>
               );
             })}

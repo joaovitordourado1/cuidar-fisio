@@ -266,20 +266,21 @@ test('RBAC com 3 papéis (ADMIN, USER, PARTNER) e hierarquia de gestão de usuá
       assert.equal(partnerRelogin.data.professional.name, 'Dra. Carla Parceira Editada');
       partnerToken = partnerRelogin.data.accessToken;
 
-      // ADMIN pode criar contas, mas não pode alterar contas existentes
+      // ADMIN pode editar contas de outros usuários
       const clearEmail = await call(`/users/${partnerAccountId}`, {
         method: 'PATCH',
         token: adminToken,
         body: { email: null },
       });
-      assert.equal(clearEmail.status, 403);
+      assert.equal(clearEmail.status, 200);
+      assert.equal(clearEmail.data.email, null);
 
       const selfRoleChange = await call(`/users/${adminAccount.id}`, {
         method: 'PATCH',
         token: adminToken,
         body: { role: 'USER' },
       });
-      assert.equal(selfRoleChange.status, 403);
+      assert.equal(selfRoleChange.status, 400);
     });
 
     await t.test('desativação respeita hierarquia, impede autodesativação e revoga JWTs imediatamente', async () => {
@@ -289,7 +290,7 @@ test('RBAC com 3 papéis (ADMIN, USER, PARTNER) e hierarquia de gestão de usuá
         token: adminToken,
         body: { active: false },
       });
-      assert.equal(selfDisable.status, 403);
+      assert.equal(selfDisable.status, 400);
 
       // USER não pode desativar ADMIN
       const userDisableAdmin = await call(`/users/${adminAccount.id}/status`, {
@@ -308,6 +309,19 @@ test('RBAC com 3 papéis (ADMIN, USER, PARTNER) e hierarquia de gestão de usuá
       assert.equal(disablePartner.status, 200);
       assert.equal(disablePartner.data.active, false);
       assert.equal((await call('/auth/me', { token: partnerToken })).status, 401);
+    });
+
+    await t.test('ADMIN reativa e desativa contas sem excluir o cadastro', async () => {
+      for (const active of [true, false]) {
+        const result = await call(`/users/${partnerAccountId}/status`, {
+          method: 'PATCH',
+          token: adminToken,
+          body: { active },
+        });
+        assert.equal(result.status, 200);
+        assert.equal(result.data.id, partnerAccountId);
+        assert.equal(result.data.active, active);
+      }
     });
   } finally {
     await prisma.account.deleteMany({

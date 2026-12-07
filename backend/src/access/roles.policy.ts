@@ -12,7 +12,7 @@ export function isClinicManagerRole(role: Role): boolean {
 
 /**
  * Hierarquia de gestão de contas:
- * - ADMIN cria contas de qualquer papel (ADMIN, USER, PARTNER).
+ * - ADMIN cria e gerencia contas de qualquer papel (ADMIN, USER, PARTNER).
  * - USER (responsável pela clínica) cria e gerencia exclusivamente contas PARTNER.
  * - PARTNER não possui permissão de gestão de contas.
  */
