@@ -214,6 +214,19 @@ test('agenda: consulta por semana e data, agendamento com duração variável, c
       check.equal(nextAdjacent.data.startsAt, '2026-12-01T20:50:00.000Z');
       check.equal(nextAdjacent.data.endsAt, '2026-12-01T21:20:00.000Z');
 
+      const patientConflict = await request('/sessions', {
+        method: 'POST', token: tokenPartner,
+        body: {
+          patientId: idPatientA, professionalId: idPartner,
+          startsAt: '2026-12-01T17:25:00-03:00',
+          endsAt: '2026-12-01T17:45:00-03:00',
+          timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC',
+        },
+      });
+      check.equal(patientConflict.status, 409);
+      check.equal(patientConflict.data.error.code, 'SCHEDULE_CONFLICT');
+      check.equal(patientConflict.data.error.details[0].conflictingSessionId, undefined);
+
       // Outra profissional pode ocupar o mesmo horário 17h20–17h50 sem conflito
       const partnerAtSameTime = await request('/sessions', {
         method: 'POST',
@@ -353,6 +366,19 @@ test('agenda: consulta por semana e data, agendamento com duração variável, c
       check.equal(conflictCount, 5);
     });
 
+    await t.test('impede agendamentos simultâneos do mesmo paciente com profissionais diferentes', async () => {
+      const startsAt = '2026-12-04T10:00:00-03:00';
+      const endsAt = '2026-12-04T10:30:00-03:00';
+      const responses = await Promise.all([adminId, idPartner].map((professionalId) =>
+        request('/sessions', {
+          method: 'POST', token: adminToken,
+          body: { patientId: idPatientA, professionalId, startsAt, endsAt,
+            timeZone: 'America/Fortaleza', serviceLocation: 'CLINIC' },
+        }),
+      ));
+      check.deepEqual(responses.map((response) => response.status).sort(), [201, 409]);
+    });
+
     await t.test('cancelar libera o intervalo para novo agendamento sem apagar o histórico', async () => {
       // Cancela a sessão de 2026-12-01 17h20–17h50 da administradora
       const cancelledSession = await request(`/sessions/${idAppointmentPrimary}/status`, {
@@ -368,7 +394,7 @@ test('agenda: consulta por semana e data, agendamento com duração variável, c
         method: 'POST',
         token: adminToken,
         body: {
-          patientId: idPatientB,
+          patientId: idPatientA,
           professionalId: adminId,
           startsAt: '2026-12-01T17:20:00-03:00',
           endsAt: '2026-12-01T17:50:00-03:00',

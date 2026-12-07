@@ -54,7 +54,7 @@ export class AgendaRecurrenceService {
       (validated.endsAt.getTime() - validated.startsAt.getTime()) / 60000,
     );
 
-    await this.conflicts.checkConflicts(validated.professionalId, intervals);
+    await this.conflicts.checkConflicts(validated.professionalId, validated.patientId, intervals);
 
     const now = new Date();
     try {
@@ -110,7 +110,7 @@ export class AgendaRecurrenceService {
       };
     } catch (error) {
       if (this.conflicts.isConflictConstraintError(error)) {
-        await this.conflicts.checkConflicts(validated.professionalId, intervals);
+        await this.conflicts.checkConflicts(validated.professionalId, validated.patientId, intervals);
       }
       throw this.rules.handleErrorPersistence(error);
     }
@@ -174,6 +174,7 @@ export class AgendaRecurrenceService {
     const editableIds = plannedChanges.map((change) => change.id);
     await this.conflicts.checkConflicts(
       targetProfessionalId,
+      anchor.patientId,
       plannedChanges.map((change) => ({ startsAt: change.startsAt, endsAt: change.endsAt })),
       editableIds,
     );
@@ -232,6 +233,7 @@ export class AgendaRecurrenceService {
       if (this.conflicts.isConflictConstraintError(error)) {
         await this.conflicts.checkConflicts(
           targetProfessionalId,
+          anchor.patientId,
           plannedChanges.map((change) => ({ startsAt: change.startsAt, endsAt: change.endsAt })),
           editableIds,
         );
