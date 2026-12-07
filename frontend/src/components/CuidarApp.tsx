@@ -109,6 +109,8 @@ export function CuidarApp() {
     {
       id: 'demo-acc-admin',
       professionalId: DEMO_ADMIN.id,
+      clinicId: null,
+      clinicName: null,
       name: DEMO_ADMIN.name,
       username: DEMO_ADMIN.username || 'admin',
       email: 'admin@example.test',
@@ -118,6 +120,8 @@ export function CuidarApp() {
     {
       id: 'demo-acc-user',
       professionalId: DEMO_USER.id,
+      clinicId: DEMO_USER.id,
+      clinicName: DEMO_USER.name,
       name: DEMO_USER.name,
       username: DEMO_USER.username || 'paula',
       email: 'paula@example.test',
@@ -127,6 +131,8 @@ export function CuidarApp() {
     {
       id: 'demo-acc-partner',
       professionalId: DEMO_PARTNER.id,
+      clinicId: DEMO_USER.id,
+      clinicName: DEMO_USER.name,
       name: DEMO_PARTNER.name,
       username: DEMO_PARTNER.username || 'parceira',
       email: 'parceira@example.test',
@@ -758,7 +764,11 @@ export function CuidarApp() {
               }
               const manageable = getManageableRoles(userCurrent.role);
               return {
-                items: demoUsers.filter((u) => manageable.includes(u.role)),
+                items: demoUsers.filter(
+                  (u) =>
+                    manageable.includes(u.role) &&
+                    (userCurrent.role !== 'USER' || u.clinicId === userCurrent.id),
+                ),
                 allowedRolesToCreate: manageable,
               };
             }}
@@ -772,9 +782,24 @@ export function CuidarApp() {
                 showToast(`Usuário @${created.username} criado com sucesso.`);
                 return created;
               }
+              const newProfessionalId = generateLocalId();
+              const resolvedClinicId =
+                payload.role === 'USER'
+                  ? newProfessionalId
+                  : payload.role === 'PARTNER'
+                    ? userCurrent.role === 'USER'
+                      ? userCurrent.id
+                      : payload.clinicId || null
+                    : null;
+              const clinicOwner = demoUsers.find((u) => u.professionalId === resolvedClinicId);
               const newLocalUser: ManagedUserApi = {
                 id: generateLocalId(),
-                professionalId: generateLocalId(),
+                professionalId: newProfessionalId,
+                clinicId: resolvedClinicId,
+                clinicName:
+                  payload.role === 'USER'
+                    ? payload.name.trim()
+                    : clinicOwner?.name ?? null,
                 name: payload.name.trim(),
                 username: payload.username.trim().toLowerCase(),
                 email: payload.email?.trim() || null,

@@ -144,6 +144,8 @@ export interface LoginResponse {
 export interface ManagedUserApi {
   id: string;
   professionalId: string;
+  clinicId?: string | null;
+  clinicName?: string | null;
   name: string;
   username: string;
   email: string | null;
@@ -162,6 +164,7 @@ export interface CreateUserInput {
   password: string;
   role: Role;
   email?: string;
+  clinicId?: string;
 }
 
 export interface UpdateUserInput {
