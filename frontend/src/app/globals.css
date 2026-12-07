@@ -44,10 +44,7 @@
   margin-bottom: 22px;
 }
 .login-header h1 {
-  font: 700 22px Manrope, sans-serif;
-  letter-spacing: -0.5px;
-  margin: 0 0 6px;
-  color: var(--ink);
+  margin: 0 0 8px;
 }
 .login-header p {
   margin: 0;

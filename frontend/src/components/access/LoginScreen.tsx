@@ -59,8 +59,7 @@ export function LoginScreen({
         </div>
 
         <div className="login-header">
-          <div className="eyebrow">ACESSO À CONTA</div>
-          <h1>Cuidar</h1>
+          <h1 className="eyebrow">ACESSO À CONTA</h1>
           <p>
             {expired
               ? 'Sua sessão expirou. Entre novamente para continuar.'
