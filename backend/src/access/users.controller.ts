@@ -64,4 +64,30 @@ export class UsersController {
   ) {
     return this.users.updateStatus(request.user, userId, body);
   }
+
+  @Patch(':userId')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary:
+      'Editar dados de uma conta gerenciável (ADMIN edita ADMIN/USER/PARTNER; USER edita apenas PARTNER)',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', example: 'Dra. Ana Parceira Atualizada' },
+        username: { type: 'string', example: 'ana.fisio' },
+        email: { type: 'string', example: 'ana@example.test', nullable: true },
+        password: { type: 'string', example: 'NovaSenhaForte123!' },
+        role: { type: 'string', enum: ['ADMIN', 'USER', 'PARTNER'], example: 'PARTNER' },
+      },
+    },
+  })
+  update(
+    @Req() request: AuthenticatedRequest,
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+  ) {
+    return this.users.update(request.user, userId, body);
+  }
 }
