@@ -14,9 +14,24 @@ docker compose up --build -d --wait
 
 O Compose constrói e sobe toda a pilha de forma ordenada:
 - **PostgreSQL (`db`)** em `127.0.0.1:55432` com volume persistente (`cuidar_demo_db`);
-- **API NestJS (`backend`)** em `http://127.0.0.1:3333` — aplica automaticamente as migrações do Prisma, executa o seed idempotente de dados fictícios e disponibiliza o [Swagger](http://127.0.0.1:3333/api/docs);
-- **Frontend Next.js (`frontend`)** em [http://localhost:3000](http://localhost:3000) já conectado à API;
-- **Prisma Studio (`prisma-studio`)** em [http://localhost:5555](http://localhost:5555) para inspecionar e gerenciar os dados do banco visualmente (ou localmente com `npm run db:studio` em `backend/`).
+- **Migrações (`migrate`)** — job único (`target: tools`) que aplica automaticamente as migrações do Prisma e executa o seed idempotente de dados fictícios no ambiente local;
+- **API NestJS (`backend`)** em `http://127.0.0.1:3333` — imagem de produção enxuta (`target: runner`, sem `devDependencies`) com [Swagger](http://127.0.0.1:3333/api/docs) ativo apenas fora de `NODE_ENV=production`;
+- **Frontend Next.js (`frontend`)** em [http://localhost:3000](http://localhost:3000) em modo `standalone` já conectado à API.
+
+Para inspecionar o banco visualmente com o **Prisma Studio** (perfil opcional `tools`), execute:
+
+```bash
+docker compose --profile tools up -d --wait prisma-studio
+```
+
+Ele ficará disponível em [http://localhost:5555](http://localhost:5555) (ou localmente com `npm run db:studio` em `backend/`).
+
+Para ambiente de produção (atrás de um proxy reverso TLS), utilize o overlay [compose.prod.yaml](compose.prod.yaml) com credenciais obrigatórias baseadas em [.env.prod.example](.env.prod.example) (sem expor a porta do banco, sem seed automático e com `NODE_ENV=production`):
+
+```bash
+cp .env.prod.example .env.prod
+docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up --build -d --wait
+```
 
 Para acompanhar logs use `docker compose logs -f` e, para encerrar os containers preservando o banco, `docker compose down`.
 
