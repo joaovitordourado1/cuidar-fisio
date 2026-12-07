@@ -6,6 +6,7 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.enableShutdownHooks();
   app.setGlobalPrefix('api/v1');
   const configuredOrigins = (
     process.env.FRONTEND_ORIGIN || 'http://localhost:3000,http://127.0.0.1:3000'
