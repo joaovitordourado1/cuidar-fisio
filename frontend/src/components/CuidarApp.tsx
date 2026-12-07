@@ -31,6 +31,11 @@ import { AuthModal } from './access/AuthModal';
 import { LoginScreen } from './access/LoginScreen';
 import { getJwtRemainingMs } from '../lib/jwt';
 import { getManageableRoles, isClinicManager } from '../lib/roles';
+import {
+  readSectionFromUrl,
+  resolvePermittedSection,
+  writeSectionToUrl,
+} from '../lib/section-url';
 import { PatientsWorkspace } from './workspaces/PatientsWorkspace';
 import type { ClinicalPatient } from '../types/clinical';
 import { MedicalRecordsWorkspace } from './workspaces/MedicalRecordsWorkspace';
@@ -160,6 +165,11 @@ export function CuidarApp() {
     return () => window.clearTimeout(timer);
   }, [messageNotice]);
 
+  useEffect(() => {
+    if (showLogin || restoringSession) return;
+    writeSectionToUrl(sectionActive);
+  }, [sectionActive, showLogin, restoringSession]);
+
   const fetchWeekFromApi = useCallback(
     async (tokenActive: string, weekDate: string, professionalFilter: string) => {
       const request = ++agendaRequest.current;
@@ -237,7 +247,17 @@ export function CuidarApp() {
         setDataSelected(appliedDate);
         setLoadingAgenda(false);
         setMenuSidebarOpen(false);
-        setSectionActive('Agenda');
+        if (options.silent) {
+          const permitted = resolvePermittedSection(
+            readSectionFromUrl(),
+            loginRes.professional.role,
+          );
+          setSectionActive(permitted);
+          writeSectionToUrl(permitted);
+        } else {
+          setSectionActive('Agenda');
+          writeSectionToUrl('Agenda');
+        }
         setRecordInitial(null);
         setAssessments({});
         setEvolutions([]);
@@ -464,6 +484,7 @@ export function CuidarApp() {
     setLoadingAgenda(false);
     setMenuSidebarOpen(false);
     setSectionActive('Agenda');
+    writeSectionToUrl('Agenda');
   };
 
   const reloadData = async () => {
@@ -545,7 +566,10 @@ export function CuidarApp() {
       <AppShell
         key={apiOnline ? userCurrent.id : 'demonstracao'}
         sectionActive={sectionActive}
-        onSelectSection={(section) => { setRecordInitial(null); setSectionActive(section); }}
+        onSelectSection={(section) => {
+          setRecordInitial(null);
+          setSectionActive(section);
+        }}
         nameUser={userCurrent.name}
         roleUser={userCurrent.role}
         labelConnection={apiOnline ? 'CONECTADO À API' : 'MODO DEMONSTRAÇÃO'}
