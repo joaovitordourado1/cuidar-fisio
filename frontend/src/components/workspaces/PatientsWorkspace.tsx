@@ -176,7 +176,7 @@ export function PatientsWorkspace({
         if (failure instanceof ApiClientError && failure.status === 404) {
           setAttendanceNotFound(true);
         } else {
-          setErrorAttendance('Não foi possível consultar o histórico na API.');
+          setErrorAttendance('Não foi possível consultar o histórico no sistema.');
         }
       })
       .finally(() => {
@@ -230,7 +230,7 @@ export function PatientsWorkspace({
         if (failure instanceof ApiClientError && failure.status === 404) {
           setSessionHistoryNotFound(true);
         } else {
-          setErrorSessionHistory('Não foi possível consultar o histórico de sessões na API.');
+          setErrorSessionHistory('Não foi possível consultar o histórico de sessões no sistema.');
         }
       })
       .finally(() => {

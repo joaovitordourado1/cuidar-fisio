@@ -11,7 +11,7 @@ async function loginAs(page: Page, username: string) {
 test('jornada financeira manual completa (título, liquidação parcial, estorno auditado) e isolamento por perfil', async ({ page }) => {
   await loginAs(page, 'admin-e2e');
   await page.getByRole('button', { name: /Financeiro/ }).click();
-  await expect(page.getByText(/Valores operacionais reais da API/)).toBeVisible();
+  await expect(page.getByText(/Valores operacionais reais/)).toBeVisible();
 
   // Cria título a receber
   await page.getByLabel('Contraparte').fill('Paciente E2E Fictício');
@@ -41,8 +41,7 @@ test('jornada financeira manual completa (título, liquidação parcial, estorno
   await expect(page.getByText(/Estorno · .*R\$\s*50,00/).first()).toBeVisible();
 
   // Parceira não vê Financeiro na interface
-  await page.getByRole('button', { name: 'Role de acesso' }).click();
-  await page.getByRole('button', { name: 'Encerrar sessão' }).click();
+  await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await loginAs(page, 'partner-e2e');
   await expect(page.getByRole('button', { name: /Financeiro/ })).toHaveCount(0);
 

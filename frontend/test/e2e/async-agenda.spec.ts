@@ -47,42 +47,15 @@ for (const oldStatus of [200, 503]) {
   });
 }
 
-test('uma seleção da agenda é mantida durante a renovação da sessão', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-01T15:00:00Z'));
+test('sair e entrar novamente abre a agenda da conta', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
-  const initialLogin = page.waitForResponse((response) => response.url().endsWith('/auth/login'));
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  const oldToken = (await (await initialLogin).json()).accessToken as string;
-  await expect(page.getByLabel('Escolher data')).toBeVisible();
-  await page.getByLabel('Escolher data').fill('2025-01-06');
-  const count = page.locator('.stat').filter({ hasText: 'Agendamentos' }).locator('strong');
-  await expect(count).toHaveText('1');
-
-  let release!: () => void;
-  let started!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  const waiting = new Promise<void>((resolve) => { started = resolve; });
-  await page.route('**/api/v1/sessions?*', async (route) => {
-    const request = route.request();
-    if (request.headers().authorization !== `Bearer ${oldToken}` && new URL(request.url()).searchParams.get('week') === '2025-01-06') {
-      started();
-      await gate;
-    }
-    return route.continue();
-  });
-  await page.getByRole('button', { name: 'Role de acesso' }).click();
+  await expect(page.getByLabel('Filtrar por profissional')).toBeVisible();
+  await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
-  await page.getByRole('button', { name: 'Entrar na API' }).click();
-  await waiting;
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).first()).toBeDisabled();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toBeVisible();
-  release();
-  await page.unrouteAll({ behavior: 'wait' });
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByLabel('Escolher data')).toHaveValue('2025-01-06');
-  await expect(count).toHaveText('1');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByLabel('Filtrar por profissional')).toHaveValue('');
 });

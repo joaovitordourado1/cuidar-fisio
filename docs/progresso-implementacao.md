@@ -84,6 +84,12 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 
 - Commit funcional: 285d419. Branch publicada para revisão; integração e checks remotos pendentes.
 
+- `feat/interface-agenda-filter`: acesso de demonstração oculto em produção, interface de sessão simplificada e filtro de profissional na barra lateral. Typecheck, build e 38 testes de componentes passaram na cópia de trabalho. Próximo passo: validar CI e integrar.
+
+- Commit funcional: be4f3c6. Branch publicada para revisão; integração e checks remotos pendentes.
+
+- Atualizados testes de ponta a ponta para a nova interface; suíte completa passou em banco descartável. O indicador de demonstração foi mantido visível em telas pequenas.
+
 - `ci/vps-deployment`: CD preparado para VPS após CI bem-sucedido na main. Sintaxe do script e estrutura YAML verificadas; implantação real depende da configuração da VPS e secrets. Próximo passo: validar CI, integrar e testar no servidor.
 
 - Commit funcional: d85054f. Branch publicada para revisão; integração e checks remotos pendentes.

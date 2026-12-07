@@ -29,7 +29,6 @@ const ALL_SECTIONS: SectionNavigation[] = [
   'Financeiro',
   'Relatórios',
   'Usuários',
-  'Configurações',
 ];
 
 export interface AppShellProps {
@@ -38,11 +37,14 @@ export interface AppShellProps {
   onSelectSection: (section: SectionNavigation) => void;
   nameUser: string;
   roleUser: Role;
-  labelConnection: string;
+  demoMode: boolean;
+  professionals: { id: string; name: string }[];
+  professionalFilter: string;
+  onChangeProfessionalFilter: (id: string) => void;
   menuSidebarOpen: boolean;
   onToggleMenuSidebar: () => void;
   onCloseMenuSidebar: () => void;
-  onOpenModalAuth: () => void;
+  onLogout: () => void;
   onResetDemo?: () => void;
   children: React.ReactNode;
 }
@@ -53,11 +55,14 @@ export function AppShell({
   onSelectSection: onSelectSection,
   nameUser: nameUser,
   roleUser: roleUser,
-  labelConnection: labelConnection,
+  demoMode,
+  professionals,
+  professionalFilter,
+  onChangeProfessionalFilter,
   menuSidebarOpen: menuSidebarOpen,
   onToggleMenuSidebar: onToggleMenuSidebar,
   onCloseMenuSidebar: onCloseMenuSidebar,
-  onOpenModalAuth: onOpenModalAuth,
+  onLogout,
   onResetDemo: onResetDemo,
   children,
 }: AppShellProps) {
@@ -81,13 +86,28 @@ export function AppShell({
           </span>
         </div>
 
-        <div className="workspace">
-          <div className="workspace-icon">C</div>
-          <div>
-            <b>Meu espaço</b>
-            <small>Clínica de fisioterapia</small>
-          </div>
-          <span>⌄</span>
+        <div className="workspace agenda-professional-filter">
+          {isClinicManager(roleUser) ? (
+            <label>
+              <b>Agenda por profissional</b>
+              <select
+                aria-label="Agenda por profissional"
+                value={professionalFilter}
+                onChange={(event) => {
+                  onChangeProfessionalFilter(event.target.value);
+                  onSelectSection('Agenda');
+                  onCloseMenuSidebar();
+                }}
+              >
+                <option value="">Todas as profissionais</option>
+                {professionals.map((professional) => (
+                  <option key={professional.id} value={professional.id}>{professional.name}</option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <div><b>Minha agenda</b><small>{nameUser}</small></div>
+          )}
         </div>
 
         <div className="nav-label">ESPAÇO DE TRABALHO</div>
@@ -109,27 +129,11 @@ export function AppShell({
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="help">
-            <span>✦</span>
-            <div>
-              <b>Seu cuidado, organizado.</b>
-              <small>Mais tempo para o que importa.</small>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="profile profile-btn"
-            onClick={onOpenModalAuth}
-            title="Alternar conta ou autenticar na API"
-          >
+          <div className="profile profile-account">
             <div className="avatar">{initials}</div>
-            <div className="grow">
-              <b>{nameUser}</b>
-              <small>{labelRole}</small>
-            </div>
-            <span>⌄</span>
-          </button>
+            <div className="profile-identity"><b>{nameUser}</b><small>{labelRole}</small></div>
+            <button type="button" className="logout-button" onClick={onLogout}>Sair</button>
+          </div>
         </div>
       </aside>
 
@@ -150,14 +154,7 @@ export function AppShell({
           </div>
 
           <div className="top-actions">
-            <button
-              type="button"
-              className="demo-label demo-label-btn"
-              onClick={onOpenModalAuth}
-              title="Gerenciar conexão e perfil de acesso"
-            >
-              <i /> {labelConnection}
-            </button>
+            {demoMode && <span className="demo-mode-indicator">MODO DEMONSTRAÇÃO</span>}
             {onResetDemo && (
               <button
                 type="button"
@@ -169,14 +166,6 @@ export function AppShell({
                 ↺
               </button>
             )}
-            <button
-              type="button"
-              className="avatar small avatar-btn"
-              onClick={onOpenModalAuth}
-              aria-label="Role de acesso"
-            >
-              {initials}
-            </button>
           </div>
         </header>
 

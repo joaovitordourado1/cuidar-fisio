@@ -20,21 +20,21 @@ export function SettingsWorkspace({
       <PageHeader
         eyebrow="Seu espaço"
         title="Configurações"
-        subtitle="Gerencie o perfil de acesso e a conexão com a API."
+        subtitle="Gerencie seu perfil de acesso."
       />
       <Panel
-        title="Role e conexão"
+        title="Perfil de acesso"
         subtitle="Alterne entre Administradora e Fisioterapeuta Parceira para validar permissões."
       >
         <div className="mini-panel">
           <p>
             Role ativo:{' '}
             <b>{getRoleLabel(roleUser)}</b> · Modo:{' '}
-            <b>{apiOnline ? 'Conectado à API NestJS' : 'Demonstração local'}</b>
+            <b>{apiOnline ? 'Conectado' : 'Demonstração local'}</b>
           </p>
           <div className="inline-actions">
             <Button variant="primary" onClick={onOpenAuth}>
-              Trocar perfil / Autenticar na API
+              Gerenciar acesso
             </Button>
             <Button onClick={onReset}>Recarregar dados</Button>
           </div>

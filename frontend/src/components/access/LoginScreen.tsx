@@ -59,7 +59,7 @@ export function LoginScreen({
         </div>
 
         <div className="login-header">
-          <div className="eyebrow">AUTENTICAÇÃO SEGURA · JWT</div>
+          <div className="eyebrow">ACESSO À CONTA</div>
           <h1>Cuidar</h1>
           <p>
             {expired
@@ -128,7 +128,7 @@ export function LoginScreen({
           </Button>
         </form>
 
-        {!expired && (
+        {!expired && process.env.NODE_ENV !== 'production' && (
           <>
             <div className="login-divider">
               <span>Contas fictícias do ambiente local</span>
@@ -163,15 +163,11 @@ export function LoginScreen({
         )}
 
         <div className="login-footer">
-          <p className="form-note" style={{ margin: 0 }}>
-            A sessão utiliza <b>Token JWT (Bearer HS256)</b> com cookie <code>HttpOnly</code> para
-            manter o acesso ao recarregar, sem persistência em <code>localStorage</code>.
-          </p>
           {expired ? (
             <Button onClick={onExit} disabled={loading}>
               Encerrar sessão
             </Button>
-          ) : (
+          ) : process.env.NODE_ENV !== 'production' ? (
             <>
               <p className="form-note" style={{ margin: 0 }}>
                 Quer conhecer o sistema com dados fictícios?
@@ -180,7 +176,7 @@ export function LoginScreen({
                 Entrar na demonstração
               </Button>
             </>
-          )}
+          ) : null}
         </div>
       </section>
     </main>

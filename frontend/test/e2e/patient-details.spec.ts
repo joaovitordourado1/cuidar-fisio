@@ -26,7 +26,7 @@ test('lista o responsável retornado pela API e reflete alteração e recarga', 
   const updatedRow = page.locator('.list-row').filter({ hasText: 'Paciente Atualizado Fictício' });
   await expect(updatedRow).toContainText('Responsável Alterado Fictício');
   await page.getByRole('button', { name: 'Restaurar dados' }).click();
-  await expect(page.getByRole('status')).toHaveText('Dados atualizados pela API.');
+  await expect(page.getByRole('status')).toHaveText('Dados atualizados.');
   await expect(updatedRow).toContainText('Responsável Alterado Fictício');
 });
 

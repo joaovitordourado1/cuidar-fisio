@@ -5,7 +5,7 @@ test('uma resposta 401 bloqueia a conta e permite reautenticação', async ({ pa
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByText('CONECTADO À API')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
   await page.route('**/api/v1/sessions?*', (route) => route.fulfill({
     status: 401,
     contentType: 'application/json',
@@ -19,7 +19,7 @@ test('uma resposta 401 bloqueia a conta e permite reautenticação', async ({ pa
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByText('CONECTADO À API')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
 });
 
 test('o prazo da sessão bloqueia a interface mesmo sem uma requisição', async ({ page }) => {
@@ -28,7 +28,7 @@ test('o prazo da sessão bloqueia a interface mesmo sem uma requisição', async
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByText('CONECTADO À API')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
   await page.clock.fastForward('15:01');
   await expect(page.getByText('Sua sessão expirou. Entre novamente para continuar.')).toBeVisible();
   await expect(page.getByRole('button', { name: /Agenda/ })).not.toBeVisible();
@@ -42,7 +42,7 @@ test('trocar de conta limpa o filtro e ignora respostas pendentes da conta anter
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByText('CONECTADO À API')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
 
   await page.getByLabel('Escolher data').fill('2025-01-06');
   let releaseResponse!: () => void;
@@ -62,10 +62,10 @@ test('trocar de conta limpa o filtro e ignora respostas pendentes da conta anter
   });
   await page.getByLabel('Filtrar por profissional').selectOption('11111111-1111-4111-8111-111111111111');
   await started;
-  await page.getByRole('button', { name: 'Role de acesso' }).click();
+  await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await page.getByLabel('Nome de usuário').fill('partner-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
-  await page.getByRole('button', { name: 'Entrar na API' }).click();
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByText('Parceira E2E').first()).toBeVisible();
   const delayedResponse = page.waitForResponse((response) =>
     response.url().includes('/api/v1/sessions?') && new URL(response.url()).searchParams.has('professionalId'));
@@ -76,9 +76,9 @@ test('trocar de conta limpa o filtro e ignora respostas pendentes da conta anter
   await expect(page.getByLabel('Escolher data')).toHaveValue('2026-12-01');
   await expect(page.getByLabel('Filtrar por profissional')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Role de acesso' }).click();
+  await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
-  await page.getByRole('button', { name: 'Entrar na API' }).click();
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByLabel('Filtrar por profissional')).toHaveValue('');
 });

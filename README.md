@@ -157,6 +157,8 @@ O histórico utiliza `main` como branch principal; mudanças futuras podem ser f
 
 Com Node 22, execute `npm run test:components` em `frontend/` para testes de componentes. Para o teste completo, instale dependências nas duas aplicações, gere o Prisma (`npm run db:generate` em `backend/`) e instale o navegador (`npx playwright install chromium` em `frontend/`). Depois execute `./scripts/test-e2e` na raiz. O comando cria um PostgreSQL descartável `cuidar_test` em porta aleatória, aplica migrações e carrega somente dados fictícios; frontend e API usam portas exclusivas. O container é removido ao terminar. Não utilize dados reais nos testes.
 
+Em builds de produção, a tela de login não oferece contas fictícias nem entrada na demonstração. O overlay de produção desativa o seed.
+
 ### Implantação contínua na VPS
 
 O workflow `Deploy VPS` implanta o commit da `main` após a conclusão bem-sucedida do workflow `Validation` para um push. A VPS precisa de Docker com Compose, `flock`, `rsync` e acesso SSH. Prepare `/opt/cuidar/releases` com permissão de escrita para o usuário de implantação e `/opt/cuidar/.env.prod` com as variáveis de `.env.prod.example`. O projeto Compose usa o nome fixo `cuidar` para preservar o volume do PostgreSQL entre versões. Configure também o proxy HTTPS, o primeiro acesso administrativo e uma rotina de backup e restauração.
