@@ -9,6 +9,7 @@ export class AgendaConflictsService {
 
   async checkConflicts(
     professionalId: string,
+    patientId: string,
     intervals: { startsAt: Date; endsAt: Date }[],
     excludedAppointmentIds: string[] = [],
   ) {
@@ -19,14 +20,14 @@ export class AgendaConflictsService {
 
     const candidates = await this.prisma.session.findMany({
       where: {
-        professionalId: professionalId,
+        OR: [{ professionalId }, { patientId }],
         ...(excludedAppointmentIds.length > 0 ? { id: { notIn: excludedAppointmentIds } } : {}),
         status: { not: StateAppointment.CANCELLED },
         startsAt: { lt: latestEnd },
         endsAt: { gt: earliestStart },
       },
       orderBy: { startsAt: 'asc' },
-      select: { id: true, startsAt: true, endsAt: true },
+      select: { id: true, patientId: true, professionalId: true, startsAt: true, endsAt: true },
     });
 
     const conflicts: OccurrenceConflictDetail[] = [];
@@ -41,7 +42,7 @@ export class AgendaConflictsService {
           message: `Conflito de horário em ${target.startsAt.toISOString()}–${target.endsAt.toISOString()}.`,
           startsAt: target.startsAt.toISOString(),
           endsAt: target.endsAt.toISOString(),
-          conflictingSessionId: match.id,
+          ...(match.professionalId === professionalId ? { conflictingSessionId: match.id } : {}),
         });
       }
     }
@@ -57,6 +58,7 @@ export class AgendaConflictsService {
     return (
       postgresCode === '23P01' ||
       message.includes('Session_professionalId_interval_excl') ||
+      message.includes('Session_patientId_interval_excl') ||
       message.includes('23P01')
     );
   }
@@ -68,7 +70,7 @@ export class AgendaConflictsService {
         message:
           details.length > 1
             ? `Conflito de horário em ${details.length} ocorrência(s) da série.`
-            : 'Horário indisponível para a profissional.',
+            : 'Horário indisponível para a profissional ou paciente.',
         details: details,
       },
     });

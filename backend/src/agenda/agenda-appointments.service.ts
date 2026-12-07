@@ -77,7 +77,7 @@ export class AgendaAppointmentsService {
     }
 
     await this.rules.validateReferences(validated.patientId, validated.professionalId, validated.packageId);
-    await this.conflicts.checkConflicts(validated.professionalId, [
+    await this.conflicts.checkConflicts(validated.professionalId, validated.patientId, [
       { startsAt: validated.startsAt, endsAt: validated.endsAt },
     ]);
 
@@ -198,6 +198,7 @@ export class AgendaAppointmentsService {
     if (scope === 'SINGLE' || !existing.seriesId) {
       await this.conflicts.checkConflicts(
         targetProfessionalId,
+        existing.patientId,
         [{ startsAt: startsAt, endsAt: end }],
         [existing.id],
       );
