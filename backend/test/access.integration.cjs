@@ -44,7 +44,7 @@ test('autenticação por nome de usuário e senha com token JWT e permissões', 
   const suffix = randomUUID().slice(0, 12);
   const password = 'SenhaFicticia123!';
   const hash = await argon2.hash(password, { type: argon2.argon2id });
-  const ids = [randomUUID(), randomUUID()];
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
   const username = (kind) => `${kind}_${suffix}`;
 
   const call = async (path, { method = 'GET', token, body, cookie } = {}) => {
@@ -74,8 +74,9 @@ test('autenticação por nome de usuário e senha com token JWT e permissões', 
   try {
     await prisma.professional.createMany({
       data: [
-        { id: ids[0], name: 'Administradora Fictícia', role: 'ADMIN' },
-        { id: ids[1], name: 'Parceira Fictícia', role: 'PARTNER' },
+        { id: ids[0], name: 'Administradora Fictícia', role: 'ADMIN', clinicId: null },
+        { id: ids[2], name: 'Clínica Fictícia', role: 'USER', clinicId: ids[2] },
+        { id: ids[1], name: 'Parceira Fictícia', role: 'PARTNER', clinicId: ids[2] },
       ],
     });
     await prisma.account.createMany({
@@ -212,9 +213,9 @@ test('autenticação por nome de usuário e senha com token JWT e permissões', 
     });
 
     await t.test('troca de perfil e desativação passam a valer na requisição seguinte', async () => {
-      await prisma.professional.update({ where: { id: ids[1] }, data: { role: 'USER' } });
+      await prisma.professional.update({ where: { id: ids[1] }, data: { role: 'USER', clinicId: ids[1] } });
       assert.equal((await call('/finance', { token: partnerToken })).status, 200);
-      await prisma.professional.update({ where: { id: ids[1] }, data: { role: 'PARTNER' } });
+      await prisma.professional.update({ where: { id: ids[1] }, data: { role: 'PARTNER', clinicId: ids[2] } });
       await prisma.account.update({ where: { professionalId: ids[1] }, data: { active: false } });
       assert.equal((await call('/auth/me', { token: partnerToken })).status, 401);
       assert.equal((await login('parceira')).status, 401);

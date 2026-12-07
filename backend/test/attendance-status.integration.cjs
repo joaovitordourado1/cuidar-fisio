@@ -59,9 +59,9 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
   try {
     await prisma.professional.createMany({
       data: [
-        { id: adminId, name: 'Paula Administradora', role: 'USER' },
-        { id: idPartnerA, name: 'Beatriz Parceira A', role: 'PARTNER' },
-        { id: idPartnerB, name: 'Carla Parceira B', role: 'PARTNER' },
+        { id: adminId, name: 'Paula Administradora', role: 'USER', clinicId: adminId },
+        { id: idPartnerA, name: 'Beatriz Parceira A', role: 'PARTNER', clinicId: adminId },
+        { id: idPartnerB, name: 'Carla Parceira B', role: 'PARTNER', clinicId: adminId },
       ],
     });
     await prisma.account.createMany({
@@ -72,7 +72,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
       ],
     });
     await prisma.patient.create({
-      data: { id: patientId, name: 'Paciente Frequência' },
+      data: { id: patientId, clinicId: adminId, name: 'Paciente Frequência' },
     });
 
     adminToken = await extendTestJwt(

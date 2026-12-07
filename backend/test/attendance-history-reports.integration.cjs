@@ -52,9 +52,9 @@ test('frequência: histórico paginado para atestado (US12), resumo semanal (US2
   try {
     await prisma.professional.createMany({
       data: [
-        { id: adminId, name: 'Paula Administradora', role: 'USER' },
-        { id: idPartner, name: 'Beatriz Parceira', role: 'PARTNER' },
-        { id: otherPartnerId, name: 'Carla Outra Parceira', role: 'PARTNER' },
+        { id: adminId, name: 'Paula Administradora', role: 'USER', clinicId: adminId },
+        { id: idPartner, name: 'Beatriz Parceira', role: 'PARTNER', clinicId: adminId },
+        { id: otherPartnerId, name: 'Carla Outra Parceira', role: 'PARTNER', clinicId: adminId },
       ],
     });
     await prisma.account.createMany({
@@ -66,8 +66,8 @@ test('frequência: histórico paginado para atestado (US12), resumo semanal (US2
     });
     await prisma.patient.createMany({
       data: [
-        { id: idPatientPrimary, name: 'Helena Atestado' },
-        { id: secondaryPatientId, name: 'Miguel Ausente' },
+        { id: idPatientPrimary, clinicId: adminId, name: 'Helena Atestado' },
+        { id: secondaryPatientId, clinicId: adminId, name: 'Miguel Ausente' },
       ],
     });
 

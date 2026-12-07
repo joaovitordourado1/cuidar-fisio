@@ -66,8 +66,8 @@ test('pacientes persistem e só são acessíveis aos perfis permitidos', async (
   try {
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
     await prisma.professional.createMany({ data: [
-      { id: ids[0], name: 'Administradora Fictícia', role: 'USER' },
-      { id: ids[1], name: 'Parceira Fictícia', role: 'PARTNER' },
+      { id: ids[0], name: 'Administradora Fictícia', role: 'USER', clinicId: ids[0] },
+      { id: ids[1], name: 'Parceira Fictícia', role: 'PARTNER', clinicId: ids[0] },
     ] });
     await prisma.account.createMany({ data: [
       { username: credentials('admin').username, passwordHash, professionalId: ids[0] },
@@ -175,7 +175,7 @@ test('pacientes persistem e só são acessíveis aos perfis permitidos', async (
       assert.ok(current.birthDate !== '2015-01-01' || current.guardian);
     });
     await t.test('cadastro antigo é preservado e pode ser completado', async () => {
-      const legacy = await prisma.patient.create({ data: { name: 'Paciente Legado Fictício' } });
+      const legacy = await prisma.patient.create({ data: { clinicId: ids[0], name: 'Paciente Legado Fictício' } });
       patientIds.push(legacy.id);
       const old = await call(`/patients/${legacy.id}`, { token: adminToken });
       assert.equal(old.data.cpf, null);
