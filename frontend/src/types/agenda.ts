@@ -164,6 +164,14 @@ export interface CreateUserInput {
   email?: string;
 }
 
+export interface UpdateUserInput {
+  name: string;
+  username: string;
+  email: string | null;
+  role: Role;
+  password?: string;
+}
+
 export interface ApiSession {
   id: string;
   patientId: string;

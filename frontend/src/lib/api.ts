@@ -29,6 +29,7 @@ import type {
   ManagedUsersResponse,
   ManagedUserApi,
   CreateUserInput,
+  UpdateUserInput,
 } from '../types/agenda';
 
 function resolveApiBaseUrl(): string {
@@ -164,6 +165,20 @@ export const agendaApi = {
         password: payload.password,
         role: payload.role,
         ...(payload.email?.trim() ? { email: payload.email.trim() } : {}),
+      },
+    });
+  },
+
+  updateUser(token: string, userId: string, payload: UpdateUserInput): Promise<ManagedUserApi> {
+    return requestJson<ManagedUserApi>(`/users/${userId}`, {
+      method: 'PATCH',
+      token,
+      body: {
+        name: payload.name.trim(),
+        username: payload.username.trim(),
+        email: payload.email?.trim() ? payload.email.trim() : null,
+        role: payload.role,
+        ...(payload.password ? { password: payload.password } : {}),
       },
     });
   },

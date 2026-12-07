@@ -220,6 +220,193 @@ export class UsersService {
     return this.serialize(updated);
   }
 
+  async update(
+    actor: AuthenticatedRequest['user'],
+    accountId: string,
+    input: unknown,
+  ): Promise<SerializedManagedUser> {
+    if (!hasUuidFormat(accountId)) {
+      throw this.notFound();
+    }
+
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw this.validationError([]);
+    }
+
+    const body = input as Record<string, unknown>;
+    const allowedKeys = new Set(['name', 'username', 'password', 'role', 'email']);
+    const keys = Object.keys(body);
+    const unknownKeys = keys.filter((key) => !allowedKeys.has(key));
+    if (unknownKeys.length > 0) {
+      throw this.validationError(
+        unknownKeys.map((field) => ({ field, message: 'Campo não permitido.' })),
+      );
+    }
+
+    if (keys.length === 0) {
+      throw this.validationError([
+        { field: 'body', message: 'Informe ao menos um campo para atualizar.' },
+      ]);
+    }
+
+    const target = await this.prisma.account.findUnique({
+      where: { id: accountId },
+      include: { professional: true },
+    });
+    if (!target) {
+      throw this.notFound();
+    }
+
+    if (!canManageRole(actor.role, target.professional.role)) {
+      throw this.forbidden();
+    }
+
+    const details: { field: string; message: string }[] = [];
+    const professionalData: Prisma.ProfessionalUpdateInput = {};
+    const accountData: Prisma.AccountUpdateInput = {};
+    let shouldRevokeSessions = false;
+
+    if ('name' in body) {
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      if (name.length < 2 || name.length > 120) {
+        details.push({ field: 'name', message: 'Informe um nome entre 2 e 120 caracteres.' });
+      } else {
+        professionalData.name = name;
+      }
+    }
+
+    if ('username' in body) {
+      const username = normalizeUsername(body.username);
+      if (!username) {
+        details.push({
+          field: 'username',
+          message:
+            'Informe um nome de usuário válido (3 a 64 caracteres: letras, números, ".", "_" ou "-").',
+        });
+      } else {
+        accountData.username = username;
+      }
+    }
+
+    if ('email' in body) {
+      if (body.email === null || body.email === '') {
+        accountData.email = null;
+      } else if (typeof body.email !== 'string') {
+        details.push({ field: 'email', message: 'Informe um e-mail válido.' });
+      } else {
+        const normalizedEmail = body.email.trim().toLowerCase();
+        if (normalizedEmail === '') {
+          accountData.email = null;
+        } else if (normalizedEmail.length > 254 || !EMAIL_PATTERN.test(normalizedEmail)) {
+          details.push({ field: 'email', message: 'Informe um e-mail válido.' });
+        } else {
+          accountData.email = normalizedEmail;
+        }
+      }
+    }
+
+    let nextPassword: string | null = null;
+    if ('password' in body) {
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (
+        password.length < MIN_PASSWORD_LENGTH ||
+        Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES
+      ) {
+        details.push({
+          field: 'password',
+          message: `A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`,
+        });
+      } else {
+        nextPassword = password;
+      }
+    }
+
+    let nextRole: Role | null = null;
+    if ('role' in body) {
+      const roleRaw = body.role;
+      const isValidRole = typeof roleRaw === 'string' && ALL_ROLES.includes(roleRaw as Role);
+      if (!isValidRole) {
+        details.push({
+          field: 'role',
+          message: 'Informe um papel válido (ADMIN, USER ou PARTNER).',
+        });
+      } else {
+        nextRole = roleRaw as Role;
+      }
+    }
+
+    if (details.length > 0) {
+      throw this.validationError(details);
+    }
+
+    if (nextRole !== null) {
+      if (!canManageRole(actor.role, nextRole)) {
+        throw new ForbiddenException({
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Seu perfil não tem permissão para atribuir este papel.',
+            details: [],
+          },
+        });
+      }
+      if (target.id === actor.accountId && nextRole !== target.professional.role) {
+        throw this.validationError([
+          { field: 'role', message: 'Você não pode alterar o próprio papel de acesso.' },
+        ]);
+      }
+      if (nextRole !== target.professional.role) {
+        professionalData.role = nextRole;
+        shouldRevokeSessions = true;
+      }
+    }
+
+    if (nextPassword !== null) {
+      accountData.passwordHash = await argon2.hash(nextPassword, { type: argon2.argon2id });
+      if (target.id !== actor.accountId) {
+        shouldRevokeSessions = true;
+      }
+    }
+
+    try {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        if (Object.keys(professionalData).length > 0) {
+          await tx.professional.update({
+            where: { id: target.professionalId },
+            data: professionalData,
+          });
+        }
+        const account =
+          Object.keys(accountData).length > 0
+            ? await tx.account.update({
+                where: { id: target.id },
+                data: accountData,
+                include: { professional: true },
+              })
+            : await tx.account.findUniqueOrThrow({
+                where: { id: target.id },
+                include: { professional: true },
+              });
+        if (shouldRevokeSessions) {
+          await tx.authSession.deleteMany({ where: { accountId: target.id } });
+        }
+        return account;
+      });
+
+      return this.serialize(updated);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException({
+          error: {
+            code: 'CONFLICT',
+            message: 'Nome de usuário ou e-mail já está em uso.',
+            details: [],
+          },
+        });
+      }
+      throw error;
+    }
+  }
+
   private serialize(
     account: Prisma.AccountGetPayload<{ include: { professional: true } }>,
   ): SerializedManagedUser {

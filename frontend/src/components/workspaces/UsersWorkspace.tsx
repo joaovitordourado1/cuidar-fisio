@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { CreateUserInput, ManagedUserApi, Role } from '../../types/agenda';
+import type { CreateUserInput, ManagedUserApi, Role, UpdateUserInput } from '../../types/agenda';
 import { getManageableRoles, getRoleBadgeTone, getRoleLabel } from '../../lib/roles';
 import { getInitials } from '../../lib/date-time';
 import { Button } from '../ui/Button';
@@ -15,6 +15,7 @@ export interface UsersWorkspaceProps {
   apiOnline: boolean;
   onLoadUsers: () => Promise<{ items: ManagedUserApi[]; allowedRolesToCreate: Role[] }>;
   onCreateUser: (payload: CreateUserInput) => Promise<ManagedUserApi>;
+  onUpdateUser: (userId: string, payload: UpdateUserInput) => Promise<ManagedUserApi>;
   onToggleUserStatus: (userId: string, active: boolean) => Promise<ManagedUserApi>;
 }
 
@@ -24,6 +25,7 @@ export function UsersWorkspace({
   apiOnline,
   onLoadUsers,
   onCreateUser,
+  onUpdateUser,
   onToggleUserStatus,
 }: UsersWorkspaceProps) {
   const defaultRoles = getManageableRoles(userRole);
@@ -33,6 +35,7 @@ export function UsersWorkspace({
   const [errorMessage, setErrorMessage] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<ManagedUserApi | null>(null);
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -67,6 +70,7 @@ export function UsersWorkspace({
   }, [reloadUsers]);
 
   const openCreateModal = () => {
+    setEditingUser(null);
     setName('');
     setUsername('');
     setEmail('');
@@ -76,23 +80,57 @@ export function UsersWorkspace({
     setModalOpen(true);
   };
 
+  const openEditModal = (target: ManagedUserApi) => {
+    setEditingUser(target);
+    setName(target.name);
+    setUsername(target.username);
+    setEmail(target.email ?? '');
+    setPassword('');
+    setRole(target.role);
+    setFormError('');
+    setModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setModalOpen(false);
+    setEditingUser(null);
+    setFormError('');
+  };
+
   const handleSubmit = async (event?: React.FormEvent) => {
     if (event) event.preventDefault();
     setFormError('');
     setSubmitting(true);
     try {
-      await onCreateUser({
-        name,
-        username,
-        password,
-        role,
-        ...(email.trim() ? { email: email.trim() } : {}),
-      });
-      setModalOpen(false);
-      await reloadUsers();
+      if (editingUser) {
+        const updated = await onUpdateUser(editingUser.id, {
+          name,
+          username,
+          email: email.trim() ? email.trim() : null,
+          role,
+          ...(password ? { password } : {}),
+        });
+        setUsers((previous) => previous.map((item) => (item.id === updated.id ? updated : item)));
+        closeModal();
+        await reloadUsers();
+      } else {
+        await onCreateUser({
+          name,
+          username,
+          password,
+          role,
+          ...(email.trim() ? { email: email.trim() } : {}),
+        });
+        closeModal();
+        await reloadUsers();
+      }
     } catch (error) {
       setFormError(
-        error instanceof Error ? error.message : 'Não foi possível criar o usuário.',
+        error instanceof Error
+          ? error.message
+          : editingUser
+            ? 'Não foi possível atualizar o usuário.'
+            : 'Não foi possível criar o usuário.',
       );
     } finally {
       setSubmitting(false);
@@ -171,6 +209,13 @@ export function UsersWorkspace({
                     tone={item.active ? 'blue' : 'red'}
                   />
                   <Button
+                    disabled={togglingId === item.id}
+                    onClick={() => openEditModal(item)}
+                    title={`Editar dados de ${item.name}`}
+                  >
+                    Editar
+                  </Button>
+                  <Button
                     variant={item.active ? 'danger' : 'default'}
                     disabled={isSelf || togglingId === item.id}
                     onClick={() => handleToggleActive(item)}
@@ -203,23 +248,37 @@ export function UsersWorkspace({
 
       {modalOpen && (
         <ModalDialog
-          title={userRole === 'ADMIN' ? 'Novo usuário do sistema' : 'Novo fisioterapeuta parceiro'}
-          onClose={() => setModalOpen(false)}
+          title={
+            editingUser
+              ? userRole === 'ADMIN'
+                ? 'Editar usuário'
+                : 'Editar fisioterapeuta parceiro'
+              : userRole === 'ADMIN'
+                ? 'Novo usuário do sistema'
+                : 'Novo fisioterapeuta parceiro'
+          }
+          onClose={closeModal}
           actions={
             <>
-              <Button onClick={() => setModalOpen(false)} disabled={submitting}>
+              <Button onClick={closeModal} disabled={submitting}>
                 Cancelar
               </Button>
               <Button variant="primary" onClick={() => handleSubmit()} disabled={submitting}>
-                {submitting ? 'Criando...' : 'Criar conta'}
+                {submitting
+                  ? editingUser
+                    ? 'Salvando...'
+                    : 'Criando...'
+                  : editingUser
+                    ? 'Salvar alterações'
+                    : 'Criar conta'}
               </Button>
             </>
           }
         >
           <form className="form-grid" onSubmit={handleSubmit}>
-            <FormField label="Nome completo" htmlFor="new-user-name" fullWidth>
+            <FormField label="Nome completo" htmlFor="user-form-name" fullWidth>
               <input
-                id="new-user-name"
+                id="user-form-name"
                 type="text"
                 placeholder="Ex.: Dra. Ana Silva"
                 value={name}
@@ -228,9 +287,9 @@ export function UsersWorkspace({
               />
             </FormField>
 
-            <FormField label="Nome de usuário (login)" htmlFor="new-user-username">
+            <FormField label="Nome de usuário (login)" htmlFor="user-form-username">
               <input
-                id="new-user-username"
+                id="user-form-username"
                 type="text"
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -242,23 +301,31 @@ export function UsersWorkspace({
               />
             </FormField>
 
-            <FormField label="Senha inicial (mín. 8 caracteres)" htmlFor="new-user-password">
+            <FormField
+              label={editingUser ? 'Nova senha (opcional)' : 'Senha inicial (mín. 8 caracteres)'}
+              htmlFor="user-form-password"
+            >
               <input
-                id="new-user-password"
+                id="user-form-password"
                 type="password"
                 autoComplete="new-password"
-                placeholder="Mínimo 8 caracteres"
+                placeholder={
+                  editingUser ? 'Deixe em branco para manter a senha atual' : 'Mínimo 8 caracteres'
+                }
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                required
+                required={!editingUser}
               />
             </FormField>
 
-            <FormField label="Papel de acesso" htmlFor="new-user-role">
+            <FormField label="Papel de acesso" htmlFor="user-form-role">
               <select
-                id="new-user-role"
+                id="user-form-role"
                 value={role}
-                disabled={allowedRoles.length <= 1}
+                disabled={
+                  allowedRoles.length <= 1 ||
+                  (editingUser !== null && editingUser.professionalId === currentUserId)
+                }
                 onChange={(e) => setRole(e.target.value as Role)}
               >
                 {allowedRoles.map((optionRole) => (
@@ -269,9 +336,9 @@ export function UsersWorkspace({
               </select>
             </FormField>
 
-            <FormField label="E-mail (opcional)" htmlFor="new-user-email">
+            <FormField label="E-mail (opcional)" htmlFor="user-form-email">
               <input
-                id="new-user-email"
+                id="user-form-email"
                 type="email"
                 placeholder="opcional@clinica.test"
                 value={email}
@@ -281,9 +348,11 @@ export function UsersWorkspace({
           </form>
 
           <p className="form-note">
-            {userRole === 'ADMIN'
-              ? 'Como ADMIN, você pode criar responsáveis pela clínica (USER), parceiros (PARTNER) ou outros administradores.'
-              : 'Como responsável pela clínica (USER), você cria contas de fisioterapeutas parceiros (PARTNER), sem acesso ao financeiro.'}
+            {editingUser
+              ? 'Ao informar uma nova senha ou alterar o papel de outro usuário, as sessões ativas dessa conta são encerradas automaticamente.'
+              : userRole === 'ADMIN'
+                ? 'Como ADMIN, você pode criar responsáveis pela clínica (USER), parceiros (PARTNER) ou outros administradores.'
+                : 'Como responsável pela clínica (USER), você cria contas de fisioterapeutas parceiros (PARTNER), sem acesso ao financeiro.'}
           </p>
 
           {formError && (
