@@ -40,5 +40,5 @@ export interface OccurrenceConflictDetail {
   message: string;
   startsAt: string;
   endsAt: string;
-  conflictingSessionId: string;
+  conflictingSessionId?: string;
 }
