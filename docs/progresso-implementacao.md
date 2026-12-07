@@ -93,3 +93,5 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 - `ci/vps-deployment`: CD preparado para VPS após CI bem-sucedido na main. Sintaxe do script e estrutura YAML verificadas; implantação real depende da configuração da VPS e secrets. Próximo passo: validar CI, integrar e testar no servidor.
 
 - Commit funcional: d85054f. Branch publicada para revisão; integração e checks remotos pendentes.
+
+- `ci/homologation-ssh-check`: workflow manual de verificação SSH no ambiente `cuidar-homologacao-aws`, limitado à main e ao comando `status`. Próximo passo: executar no runner após integração e conferir o resultado. O fluxo de aplicação de imagens depende da confirmação da interface autorizada no servidor.
