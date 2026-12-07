@@ -116,7 +116,7 @@ function apiErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
     return error.details.length ? error.details.map((d) => d.message).join(' ') : error.message;
   }
-  return 'Não foi possível comunicar com a API financeira.';
+  return 'Não foi possível comunicar com o sistema financeiro.';
 }
 
 export function ConnectedFinanceWorkspace({
@@ -230,7 +230,7 @@ export function ConnectedFinanceWorkspace({
       setPatientId('');
       setProfessionalId('');
       setPackageId('');
-      setNotice('Título financeiro registrado na API.');
+      setNotice('Título financeiro registrado.');
       setReloadTick((v) => v + 1);
     } catch (err) {
       setEntryError(apiErrorMessage(err));
@@ -346,7 +346,7 @@ export function ConnectedFinanceWorkspace({
       />
 
       <div className="notice">
-        Valores operacionais reais da API (em centavos inteiros). O saldo de sessões dos pacotes é controlado separadamente e não representa quitação financeira.
+        Valores operacionais reais (em centavos inteiros). O saldo de sessões dos pacotes é controlado separadamente e não representa quitação financeira.
       </div>
 
       {notice && <p role="status" className="notice">{notice}</p>}

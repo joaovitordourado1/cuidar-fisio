@@ -77,7 +77,7 @@ export function MedicalRecordsWorkspace({
         subtitle="Avaliações, evoluções e pendências de fechamento clínico reunidas em um só lugar."
       />
       <div className="notice">
-        {connected ? 'Abra a ficha para consultar ou registrar avaliações e evoluções na API.' :
+        {connected ? 'Abra a ficha para consultar ou registrar avaliações e evoluções no sistema.' :
           'Demonstração com dados fictícios. Abra uma ficha para experimentar o prontuário.'}
       </div>
 
@@ -87,7 +87,7 @@ export function MedicalRecordsWorkspace({
           connected
             ? pendingApi
               ? `${pendingApi.totalPending} atendimento(s) realizado(s) aguardando evolução`
-              : 'Consultando pendências na API…'
+              : 'Consultando pendências no sistema…'
             : `${demoPendingSessions.length} atendimento(s) realizado(s) aguardando evolução`
         }
       >
@@ -171,7 +171,7 @@ export function MedicalRecordsWorkspace({
       <div style={{ marginTop: 18 }}>
         <Panel
           title="Prontuários dos pacientes"
-          subtitle={connected ? `${patients.length} paciente(s) na API` : `${evolutions.length} evolução(ões) demonstrativas`}
+          subtitle={connected ? `${patients.length} paciente(s) no sistema` : `${evolutions.length} evolução(ões) demonstrativas`}
         >
           <div className="simple-list">
             {patients.map((p) => (

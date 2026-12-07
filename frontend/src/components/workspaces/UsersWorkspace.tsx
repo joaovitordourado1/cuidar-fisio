@@ -133,8 +133,7 @@ export function UsersWorkspace({
 
       {!apiOnline && (
         <div className="notice" style={{ marginBottom: 16 }}>
-          Modo demonstração offline: as contas criadas aqui ficam apenas em memória. Entre na API
-          com JWT para persistir no PostgreSQL.
+          Modo demonstração offline: as contas criadas aqui ficam apenas em memória. Entre na sua conta para salvar as alterações.
         </div>
       )}
 
@@ -179,7 +178,7 @@ export function UsersWorkspace({
                       isSelf
                         ? 'Você não pode desativar a própria conta'
                         : item.active
-                          ? 'Desativar conta e revogar sessões JWT'
+                          ? 'Desativar conta e encerrar sessões'
                           : 'Reativar conta'
                     }
                   >

@@ -282,7 +282,7 @@ export function CuidarApp() {
       }
       if (needsWeekRefresh) {
         void fetchWeekFromApi(loginRes.accessToken, selectedDate, selectedFilter).catch(() => {
-          if (activeToken.current === loginRes.accessToken) showToast('Não foi possível consultar a semana na API.');
+          if (activeToken.current === loginRes.accessToken) showToast('Não foi possível consultar a semana.');
         });
       }
     },
@@ -325,7 +325,7 @@ export function CuidarApp() {
         nextDate,
         userCurrent.role === 'PARTNER' ? '' : professionalFilter,
       ).catch(() => {
-        if (activeToken.current === token) showToast('Não foi possível consultar a semana na API.');
+        if (activeToken.current === token) showToast('Não foi possível consultar a semana.');
       });
     }
   };
@@ -511,9 +511,9 @@ export function CuidarApp() {
       setPackages(packageList.items);
       if (request === agendaRequest.current) setSessions(week.items);
       if (request === agendaRequest.current) setRefreshWarning(null);
-      showToast('Dados atualizados pela API.');
+      showToast('Dados atualizados.');
     } catch {
-      if (activeToken.current === token) showToast('Não foi possível atualizar os dados pela API.');
+      if (activeToken.current === token) showToast('Não foi possível atualizar os dados.');
     } finally {
       if (request === agendaRequest.current && activeToken.current === token) setLoadingAgenda(false);
     }
@@ -554,7 +554,7 @@ export function CuidarApp() {
         </main>
       );
     }
-    return <LoginScreen onLogin={loginToApi} onDemo={() => { resetDemo(); setShowLogin(false); }} />;
+    return <LoginScreen onLogin={loginToApi} onDemo={() => { if (process.env.NODE_ENV !== 'production') { resetDemo(); setShowLogin(false); } }} />;
   }
 
   return (
@@ -572,11 +572,19 @@ export function CuidarApp() {
         }}
         nameUser={userCurrent.name}
         roleUser={userCurrent.role}
-        labelConnection={apiOnline ? 'CONECTADO À API' : 'MODO DEMONSTRAÇÃO'}
+        professionals={apiOnline ? professionals : INITIAL_PROFESSIONALS}
+        professionalFilter={professionalFilter}
+        onChangeProfessionalFilter={changeFilterProfessional}
         menuSidebarOpen={menuSidebarOpen}
         onToggleMenuSidebar={() => setMenuSidebarOpen((open) => !open)}
         onCloseMenuSidebar={() => setMenuSidebarOpen(false)}
-        onOpenModalAuth={() => setModalAuthOpen(true)}
+        onLogout={() => {
+          void (async () => {
+            if (token) await agendaApi.logout(token).catch(() => undefined);
+            resetDemo();
+            setShowLogin(true);
+          })();
+        }}
         onResetDemo={() => { void reloadData(); }}
       >
         {refreshWarning && (
@@ -650,7 +658,7 @@ export function CuidarApp() {
                   ...previous.filter((p) => p.id !== saved.id), { id: saved.id, name: saved.name, guardian: saved.responsible || null },
                 ]);
               }
-              showToast(apiOnline ? 'Paciente salvo na API.' : 'Paciente salvo no modo demonstração.');
+              showToast(apiOnline ? 'Paciente salvo.' : 'Paciente salvo no modo demonstração.');
             }}
             onCreatePackage={async (dataPackage) => {
               if (!Number.isSafeInteger(dataPackage.totalSessions) || dataPackage.totalSessions < 1 || dataPackage.totalSessions > 200) {
@@ -841,7 +849,7 @@ export function CuidarApp() {
             }
             resetDemo();
             setShowLogin(true);
-            showToast('Sessão encerrada na API.');
+            showToast('Sessão encerrada.');
           }}
           onToggleRoleDemo={toggleRoleDemo}
         />

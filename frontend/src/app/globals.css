@@ -158,3 +158,11 @@
     grid-template-columns: 1fr;
   }
 }
+
+.profile-account { gap: 8px; }
+.profile-identity { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.logout-button { border: 1px solid #f1d1d0; border-radius: 8px; padding: 7px 10px; background: #fff3f2; color: #b94a48; font-size: 12px; font-weight: 700; transition: background 0.15s, border-color 0.15s; }
+.logout-button:hover { background: #fce2e0; border-color: #e8aaa7; }
+
+.agenda-professional-filter label { display: block; width: 100%; min-width: 0; }
+.agenda-professional-filter select { display: block; width: 100%; margin-top: 6px; padding: 4px 0; border: 0; background: transparent; color: #536f7c; font-size: 12px; cursor: pointer; }

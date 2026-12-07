@@ -113,7 +113,7 @@ it('exibe estado vazio real, trata erro bloqueando impressão/CSV e envia criaç
 
   render(<ConnectedFinanceWorkspace token="token-ficticio" patients={[]} professionals={[]} packages={[]} />);
 
-  expect(await screen.findByRole('alert')).toHaveTextContent(/Não foi possível comunicar com a API financeira/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Não foi possível comunicar com o sistema financeiro/);
   expect(screen.getByRole('button', { name: /Exportar CSV/ })).toBeDisabled();
   expect(screen.getByRole('button', { name: /Imprimir conciliação/ })).toBeDisabled();
 

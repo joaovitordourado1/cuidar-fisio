@@ -27,7 +27,7 @@ export function AuthModal({
   const [username, setUsername] = useState(
     userCurrent.username || (userCurrent.role === 'PARTNER' ? 'parceira' : 'admin'),
   );
-  const [password, setPassword] = useState('CuidarDemo123!');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [messageError, setMessageError] = useState('');
@@ -49,7 +49,7 @@ export function AuthModal({
       onClose();
     } catch (error) {
       setMessageError(
-        error instanceof Error ? error.message : 'Não foi possível autenticar na API.',
+        error instanceof Error ? error.message : 'Não foi possível autenticar.',
       );
     } finally {
       setSubmitting(false);
@@ -65,7 +65,7 @@ export function AuthModal({
 
   return (
     <ModalDialog
-      title="Acesso e sessão JWT"
+      title="Acesso e sessão"
       onClose={onClose}
       dirty={dirty}
       busy={submitting}
@@ -92,7 +92,7 @@ export function AuthModal({
           )}
           <Button onClick={requestClose} disabled={submitting}>Fechar</Button>
           <Button variant="primary" onClick={() => handleLogin()} disabled={submitting}>
-            {submitting ? 'Autenticando...' : 'Entrar na API'}
+            {submitting ? 'Autenticando...' : 'Entrar'}
           </Button>
         </>
       )}
@@ -102,7 +102,7 @@ export function AuthModal({
         {userCurrent.username ? ` (@${userCurrent.username})` : ''} ·{' '}
         {getRoleLabel(userCurrent.role)} ·{' '}
         {apiOnline
-          ? `Autenticada via JWT${expiresFormatted ? ` (expira às ${expiresFormatted})` : ''}`
+          ? `Conectada${expiresFormatted ? ` (expira às ${expiresFormatted})` : ''}`
           : 'Modo demonstração local'}
       </div>
 
@@ -113,7 +113,7 @@ export function AuthModal({
           void handleLogin();
         }}
       >
-        <FormField label="Acesso rápido (seed local)" fullWidth>
+        {process.env.NODE_ENV !== 'production' && <FormField label="Acesso rápido (seed local)" fullWidth>
           <div className="segmented">
             <button
               type="button"
@@ -166,7 +166,7 @@ export function AuthModal({
               Parceira (@parceira)
             </button>
           </div>
-        </FormField>
+        </FormField>}
 
         <FormField label="Nome de usuário" htmlFor="auth-username">
           <input
@@ -201,10 +201,7 @@ export function AuthModal({
         </FormField>
       </form>
 
-      <div className="form-note">
-        O token JWT (<code>Authorization: Bearer</code>) fica somente em memória no cliente React,
-        conforme o contrato de segurança da API, sem persistência em <code>localStorage</code>.
-      </div>
+
 
       <div className="error" role="alert">
         {messageError}

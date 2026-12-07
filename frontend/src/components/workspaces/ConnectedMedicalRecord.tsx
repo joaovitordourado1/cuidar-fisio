@@ -23,7 +23,7 @@ function message(error: unknown) {
   if (error instanceof ApiClientError) {
     return error.details.length ? error.details.map((d) => d.message).join(' ') : error.message;
   }
-  return 'Não foi possível comunicar com a API.';
+  return 'Não foi possível comunicar com o servidor.';
 }
 
 function isNotFoundError(error: unknown): boolean {
