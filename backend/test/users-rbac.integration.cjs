@@ -191,6 +191,91 @@ test('RBAC com 3 papéis (ADMIN, USER, PARTNER) e hierarquia de gestão de usuá
       assert.equal((await call('/finance', { token: partnerToken })).status, 403);
     });
 
+    await t.test('USER edita PARTNER (nome, username, e-mail e senha opcional) respeitando RBAC e unicidade', async () => {
+      const updatedPartnerUsername = `parceiro_ed_${suffix}`;
+      const updatedPartnerEmail = `carla.${suffix}@example.test`;
+      const newPartnerPassword = 'NovaSenhaForte456!';
+
+      // USER não pode editar ADMIN
+      const userEditAdmin = await call(`/users/${adminAccount.id}`, {
+        method: 'PATCH',
+        token: userToken,
+        body: { name: 'Tentativa Edição Admin' },
+      });
+      assert.equal(userEditAdmin.status, 403);
+
+      // USER não pode promover PARTNER para USER ou ADMIN
+      const escalatePartner = await call(`/users/${partnerAccountId}`, {
+        method: 'PATCH',
+        token: userToken,
+        body: { role: 'USER' },
+      });
+      assert.equal(escalatePartner.status, 403);
+
+      // PARTNER não pode editar a própria conta nem outras contas
+      const partnerEditSelf = await call(`/users/${partnerAccountId}`, {
+        method: 'PATCH',
+        token: partnerToken,
+        body: { name: 'Tentativa Parceira' },
+      });
+      assert.equal(partnerEditSelf.status, 403);
+
+      // Rejeita conflito de username já existente (409)
+      const conflictUsername = await call(`/users/${partnerAccountId}`, {
+        method: 'PATCH',
+        token: userToken,
+        body: { username: userUsername },
+      });
+      assert.equal(conflictUsername.status, 409);
+      assert.equal(conflictUsername.data.error.code, 'CONFLICT');
+
+      // USER edita nome, username, e-mail e senha do PARTNER -> revoga JWT antigo do PARTNER
+      const editedPartner = await call(`/users/${partnerAccountId}`, {
+        method: 'PATCH',
+        token: userToken,
+        body: {
+          name: 'Dra. Carla Parceira Editada',
+          username: updatedPartnerUsername,
+          email: updatedPartnerEmail,
+          password: newPartnerPassword,
+        },
+      });
+      assert.equal(editedPartner.status, 200);
+      assert.equal(editedPartner.data.name, 'Dra. Carla Parceira Editada');
+      assert.equal(editedPartner.data.username, updatedPartnerUsername);
+      assert.equal(editedPartner.data.email, updatedPartnerEmail);
+      assert.equal(editedPartner.data.role, 'PARTNER');
+      assert.equal('passwordHash' in editedPartner.data, false);
+
+      // JWT anterior do PARTNER foi revogado após troca de senha
+      assert.equal((await call('/auth/me', { token: partnerToken })).status, 401);
+
+      // Login funciona com o novo username e nova senha
+      const partnerRelogin = await call('/auth/login', {
+        method: 'POST',
+        body: { username: updatedPartnerUsername, password: newPartnerPassword },
+      });
+      assert.equal(partnerRelogin.status, 200);
+      assert.equal(partnerRelogin.data.professional.name, 'Dra. Carla Parceira Editada');
+      partnerToken = partnerRelogin.data.accessToken;
+
+      // ADMIN pode limpar o e-mail (null), mas não pode alterar o próprio papel
+      const clearEmail = await call(`/users/${partnerAccountId}`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { email: null },
+      });
+      assert.equal(clearEmail.status, 200);
+      assert.equal(clearEmail.data.email, null);
+
+      const selfRoleChange = await call(`/users/${adminAccount.id}`, {
+        method: 'PATCH',
+        token: adminToken,
+        body: { role: 'USER' },
+      });
+      assert.equal(selfRoleChange.status, 400);
+    });
+
     await t.test('desativação respeita hierarquia, impede autodesativação e revoga JWTs imediatamente', async () => {
       // ADMIN não pode desativar a própria conta
       const selfDisable = await call(`/users/${adminAccount.id}/status`, {
