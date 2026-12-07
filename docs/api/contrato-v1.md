@@ -198,3 +198,5 @@ Resposta `201` (IDs gerados pelo servidor; o ID abaixo é ilustrativo):
 `serviceLocation` é obrigatório na criação de sessão ou série: `CLINIC` (clínica) ou `HOME` (domicílio). Cada ocorrência da série recebe o local escolhido; sessões anteriores à migração retornam `null`, sem atribuição presumida. Remarcações preservam o local.
 
 `packageId` pode ser omitido ou `null` na criação e é devolvido como `null` quando ausente. A sessão do seed já ocupa esse horário: implementações futuras devem rejeitar a criação duplicada com `409`.
+
+A agenda rejeita sobreposição de horários para a mesma profissional ou o mesmo paciente, inclusive entre profissionais diferentes, em criação e remarcação de atendimentos e séries. Horários consecutivos são permitidos. Atendimentos cancelados não bloqueiam o horário. Sobreposições anteriores são preservadas para revisão.

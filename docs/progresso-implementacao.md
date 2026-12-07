@@ -80,6 +80,10 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 - PR #41 integrado no merge `419eeb2`, com ambos os checks remotos aprovados. Criada `feat/manual-finance-workspace` a partir dessa main.
 - Etapa 14 (`feat/manual-finance-workspace`): substituído aviso de indisponibilidade pelo workspace operacional conectado `ConnectedFinanceWorkspace` consumindo a API real (`financeApi`), com estados vazios reais e separação explícita entre saldo operacional de sessões e situação financeira manual; formulários de criação de títulos (a receber/pagar, repasse, pagamento à parceira), liquidações parciais/totais e estornos auditados com motivo obrigatório; relatório de conciliação mensal separando produção por competência e caixa por data, com impressão (`window.print()`) e exportação CSV UTF-8; novo teste de componente (`connected-finance-workspace.test.tsx`) e novo E2E ponta a ponta (`complete-clinical-financial.spec.ts`) validando criação, liquidação parcial, estorno auditado e isolamento por perfil (parceira sem acesso ao financeiro e com painel de pendências clínicas). Node 22.23.3: 14 unitários backend, 6 unitários e 33 componentes frontend, 8 E2E focados (`complete-clinical-financial.spec.ts` e `login.spec.ts`) em PostgreSQL descartável, builds e typecheck passaram. Aguardando PR e checks remotos completos (incluindo 67 integração e todos os 34 E2E no CI).
 
+- `fix/patient-schedule-conflict`: bloqueio de horários sobrepostos para o mesmo paciente, inclusive entre profissionais, preservando conflitos anteriores. Build e nove testes de agenda passaram em banco descartável. Uma sobreposição no banco local aguarda revisão. Próximo passo: validar CI e integrar.
+
+- Commit funcional: 285d419. Branch publicada para revisão; integração e checks remotos pendentes.
+
 - `feat/interface-agenda-filter`: acesso de demonstração oculto em produção, interface de sessão simplificada e filtro de profissional na barra lateral. Typecheck, build e 38 testes de componentes passaram na cópia de trabalho. Próximo passo: validar CI e integrar.
 
 - Commit funcional: be4f3c6. Branch publicada para revisão; integração e checks remotos pendentes.
