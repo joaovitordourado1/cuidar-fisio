@@ -9,7 +9,7 @@ test('administrador entra diretamente em usuários sem acesso à clínica', asyn
   await expect(page.getByRole('button', { name: 'Agenda', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Pacientes', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Financeiro', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Editar', exact: true })).toHaveCount(0);
+  await expect(page.getByTitle('Você não pode desativar a própria conta')).toBeDisabled();
   await page.getByRole('button', { name: '＋ Novo usuário' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByLabel('Nome completo').fill('Responsável fictícia');
@@ -18,6 +18,15 @@ test('administrador entra diretamente em usuários sem acesso à clínica', asyn
   await page.getByLabel('Papel de acesso').selectOption('USER');
   await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
   await expect(page.getByText('Responsável fictícia')).toBeVisible();
+  const row = page.locator('.list-row').filter({ hasText: '@responsavel-teste-e2e' });
+  await row.getByRole('button', { name: 'Editar', exact: true }).click();
+  await page.getByLabel('Nome completo').fill('Responsável atualizada');
+  await page.getByRole('button', { name: 'Salvar alterações', exact: true }).click();
+  await expect(row.getByText('Responsável atualizada')).toBeVisible();
+  await row.getByRole('button', { name: 'Desativar', exact: true }).click();
+  await expect(row.getByText('Inativo', { exact: true })).toBeVisible();
+  await row.getByRole('button', { name: 'Reativar', exact: true }).click();
+  await expect(row.getByText('Ativo', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Usuários e papéis' })).toBeVisible();
 });
