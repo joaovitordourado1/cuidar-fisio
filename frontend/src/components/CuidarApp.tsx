@@ -781,6 +781,72 @@ export function CuidarApp() {
               showToast(`Usuário @${newLocalUser.username} criado (modo demonstração).`);
               return newLocalUser;
             }}
+            onUpdateUser={async (userId, payload) => {
+              if (token && apiOnline) {
+                const updated = await agendaApi.updateUser(token, userId, payload);
+                agendaApi
+                  .listProfessionals(token)
+                  .then((res) => setProfessionals(res.items))
+                  .catch(() => undefined);
+                if (updated.professionalId === userCurrent.id) {
+                  setUserCurrent((prev) => ({
+                    ...prev,
+                    name: updated.name,
+                    username: updated.username,
+                    email: updated.email,
+                  }));
+                }
+                showToast(`Conta @${updated.username} atualizada com sucesso.`);
+                return updated;
+              }
+              const normalizedUsername = payload.username.trim().toLowerCase();
+              const normalizedEmail = payload.email?.trim().toLowerCase() || null;
+              if (
+                demoUsers.some(
+                  (item) =>
+                    item.id !== userId &&
+                    (item.username === normalizedUsername ||
+                      (normalizedEmail !== null && item.email === normalizedEmail)),
+                )
+              ) {
+                throw new Error('Nome de usuário ou e-mail já está em uso.');
+              }
+              let updatedLocal: ManagedUserApi | undefined;
+              setDemoUsers((prev) =>
+                prev.map((item) => {
+                  if (item.id === userId) {
+                    updatedLocal = {
+                      ...item,
+                      name: payload.name.trim(),
+                      username: normalizedUsername,
+                      email: normalizedEmail,
+                      role: payload.role,
+                    };
+                    return updatedLocal;
+                  }
+                  return item;
+                }),
+              );
+              if (!updatedLocal) throw new Error('Usuário não encontrado.');
+              const savedLocal = updatedLocal;
+              setProfessionals((prev) =>
+                prev.map((p) =>
+                  p.id === savedLocal.professionalId
+                    ? { ...p, name: savedLocal.name, role: savedLocal.role }
+                    : p,
+                ),
+              );
+              if (savedLocal.professionalId === userCurrent.id) {
+                setUserCurrent((prev) => ({
+                  ...prev,
+                  name: savedLocal.name,
+                  username: savedLocal.username,
+                  email: savedLocal.email,
+                }));
+              }
+              showToast(`Conta @${savedLocal.username} atualizada (modo demonstração).`);
+              return savedLocal;
+            }}
             onToggleUserStatus={async (userId, active) => {
               if (token && apiOnline) {
                 const updated = await agendaApi.updateUserStatus(token, userId, active);
