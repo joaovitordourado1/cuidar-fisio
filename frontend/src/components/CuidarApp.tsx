@@ -210,7 +210,9 @@ export function CuidarApp() {
       let patientsResponse, professionalsResponse, packagesResponse, weekResponse;
       try {
         if (generation !== loginGeneration.current) throw new Error('Solicitação de acesso substituída.');
-        [patientsResponse, professionalsResponse, packagesResponse, weekResponse] = await Promise.all([
+        [patientsResponse, professionalsResponse, packagesResponse, weekResponse] = loginRes.professional.role === 'ADMIN'
+          ? [{ items: [] }, { items: [] }, { items: [] }, { items: [] }]
+          : await Promise.all([
           agendaApi.listPatients(loginRes.accessToken),
           agendaApi.listProfessionals(loginRes.accessToken),
           agendaApi.listPackages(loginRes.accessToken),
@@ -255,8 +257,9 @@ export function CuidarApp() {
           setSectionActive(permitted);
           writeSectionToUrl(permitted);
         } else {
-          setSectionActive('Agenda');
-          writeSectionToUrl('Agenda');
+          const initialSection = loginRes.professional.role === 'ADMIN' ? 'Usuários' : 'Agenda';
+          setSectionActive(initialSection);
+          writeSectionToUrl(initialSection);
         }
         setRecordInitial(null);
         setAssessments({});
@@ -280,7 +283,7 @@ export function CuidarApp() {
       if (!options.silent) {
         showToast(`Conectada como ${loginRes.professional.name}.`);
       }
-      if (needsWeekRefresh) {
+      if (needsWeekRefresh && loginRes.professional.role !== 'ADMIN') {
         void fetchWeekFromApi(loginRes.accessToken, selectedDate, selectedFilter).catch(() => {
           if (activeToken.current === loginRes.accessToken) showToast('Não foi possível consultar a semana.');
         });
@@ -445,6 +448,7 @@ export function CuidarApp() {
     const nextUser =
       role === 'ADMIN' ? DEMO_ADMIN : role === 'USER' ? DEMO_USER : DEMO_PARTNER;
     setUserCurrent(nextUser);
+    if (role === 'ADMIN') setSectionActive('Usuários');
     if (role === 'PARTNER') {
       professionalFilterRef.current = '';
       setFilterProfessional('');
@@ -467,7 +471,7 @@ export function CuidarApp() {
     setSessionDeadline(null);
     setSessionLocked(false);
     setApiOnline(false);
-    setUserCurrent(DEMO_ADMIN);
+    setUserCurrent(DEMO_USER);
     setPatients(INITIAL_DEMO_PATIENTS);
     setPatientsFromApi([]);
     setSessions(INITIAL_SESSIONS);
@@ -761,7 +765,7 @@ export function CuidarApp() {
             onCreateUser={async (payload) => {
               if (token && apiOnline) {
                 const created = await agendaApi.createUser(token, payload);
-                agendaApi
+                if (userCurrent.role !== 'ADMIN') agendaApi
                   .listProfessionals(token)
                   .then((res) => setProfessionals(res.items))
                   .catch(() => undefined);
@@ -784,7 +788,7 @@ export function CuidarApp() {
             onUpdateUser={async (userId, payload) => {
               if (token && apiOnline) {
                 const updated = await agendaApi.updateUser(token, userId, payload);
-                agendaApi
+                if (userCurrent.role !== 'ADMIN') agendaApi
                   .listProfessionals(token)
                   .then((res) => setProfessionals(res.items))
                   .catch(() => undefined);

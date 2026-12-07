@@ -61,3 +61,19 @@ it('associa ao campo o detalhe de validação devolvido pela API', async () => {
   expect(screen.getByLabelText('CPF', { exact: false })).toHaveAttribute('aria-invalid', 'true');
   expect(screen.getByLabelText('CPF', { exact: false })).toHaveAccessibleDescription(/Informe um CPF válido/);
 });
+
+
+it('formata CPF e telefones brasileiros sem alterar os dígitos enviados', async () => {
+  const user = userEvent.setup();
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  render(<PatientFormModal initial={null} onClose={vi.fn()} onSave={onSave} />);
+  await user.type(screen.getByLabelText('Nome completo', { exact: false }), 'Paciente Fictício');
+  const cpf = screen.getByLabelText('CPF');
+  const phone = screen.getByLabelText('Telefone');
+  await user.type(cpf, '00000000191');
+  await user.type(phone, '85912345678');
+  expect(cpf).toHaveValue('000.000.001-91');
+  expect(phone).toHaveValue('(85) 91234-5678');
+  await user.click(screen.getByRole('button', { name: 'Salvar paciente' }));
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ cpf: '00000000191', phone: '85912345678' }));
+});

@@ -1,19 +1,18 @@
 import { Role } from '@prisma/client';
 
 export const ALL_ROLES: Role[] = [Role.ADMIN, Role.USER, Role.PARTNER];
-export const CLINIC_MANAGER_ROLES: Role[] = [Role.ADMIN, Role.USER];
+export const CLINIC_MANAGER_ROLES: Role[] = [Role.USER];
 
 /**
- * Papéis com autonomia de gestão da clínica (ADMIN = desenvolvedor/sistema,
- * USER = fisioterapeuta responsável pela clínica).
+ * Papel com autonomia de gestão da clínica.
  */
 export function isClinicManagerRole(role: Role): boolean {
-  return role === Role.ADMIN || role === Role.USER;
+  return role === Role.USER;
 }
 
 /**
  * Hierarquia de gestão de contas:
- * - ADMIN cria e gerencia contas de qualquer papel (ADMIN, USER, PARTNER).
+ * - ADMIN cria contas de qualquer papel (ADMIN, USER, PARTNER).
  * - USER (responsável pela clínica) cria e gerencia exclusivamente contas PARTNER.
  * - PARTNER não possui permissão de gestão de contas.
  */

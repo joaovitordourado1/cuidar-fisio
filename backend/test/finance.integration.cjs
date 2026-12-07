@@ -46,7 +46,7 @@ test('financeiro manual: títulos, liquidações parciais, estornos auditados, c
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
     await prisma.professional.createMany({
       data: [
-        { id: adminId, name: 'Admin Financeiro', role: 'ADMIN' },
+        { id: adminId, name: 'Admin Financeiro', role: 'USER' },
         { id: partnerId, name: 'Parceira Financeiro', role: 'PARTNER' },
       ],
     });

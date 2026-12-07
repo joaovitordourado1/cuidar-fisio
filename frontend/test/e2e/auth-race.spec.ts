@@ -11,7 +11,7 @@ test('login em andamento impede um segundo envio', async ({ page }) => {
     await gate;
     await route.continue();
   });
-  await page.getByLabel('Nome de usuário').fill('admin-e2e');
+  await page.getByLabel('Nome de usuário').fill('user-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await waiting;

@@ -68,7 +68,7 @@ export function AppShell({
 }: AppShellProps) {
   const sectionsVisible = ALL_SECTIONS.filter(
     (section) =>
-      isClinicManager(roleUser) || (section !== 'Financeiro' && section !== 'Usuários'),
+      roleUser === 'ADMIN' ? section === 'Usuários' : isClinicManager(roleUser) || (section !== 'Financeiro' && section !== 'Usuários'),
   );
   const initials = getInitials(nameUser);
   const labelRole = getRoleLabel(roleUser);
@@ -86,7 +86,7 @@ export function AppShell({
           </span>
         </div>
 
-        <div className="workspace agenda-professional-filter">
+        {roleUser !== 'ADMIN' && <div className="workspace agenda-professional-filter">
           {isClinicManager(roleUser) ? (
             <label>
               <b>Agenda por profissional</b>
@@ -108,7 +108,7 @@ export function AppShell({
           ) : (
             <div><b>Minha agenda</b><small>{nameUser}</small></div>
           )}
-        </div>
+        </div>}
 
         <div className="nav-label">ESPAÇO DE TRABALHO</div>
         <nav>
@@ -155,7 +155,7 @@ export function AppShell({
 
           <div className="top-actions">
             {demoMode && <span className="demo-mode-indicator">MODO DEMONSTRAÇÃO</span>}
-            {onResetDemo && (
+            {onResetDemo && roleUser !== 'ADMIN' && (
               <button
                 type="button"
                 className="icon-btn"

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('administradora entra na API e consulta paciente fictício', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Nome de usuário').fill('admin-e2e');
+  await page.getByLabel('Nome de usuário').fill('user-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
@@ -47,7 +47,7 @@ test('demonstração exige escolha explícita e informa o modo no celular', asyn
 test('recarregar dados conectado consulta a API sem inserir dados fictícios', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-01T15:00:00Z'));
   await page.goto('/');
-  await page.getByLabel('Nome de usuário').fill('admin-e2e');
+  await page.getByLabel('Nome de usuário').fill('user-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.getByRole('button', { name: 'Restaurar dados' }).click();
@@ -83,7 +83,7 @@ test('restaurar demonstração remove evoluções criadas durante o uso', async 
 
 test('financeiro conectado consulta dados reais da API sem exibir valores demonstrativos', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Nome de usuário').fill('admin-e2e');
+  await page.getByLabel('Nome de usuário').fill('user-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.getByRole('button', { name: /Financeiro/ }).click();

@@ -63,6 +63,13 @@ test('RBAC com 3 papéis (ADMIN, USER, PARTNER) e hierarquia de gestão de usuá
     let partnerToken;
     let partnerAccountId;
 
+    await t.test('ADMIN acessa contas, mas não acessa dados operacionais', async () => {
+      for (const route of ['/sessions?week=2026-12-01', '/patients', '/packages', '/finance', '/reports/weekly-summary?week=2026-12-01', '/professionals']) {
+        assert.equal((await call(route, { token: adminToken })).status, 403, route);
+      }
+      assert.equal((await call('/users', { token: adminToken })).status, 200);
+    });
+
     await t.test('ADMIN cria conta USER (responsável da clínica) e valida acesso operacional e financeiro', async () => {
       const created = await call('/users', {
         method: 'POST',
@@ -259,21 +266,20 @@ test('RBAC com 3 papéis (ADMIN, USER, PARTNER) e hierarquia de gestão de usuá
       assert.equal(partnerRelogin.data.professional.name, 'Dra. Carla Parceira Editada');
       partnerToken = partnerRelogin.data.accessToken;
 
-      // ADMIN pode limpar o e-mail (null), mas não pode alterar o próprio papel
+      // ADMIN pode criar contas, mas não pode alterar contas existentes
       const clearEmail = await call(`/users/${partnerAccountId}`, {
         method: 'PATCH',
         token: adminToken,
         body: { email: null },
       });
-      assert.equal(clearEmail.status, 200);
-      assert.equal(clearEmail.data.email, null);
+      assert.equal(clearEmail.status, 403);
 
       const selfRoleChange = await call(`/users/${adminAccount.id}`, {
         method: 'PATCH',
         token: adminToken,
         body: { role: 'USER' },
       });
-      assert.equal(selfRoleChange.status, 400);
+      assert.equal(selfRoleChange.status, 403);
     });
 
     await t.test('desativação respeita hierarquia, impede autodesativação e revoga JWTs imediatamente', async () => {
@@ -283,7 +289,7 @@ test('RBAC com 3 papéis (ADMIN, USER, PARTNER) e hierarquia de gestão de usuá
         token: adminToken,
         body: { active: false },
       });
-      assert.equal(selfDisable.status, 400);
+      assert.equal(selfDisable.status, 403);
 
       // USER não pode desativar ADMIN
       const userDisableAdmin = await call(`/users/${adminAccount.id}/status`, {

@@ -5,7 +5,7 @@ import { Role } from '@prisma/client';
 import { Roles } from '../access/access.decorators';
 import { PatientsService } from './patients.service';
 
-@Roles(Role.ADMIN, Role.USER, Role.PARTNER)
+@Roles(Role.USER, Role.PARTNER)
 @ApiTags('Pacientes')
 @ApiBearerAuth()
 @Controller('patients')
@@ -35,7 +35,7 @@ export class PatientsController {
   @Header('Cache-Control', 'no-store')
   get(@Param('id') id: string) { return this.patients.get(id); }
 
-  @Roles(Role.ADMIN, Role.USER)
+  @Roles(Role.USER)
   @ApiBody({ description: 'Informe guardian para menores de 18 anos.', schema: { type: 'object', example: patient } })
   @Post()
   @Header('Cache-Control', 'no-store')

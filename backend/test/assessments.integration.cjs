@@ -54,7 +54,7 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
   try {
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
     await prisma.professional.createMany({ data: [
-      { id: professionalIds[0], name: 'Administradora Fictícia', role: 'ADMIN' },
+      { id: professionalIds[0], name: 'Administradora Fictícia', role: 'USER' },
       { id: professionalIds[1], name: 'Parceira Fictícia', role: 'PARTNER' },
       { id: professionalIds[2], name: 'Outra Profissional Fictícia', role: 'PARTNER' },
     ] });

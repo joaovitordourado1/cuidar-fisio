@@ -59,7 +59,7 @@ test('frequência e status (US07): distingue os 4 status, registra autoria da mu
   try {
     await prisma.professional.createMany({
       data: [
-        { id: adminId, name: 'Paula Administradora', role: 'ADMIN' },
+        { id: adminId, name: 'Paula Administradora', role: 'USER' },
         { id: idPartnerA, name: 'Beatriz Parceira A', role: 'PARTNER' },
         { id: idPartnerB, name: 'Carla Parceira B', role: 'PARTNER' },
       ],

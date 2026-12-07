@@ -54,7 +54,7 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
   try {
     await prisma.professional.createMany({
       data: [
-        { id: adminId, name: 'Paula Administradora', role: 'ADMIN' },
+        { id: adminId, name: 'Paula Administradora', role: 'USER' },
         { id: idPartner, name: 'Beatriz Parceira', role: 'PARTNER' },
       ],
     });

@@ -52,7 +52,7 @@ test('frequência: histórico paginado para atestado (US12), resumo semanal (US2
   try {
     await prisma.professional.createMany({
       data: [
-        { id: adminId, name: 'Paula Administradora', role: 'ADMIN' },
+        { id: adminId, name: 'Paula Administradora', role: 'USER' },
         { id: idPartner, name: 'Beatriz Parceira', role: 'PARTNER' },
         { id: otherPartnerId, name: 'Carla Outra Parceira', role: 'PARTNER' },
       ],

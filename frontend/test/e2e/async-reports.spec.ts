@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('relatórios conectados exibem erros, permitem nova consulta e não usam dados parciais da agenda', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2025-01-06T15:00:00Z'));
   await page.goto('/');
-  await page.getByLabel('Nome de usuário').fill('admin-e2e');
+  await page.getByLabel('Nome de usuário').fill('user-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.locator('.stat').filter({ hasText: 'Realizados' }).locator('strong')).toHaveText('1');

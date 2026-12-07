@@ -25,6 +25,7 @@ export function resolvePermittedSection(
   section: SectionNavigation,
   role: Role,
 ): SectionNavigation {
+  if (role === 'ADMIN') return 'Usuários';
   if (role === 'PARTNER' && (section === 'Financeiro' || section === 'Usuários')) {
     return 'Agenda';
   }

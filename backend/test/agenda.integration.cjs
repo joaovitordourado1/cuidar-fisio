@@ -56,7 +56,7 @@ test('agenda: consulta por semana e data, agendamento com duração variável, c
   try {
     await prisma.professional.createMany({
       data: [
-        { id: adminId, name: 'Paula Administradora', role: 'ADMIN' },
+        { id: adminId, name: 'Paula Administradora', role: 'USER' },
         { id: idPartner, name: 'Beatriz Parceira', role: 'PARTNER' },
         { id: otherPartnerId, name: 'Outra Parceira', role: 'PARTNER' },
       ],
