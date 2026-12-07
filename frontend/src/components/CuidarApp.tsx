@@ -572,6 +572,7 @@ export function CuidarApp() {
         }}
         nameUser={userCurrent.name}
         roleUser={userCurrent.role}
+        demoMode={!apiOnline}
         professionals={apiOnline ? professionals : INITIAL_PROFESSIONALS}
         professionalFilter={professionalFilter}
         onChangeProfessionalFilter={changeFilterProfessional}

@@ -83,3 +83,5 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 - `feat/interface-agenda-filter`: acesso de demonstração oculto em produção, interface de sessão simplificada e filtro de profissional na barra lateral. Typecheck, build e 38 testes de componentes passaram na cópia de trabalho. Próximo passo: validar CI e integrar.
 
 - Commit funcional: be4f3c6. Branch publicada para revisão; integração e checks remotos pendentes.
+
+- Atualizados testes de ponta a ponta para a nova interface; suíte completa passou em banco descartável. O indicador de demonstração foi mantido visível em telas pequenas.

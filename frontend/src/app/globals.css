@@ -166,3 +166,5 @@
 
 .agenda-professional-filter label { display: block; width: 100%; min-width: 0; }
 .agenda-professional-filter select { display: block; width: 100%; margin-top: 6px; padding: 4px 0; border: 0; background: transparent; color: #536f7c; font-size: 12px; cursor: pointer; }
+
+.demo-mode-indicator { color: #795000; background: #fff4d6; border-radius: 6px; padding: 5px 8px; font-size: 10px; font-weight: 700; }

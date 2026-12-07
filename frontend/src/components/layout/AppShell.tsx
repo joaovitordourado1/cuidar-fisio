@@ -37,6 +37,7 @@ export interface AppShellProps {
   onSelectSection: (section: SectionNavigation) => void;
   nameUser: string;
   roleUser: Role;
+  demoMode: boolean;
   professionals: { id: string; name: string }[];
   professionalFilter: string;
   onChangeProfessionalFilter: (id: string) => void;
@@ -54,6 +55,7 @@ export function AppShell({
   onSelectSection: onSelectSection,
   nameUser: nameUser,
   roleUser: roleUser,
+  demoMode,
   professionals,
   professionalFilter,
   onChangeProfessionalFilter,
@@ -152,6 +154,7 @@ export function AppShell({
           </div>
 
           <div className="top-actions">
+            {demoMode && <span className="demo-mode-indicator">MODO DEMONSTRAÇÃO</span>}
             {onResetDemo && (
               <button
                 type="button"

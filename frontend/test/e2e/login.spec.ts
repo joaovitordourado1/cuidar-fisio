@@ -5,7 +5,7 @@ test('administradora entra na API e consulta paciente fictício', async ({ page 
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByText('CONECTADO À API', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Pacientes/ }).click();
   await expect(page.getByText('Paciente E2E Fictício')).toBeVisible();
 });
@@ -15,7 +15,7 @@ test('parceira registra avaliação e encontra o histórico após novo acesso', 
     await page.getByLabel('Nome de usuário').fill('partner-e2e');
     await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-    await expect(page.getByText('CONECTADO À API', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
   }
   async function openRecord() {
     await page.getByRole('button', { name: /Prontuários/ }).click();
@@ -30,7 +30,7 @@ test('parceira registra avaliação e encontra o histórico após novo acesso', 
   await page.getByRole('button', { name: 'Salvar avaliação' }).click();
   await expect(page.getByText('Registro salvo no prontuário.')).toBeVisible();
   await page.reload();
-  await expect(page.getByText('CONECTADO À API', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
   await openRecord();
   await expect(page.getByText('Queixa: Queixa de teste E2E')).toBeVisible();
 });
@@ -50,10 +50,9 @@ test('recarregar dados conectado consulta a API sem inserir dados fictícios', a
   await page.getByLabel('Nome de usuário').fill('admin-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await page.getByRole('button', { name: /Configurações/ }).click();
-  await page.getByRole('button', { name: 'Recarregar dados' }).click();
-  await expect(page.getByRole('status')).toHaveText('Dados atualizados pela API.');
-  await expect(page.getByText('CONECTADO À API', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Restaurar dados' }).click();
+  await expect(page.getByRole('status')).toHaveText('Dados atualizados.');
+  await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Agenda/ }).click();
   await expect(page.locator('.stat').filter({ hasText: 'Agendamentos' }).locator('strong')).toHaveText('0');
   await page.getByRole('button', { name: /Pacientes/ }).click();
@@ -88,7 +87,7 @@ test('financeiro conectado consulta dados reais da API sem exibir valores demons
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.getByRole('button', { name: /Financeiro/ }).click();
-  await expect(page.getByText(/Valores operacionais reais da API/)).toBeVisible();
+  await expect(page.getByText(/Valores operacionais reais/)).toBeVisible();
   await expect(page.getByText('Lançamentos financeiros')).toHaveCount(0);
   await expect(page.getByText('Pacotes dos pacientes')).toHaveCount(0);
   await expect(page.getByText('Repasse parcial da clínica')).toHaveCount(0);
