@@ -99,3 +99,5 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 - `fix/admin-account-only` (base `962ace2`): ADMIN limitado à autenticação, listagem e criação de contas; USER mantém operação da clínica e edição de contas PARTNER. A responsável também pode retificar registros de outras profissionais. Validações: build da API, typecheck, 76 testes de integração e 40 de componentes passaram; suíte de ponta a ponta da alteração de permissões passou. Próximo passo: verificar CI e implantar após revisão.
 
 - Alteração adicional em `fix/admin-account-only`: retirado histórico clínico da aba de evolução, preservando sua consulta na avaliação, e adicionadas máscaras de CPF e telefone no cadastro. Validações: 41 testes de componentes e typecheck passaram; testes de ponta a ponta executados antes da última mudança de interface passaram. Próximo passo: validar CI e revisar integração.
+
+- Commit das permissões e ajustes de interface: `c61fa39`, na branch `fix/admin-account-only`. Ambiente local atualizado para conferência; integração e implantação remota pendentes.
