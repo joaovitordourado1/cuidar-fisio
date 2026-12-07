@@ -1,25 +1,43 @@
+# Pilha unificada do Cuidar Fisio (desenvolvimento local e produção via --env-file .env.prod).
+#
+# Local/demo:
+#   docker compose up --build -d --wait
+#   docker compose --profile tools up -d --wait prisma-studio
+#
+# Produção (VPS atrás de proxy reverso TLS):
+#   docker compose --project-name cuidar --env-file /opt/cuidar/.env.prod -f compose.yaml up --build -d --wait --remove-orphans
+
 x-logging: &default-logging
   driver: json-file
   options:
     max-size: "10m"
     max-file: "3"
 
+x-service-common: &service-common
+  logging: *default-logging
+  mem_limit: 512m
+  networks:
+    - cuidar_net
+
 x-app-security: &app-security
+  <<: *service-common
   init: true
   security_opt:
     - no-new-privileges:true
   cap_drop:
     - ALL
 
+x-db-env: &db-env
+  DATABASE_URL: postgresql://${POSTGRES_USER:-cuidar_demo}:${POSTGRES_PASSWORD:-cuidar_demo_local}@db:5432/${POSTGRES_DB:-cuidar_demo}?schema=public
+
 services:
   db:
     image: postgres:16.15-alpine
-    restart: unless-stopped
+    <<: *service-common
     init: true
     security_opt:
       - no-new-privileges:true
-    logging: *default-logging
-    mem_limit: 512m
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-cuidar_demo}
       POSTGRES_USER: ${POSTGRES_USER:-cuidar_demo}
@@ -28,8 +46,6 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
     volumes:
       - cuidar_demo_db:/var/lib/postgresql/data
-    networks:
-      - cuidar_net
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
@@ -37,7 +53,7 @@ services:
       retries: 20
 
   migrate:
-    image: cuidar-fisio-backend-tools:local
+    image: cuidar-fisio-backend-tools:${IMAGE_TAG:-latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -47,20 +63,16 @@ services:
     tmpfs:
       - /tmp
     restart: "no"
-    logging: *default-logging
-    mem_limit: 512m
     depends_on:
       db:
         condition: service_healthy
     environment:
-      NODE_ENV: development
-      DATABASE_URL: postgresql://${POSTGRES_USER:-cuidar_demo}:${POSTGRES_PASSWORD:-cuidar_demo_local}@db:5432/${POSTGRES_DB:-cuidar_demo}?schema=public
+      <<: *db-env
+      NODE_ENV: ${NODE_ENV:-development}
       RUN_SEED: ${RUN_SEED:-true}
-    networks:
-      - cuidar_net
 
   backend:
-    image: cuidar-fisio-backend:local
+    image: cuidar-fisio-backend:${IMAGE_TAG:-latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -70,25 +82,21 @@ services:
     tmpfs:
       - /tmp
     restart: unless-stopped
-    logging: *default-logging
-    mem_limit: 512m
     depends_on:
       db:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
     environment:
-      NODE_ENV: development
+      <<: *db-env
+      NODE_ENV: ${NODE_ENV:-development}
       HOST: 0.0.0.0
       PORT: 3333
-      DATABASE_URL: postgresql://${POSTGRES_USER:-cuidar_demo}:${POSTGRES_PASSWORD:-cuidar_demo_local}@db:5432/${POSTGRES_DB:-cuidar_demo}?schema=public
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000,http://127.0.0.1:3000}
-      JWT_SECRET: ${JWT_SECRET:-cuidar-demo-jwt-secret-local-nao-usar-em-producao-32bytes}
+      JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-900}
     ports:
       - "127.0.0.1:${API_PORT:-3333}:3333"
-    networks:
-      - cuidar_net
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3333/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s
@@ -97,7 +105,7 @@ services:
       start_period: 10s
 
   frontend:
-    image: cuidar-fisio-frontend:local
+    image: cuidar-fisio-frontend:${IMAGE_TAG:-latest}
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -110,15 +118,11 @@ services:
       - /tmp
       - /app/.next/cache:uid=1000,gid=1000
     restart: unless-stopped
-    logging: *default-logging
-    mem_limit: 512m
     depends_on:
       backend:
         condition: service_healthy
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
-    networks:
-      - cuidar_net
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s
@@ -127,7 +131,7 @@ services:
       start_period: 10s
 
   prisma-studio:
-    image: cuidar-fisio-backend-tools:local
+    image: cuidar-fisio-backend-tools:${IMAGE_TAG:-latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -138,8 +142,6 @@ services:
     tmpfs:
       - /tmp
     restart: unless-stopped
-    logging: *default-logging
-    mem_limit: 512m
     depends_on:
       db:
         condition: service_healthy
@@ -148,11 +150,9 @@ services:
     entrypoint: ["./node_modules/.bin/prisma"]
     command: ["studio", "--port", "5555", "--hostname", "0.0.0.0", "--browser", "none"]
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-cuidar_demo}:${POSTGRES_PASSWORD:-cuidar_demo_local}@db:5432/${POSTGRES_DB:-cuidar_demo}?schema=public
+      <<: *db-env
     ports:
       - "127.0.0.1:${PRISMA_STUDIO_PORT:-5555}:5555"
-    networks:
-      - cuidar_net
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5555').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s
