@@ -26,11 +26,11 @@ docker compose --profile tools up -d --wait prisma-studio
 
 Ele ficará disponível em [http://localhost:5555](http://localhost:5555) (ou localmente com `npm run db:studio` em `backend/`).
 
-Para ambiente de produção (atrás de um proxy reverso TLS), utilize o overlay [compose.prod.yaml](compose.prod.yaml) com credenciais obrigatórias baseadas em [.env.prod.example](.env.prod.example) (sem expor a porta do banco, sem seed automático e com `NODE_ENV=production`):
+Para ambiente de produção (atrás de um proxy reverso TLS), utilize o mesmo [compose.yaml](compose.yaml) com um arquivo `.env.prod` baseado em [.env.prod.example](.env.prod.example) (`NODE_ENV=production`, `RUN_SEED=false` e credenciais fortes):
 
 ```bash
 cp .env.prod.example .env.prod
-docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up --build -d --wait
+docker compose --project-name cuidar --env-file .env.prod -f compose.yaml up --build -d --wait --remove-orphans
 ```
 
 Para acompanhar logs use `docker compose logs -f` e, para encerrar os containers preservando o banco, `docker compose down`.
