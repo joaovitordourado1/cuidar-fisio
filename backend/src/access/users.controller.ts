@@ -43,11 +43,10 @@ export class UsersController {
     return this.users.create(request.user, body);
   }
 
-  @Roles(Role.USER)
   @Patch(':userId/status')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
-    summary: 'Responsável ativa ou desativa conta de parceira (desativar revoga JWTs ativos)',
+    summary: 'ADMIN gerencia contas; USER gerencia parceiros. Desativar revoga sessões.',
   })
   @ApiBody({
     schema: {
@@ -66,12 +65,11 @@ export class UsersController {
     return this.users.updateStatus(request.user, userId, body);
   }
 
-  @Roles(Role.USER)
   @Patch(':userId')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
     summary:
-      'Responsável edita dados de parceiras',
+      'ADMIN edita contas; USER edita apenas contas de parceiros',
   })
   @ApiBody({
     schema: {
