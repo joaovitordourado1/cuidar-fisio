@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ConnectedMedicalRecord } from '../../src/components/workspaces/ConnectedMedicalRecord';
-import { clinicalApi } from '../../src/lib/api';
+import { ApiClientError, clinicalApi } from '../../src/lib/api';
 import type { ClinicalEvolution, EvolutionSession } from '../../src/types/clinical';
 
 afterEach(() => vi.restoreAllMocks());
@@ -140,4 +140,30 @@ it('indica divergência de status com justificativa preservando a evolução e p
   expect(await screen.findByText(/Divergência de status: atendimento alterado para CANCELLED · Justificativa: Correção administrativa\. Evolução clínica preservada\./)).toBeInTheDocument();
   expect(screen.getByText(/Evolução: Registro fictício/)).toBeInTheDocument();
   expect(await screen.findByLabelText('Atendimento', { exact: true })).toHaveValue('session');
+});
+
+it('exibe aviso unificado e amigável quando o prontuário retorna 404 para parceiro sem vínculo', async () => {
+  const notFound = new ApiClientError(404, {
+    error: { code: 'NOT_FOUND', message: 'Prontuário não encontrado.', details: [] },
+  });
+  vi.spyOn(clinicalApi, 'loadAssessments').mockRejectedValue(notFound);
+  vi.spyOn(clinicalApi, 'loadEvolutions').mockRejectedValue(notFound);
+  vi.spyOn(clinicalApi, 'listEvolutionSessions').mockRejectedValue(notFound);
+
+  render(
+    <ConnectedMedicalRecord
+      token="token-ficticio"
+      patientId="patient"
+      tab="evolucoes"
+      drafts={new Map()}
+      professional={{ id: 'partner-1', name: 'Parceiro Novo', role: 'PARTNER' }}
+    />,
+  );
+
+  expect(await screen.findByRole('heading', { name: 'Prontuário indisponível para este acesso' })).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent(/pelo menos um atendimento próprio não cancelado/);
+  expect(screen.queryByRole('button', { name: 'Tentar novamente avaliações' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Tentar novamente evoluções' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Tentar novamente atendimentos' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Verificar novamente' })).toBeInTheDocument();
 });

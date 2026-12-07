@@ -22,7 +22,7 @@ import {
   formatTimeInterval,
   getInitials,
 } from '../../lib/date-time';
-import { agendaApi, clinicalApi } from '../../lib/api';
+import { agendaApi, ApiClientError, clinicalApi } from '../../lib/api';
 import type { ClinicalDraftStore } from '../../lib/clinical-drafts';
 import type { ClinicalPatient } from '../../types/clinical';
 import { AttendancePrintReport } from './AttendancePrintReport';
@@ -124,6 +124,8 @@ export function PatientsWorkspace({
   const [dataClinical, setDataClinical] = useState<ClinicalPatient | null>(null);
   const [errorRegistration, setErrorRegistration] = useState('');
   const [errorAttendance, setErrorAttendance] = useState('');
+  const [attendanceNotFound, setAttendanceNotFound] = useState(false);
+  const [sessionHistoryNotFound, setSessionHistoryNotFound] = useState(false);
   const [revisionRegistration, setRevisionRegistration] = useState(0);
   const patientBase = patients.find((p) => p.id === idPatientSelected) || null;
   const selectedPatient = patientBase && dataClinical && dataClinical.id === patientBase.id
@@ -158,6 +160,7 @@ export function PatientsWorkspace({
     }
     setLoadingAttendance(true);
     setErrorAttendance('');
+    setAttendanceNotFound(false);
     onLoadHistoryAttendance(
       idPatientSelected,
       pageAttendance,
@@ -167,8 +170,14 @@ export function PatientsWorkspace({
       .then((res) => {
         if (isActive) setHistoryAttendanceApi(res);
       })
-      .catch(() => {
-        if (isActive) { setHistoryAttendanceApi(null); setErrorAttendance('Não foi possível consultar o histórico na API.'); }
+      .catch((failure) => {
+        if (!isActive) return;
+        setHistoryAttendanceApi(null);
+        if (failure instanceof ApiClientError && failure.status === 404) {
+          setAttendanceNotFound(true);
+        } else {
+          setErrorAttendance('Não foi possível consultar o histórico na API.');
+        }
       })
       .finally(() => {
         if (isActive) setLoadingAttendance(false);
@@ -203,6 +212,7 @@ export function PatientsWorkspace({
     }
     setLoadingSessionHistory(true);
     setErrorSessionHistory('');
+    setSessionHistoryNotFound(false);
     agendaApi
       .listPatientSessions(clinicalToken, idPatientSelected, {
         page: sessionHistoryPage,
@@ -214,9 +224,12 @@ export function PatientsWorkspace({
       .then((res) => {
         if (isActive) setSessionHistoryApi(res);
       })
-      .catch(() => {
-        if (isActive) {
-          setSessionHistoryApi(null);
+      .catch((failure) => {
+        if (!isActive) return;
+        setSessionHistoryApi(null);
+        if (failure instanceof ApiClientError && failure.status === 404) {
+          setSessionHistoryNotFound(true);
+        } else {
           setErrorSessionHistory('Não foi possível consultar o histórico de sessões na API.');
         }
       })
@@ -604,7 +617,19 @@ export function PatientsWorkspace({
                     </small>
                   </div>
 
-                  {errorAttendance ? (
+                  {attendanceNotFound ? (
+                    <div className="notice" role="status">
+                      {roleUser === 'PARTNER'
+                        ? 'Histórico indisponível para este acesso: fisioterapeutas parceiros visualizam o histórico de presença apenas de pacientes com pelo menos um atendimento próprio não cancelado.'
+                        : 'Histórico de presença não encontrado para este paciente.'}{' '}
+                      <Button
+                        type="button"
+                        onClick={() => setAttendanceRetry((value) => value + 1)}
+                      >
+                        Verificar novamente
+                      </Button>
+                    </div>
+                  ) : errorAttendance ? (
                     <p className="error" role="alert">
                       {errorAttendance}{' '}
                       <Button type="button" onClick={() => setAttendanceRetry((value) => value + 1)}>
@@ -791,7 +816,19 @@ export function PatientsWorkspace({
                     )}
                   </div>
 
-                  {errorSessionHistory ? (
+                  {sessionHistoryNotFound ? (
+                    <div className="notice" role="status">
+                      {roleUser === 'PARTNER'
+                        ? 'Histórico indisponível para este acesso: fisioterapeutas parceiros visualizam os atendimentos apenas de pacientes com pelo menos um atendimento próprio não cancelado.'
+                        : 'Histórico de atendimentos não encontrado para este paciente.'}{' '}
+                      <Button
+                        type="button"
+                        onClick={() => setSessionHistoryRetry((value) => value + 1)}
+                      >
+                        Verificar novamente
+                      </Button>
+                    </div>
+                  ) : errorSessionHistory ? (
                     <p className="error" role="alert">
                       {errorSessionHistory}{' '}
                       <Button type="button" onClick={() => setSessionHistoryRetry((value) => value + 1)}>
