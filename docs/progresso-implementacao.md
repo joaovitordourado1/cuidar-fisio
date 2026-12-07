@@ -89,3 +89,7 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 - Commit funcional: be4f3c6. Branch publicada para revisão; integração e checks remotos pendentes.
 
 - Atualizados testes de ponta a ponta para a nova interface; suíte completa passou em banco descartável. O indicador de demonstração foi mantido visível em telas pequenas.
+
+- `ci/vps-deployment`: CD preparado para VPS após CI bem-sucedido na main. Sintaxe do script e estrutura YAML verificadas; implantação real depende da configuração da VPS e secrets. Próximo passo: validar CI, integrar e testar no servidor.
+
+- Commit funcional: d85054f. Branch publicada para revisão; integração e checks remotos pendentes.
