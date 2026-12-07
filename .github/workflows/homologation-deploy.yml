@@ -1,0 +1,126 @@
+name: Deploy automático da homologação
+
+on:
+  workflow_run:
+    workflows: [Validation]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: cuidar-homologacao-aws
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.repository == 'joaovitordourado1/cuidar-fisio' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: cuidar-homologacao-aws
+    timeout-minutes: 25
+    env:
+      REVISION: ${{ github.event.workflow_run.head_sha }}
+      REGISTRY_PREFIX: ghcr.io/joaovitordourado1/cuidar-fisio-hom
+      GH_TOKEN: ${{ github.token }}
+      ACTOR: ${{ github.actor }}
+      SSH_HOST: ${{ vars.CUIDAR_HOM_SSH_HOST }}
+      SSH_USER: ${{ vars.CUIDAR_HOM_SSH_USER }}
+      SSH_PORT: ${{ vars.CUIDAR_HOM_SSH_PORT }}
+
+    steps:
+      - name: Conferir se a revisão ainda é a main
+        id: revision
+        run: |
+          set -euo pipefail
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$current" == "$REVISION" ]]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'A main mudou; a validação mais recente vai decidir o deploy.'
+          fi
+
+      - name: Verificar SSH limitado à homologação
+        if: steps.revision.outputs.current == 'true'
+        env:
+          SSH_KEY: ${{ secrets.CUIDAR_HOM_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ vars.CUIDAR_HOM_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${SSH_KEY:?Chave de homologação ausente}"
+          : "${SSH_KNOWN_HOSTS:?Identidade SSH da VPS ausente}"
+          : "${SSH_USER:?Usuário SSH ausente}"
+          : "${SSH_HOST:?Endereço SSH ausente}"
+          : "${SSH_PORT:?Porta SSH ausente}"
+          umask 077
+          d=$(mktemp -d "$RUNNER_TEMP/cuidar-ssh.XXXXXX")
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$d/known_hosts"
+          echo "CUIDAR_SSH_DIR=$d" >> "$GITHUB_ENV"
+          ssh -T -F /dev/null -i "$d/key" -p "$SSH_PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" \
+            "$SSH_USER@$SSH_HOST" status
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: steps.revision.outputs.current == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Construir e publicar as três imagens validadas
+        if: steps.revision.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/cuidar-registry.XXXXXX")
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          build_image() {
+            local name="$1" context="$2" target="$3"; shift 3
+            local metadata="$RUNNER_TEMP/cuidar-$name.json"
+            docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+              --push --metadata-file "$metadata" --target "$target" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$REVISION" \
+              -t "$REGISTRY_PREFIX-$name:$REVISION" "$@" "$context"
+            local digest
+            digest=$(jq -er '."containerimage.digest"' "$metadata")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            printf '%s\n' "$digest" > "$RUNNER_TEMP/cuidar-$name.digest"
+          }
+          build_image frontend ./frontend runner --build-arg NEXT_PUBLIC_API_URL=/api/v1
+          build_image backend ./backend runner
+          build_image migrate ./backend tools
+
+      - name: Aplicar imagens e conferir a saúde na homologação
+        if: steps.revision.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$current" != "$REVISION" ]]; then
+            echo 'A main mudou durante o build; não vou implantar a revisão antiga.'
+            exit 0
+          fi
+          frontend=$(cat "$RUNNER_TEMP/cuidar-frontend.digest")
+          backend=$(cat "$RUNNER_TEMP/cuidar-backend.digest")
+          migrate=$(cat "$RUNNER_TEMP/cuidar-migrate.digest")
+          for digest in "$frontend" "$backend" "$migrate"; do [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; done
+          [[ "$ACTOR" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,38}$ ]]
+          printf '%s\n' "$GH_TOKEN" | ssh -T -F /dev/null -i "$CUIDAR_SSH_DIR/key" -p "$SSH_PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$CUIDAR_SSH_DIR/known_hosts" \
+            "$SSH_USER@$SSH_HOST" deploy "$REVISION" "$frontend" "$backend" "$migrate" "$ACTOR"
+
+      - name: Remover arquivos temporários de SSH
+        if: always() && env.CUIDAR_SSH_DIR != ''
+        run: |
+          rm -f -- "$CUIDAR_SSH_DIR/key" "$CUIDAR_SSH_DIR/known_hosts"
+          rmdir -- "$CUIDAR_SSH_DIR"
