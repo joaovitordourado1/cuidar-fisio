@@ -32,6 +32,7 @@ test('parceira registra avaliação e encontra o histórico após novo acesso', 
   await page.reload();
   await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
   await openRecord();
+  await page.getByRole('button', { name: 'Histórico clínico', exact: true }).click();
   await expect(page.getByText('Queixa: Queixa de teste E2E')).toBeVisible();
 });
 
@@ -73,12 +74,13 @@ test('restaurar demonstração remove evoluções criadas durante o uso', async 
   await page.getByLabel('Atendimento', { exact: true }).selectOption({ index: 1 });
   await page.getByLabel('Evolução da sessão').fill('Evolução fictícia registrada manualmente.');
   await page.getByRole('button', { name: 'Salvar evolução' }).click();
+  await page.getByRole('button', { name: 'Histórico clínico', exact: true }).click();
   await expect(page.getByText('Evolução fictícia registrada manualmente.')).toBeVisible();
   await page.getByRole('button', { name: 'Restaurar dados' }).click();
   await page.getByRole('button', { name: /Prontuários/ }).click();
   await page.getByRole('button', { name: 'Abrir ficha →' }).first().click();
-  await page.getByRole('button', { name: 'Evoluções', exact: true }).click();
-  await expect(page.getByText('Nenhuma evolução registrada.')).toBeVisible();
+  await page.getByRole('button', { name: 'Histórico clínico', exact: true }).click();
+  await expect(page.getByText('Nenhum registro clínico.')).toBeVisible();
 });
 
 test('financeiro conectado consulta dados reais da API sem exibir valores demonstrativos', async ({ page }) => {

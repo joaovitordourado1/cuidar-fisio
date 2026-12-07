@@ -15,13 +15,15 @@ it('mostra histórico disponível durante falha independente e permite nova tent
   const assessments = vi.spyOn(clinicalApi, 'loadAssessments').mockRejectedValueOnce(new Error('falha')).mockResolvedValue([]);
   vi.spyOn(clinicalApi, 'loadEvolutions').mockResolvedValue([evolution]);
   vi.spyOn(clinicalApi, 'listEvolutionSessions').mockResolvedValue({ items: [visit], hasMore: false });
-  render(<ConnectedMedicalRecord token="token-ficticio" patientId="patient" tab="avaliacao" drafts={new Map()} />);
+  const { rerender } = render(<ConnectedMedicalRecord token="token-ficticio" patientId="patient" tab="historico_clinico" drafts={new Map()} />);
   expect(await screen.findByText(/Evolução: Registro fictício/)).toBeInTheDocument();
   expect(screen.getByText(/Atendimento: 01\/01\/2025 · 09:00–09:30 · Profissional Fictícia · Realizado/)).toBeInTheDocument();
-  expect(screen.getByLabelText('Queixa principal')).toBeInTheDocument();
   await user.click(await screen.findByRole('button', { name: 'Tentar novamente avaliações' }));
   await waitFor(() => expect(assessments).toHaveBeenCalledTimes(2));
   expect(screen.queryByText(/Não foi possível carregar avaliações/)).not.toBeInTheDocument();
+  rerender(<ConnectedMedicalRecord token="token-ficticio" patientId="patient" tab="avaliacao" drafts={new Map()} />);
+  expect(screen.getByLabelText('Queixa principal')).toBeInTheDocument();
+  expect(screen.queryByText('Histórico clínico')).not.toBeInTheDocument();
 });
 
 it('pagina atendimentos mantendo a seleção e o texto do rascunho', async () => {
@@ -61,7 +63,7 @@ it('exibe retificação com histórico imutável e impede parceira de retificar 
     <ConnectedMedicalRecord
       token="token-ficticio"
       patientId="patient"
-      tab="avaliacao"
+      tab="historico_clinico"
       drafts={new Map()}
       professional={{ id: 'outra', name: 'Parceira Outra', role: 'PARTNER' }}
     />,
@@ -111,6 +113,7 @@ it('compara reavaliações cronologicamente agrupando medidas de mesmo nome e un
   expect(within(comparison).getByText(/10\/01\/2025: 90 graus → 10\/02\/2025: 140 graus/)).toBeInTheDocument();
   expect(within(comparison).getByText(/Motor \(v1\)/)).toBeInTheDocument();
   expect(within(comparison).getByText(/Motor \(v2\)/)).toBeInTheDocument();
+  expect(screen.queryByText('Histórico clínico')).not.toBeInTheDocument();
 });
 
 it('indica divergência de status com justificativa preservando a evolução e pré-seleciona sessão pendente', async () => {
@@ -140,7 +143,7 @@ it('indica divergência de status com justificativa preservando a evolução e p
 
   expect(await screen.findByLabelText('Atendimento', { exact: true })).toHaveValue('session');
   expect(screen.queryByText('Histórico clínico')).not.toBeInTheDocument();
-  rerender(<ConnectedMedicalRecord token="token-ficticio" patientId="patient" tab="avaliacao" drafts={new Map()} />);
+  rerender(<ConnectedMedicalRecord token="token-ficticio" patientId="patient" tab="historico_clinico" drafts={new Map()} />);
   expect(await screen.findByText(/Divergência de status: atendimento alterado para CANCELLED · Justificativa: Correção administrativa\. Evolução clínica preservada\./)).toBeInTheDocument();
   expect(screen.getByText(/Evolução: Registro fictício/)).toBeInTheDocument();
 });
