@@ -38,7 +38,7 @@ test('parceira registra avaliação e encontra o histórico após novo acesso', 
 test('demonstração exige escolha explícita e informa o modo no celular', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Cuidar' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ACESSO À CONTA' })).toBeVisible();
   await expect(page.getByText('MODO DEMONSTRAÇÃO')).toHaveCount(0);
   await page.getByRole('button', { name: 'Entrar na demonstração' }).click();
   await expect(page.getByText('MODO DEMONSTRAÇÃO')).toBeVisible();
