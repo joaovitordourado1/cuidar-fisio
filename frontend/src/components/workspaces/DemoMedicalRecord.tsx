@@ -7,7 +7,7 @@ import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 
 export function DemoMedicalRecord({ patientId, tab, drafts, sessions, professional, assessment, evolutions, onSaveAssessment, onSaveEvolution, birthDate, initialSessionId }: {
-  patientId: string; tab: 'avaliacao' | 'evolucoes'; drafts: ClinicalDraftStore; sessions: ApiSession[];
+  patientId: string; tab: 'avaliacao' | 'evolucoes' | 'historico_clinico'; drafts: ClinicalDraftStore; sessions: ApiSession[];
   professional: AuthProfessional; assessment?: DemoAssessment; evolutions: DemoEvolution[]; birthDate?: string;
   initialSessionId?: string | null;
   onSaveAssessment: (patientId: string, assessment: DemoAssessment) => void;
@@ -50,33 +50,49 @@ export function DemoMedicalRecord({ patientId, tab, drafts, sessions, profession
     setRevision((value) => value + 1);
   }
 
-  return <section className="panel detail-section" style={{ marginTop: 18 }}>
-    <h3>{tab === 'avaliacao' ? 'Nova avaliação clínica' : 'Nova evolução'}</h3>
-    {tab === 'evolucoes' && eligibleSessions.length === 0 ? <p className="notice">Não há atendimentos realizados disponíveis para vincular uma evolução.</p> :
-      <form key={`${tab}-${type}-${revision}`} onChange={(event) => rememberDraft(event.currentTarget)} onSubmit={save}>
-        <div className="form-grid">
-          <FormField label="Data do registro" htmlFor="demo-date"><input id="demo-date" type="date" name="date" min={birthDate || undefined} max={today} defaultValue={draft?.date ?? today} required /></FormField>
-          {tab === 'avaliacao' ? <>
-            <FormField label="Modelo" htmlFor="demo-model"><select id="demo-model" value={type} onChange={(event) => { const next = event.target.value === 'RESPIRATORY' ? 'RESPIRATORY' : 'MOTOR'; drafts.set(modelKey, { value: next }); setType(next); }}><option value="MOTOR">Motor</option><option value="RESPIRATORY">Respiratório</option></select></FormField>
-            <FormField label="Queixa principal" htmlFor="demo-complaint" fullWidth><textarea id="demo-complaint" name="complaint" defaultValue={draft?.complaint ?? ''} maxLength={2000} required /></FormField>
-            <FormField label="História clínica" htmlFor="demo-history"><textarea id="demo-history" name="history" defaultValue={draft?.history ?? ''} maxLength={2000} /></FormField>
-            <FormField label="Objetivos" htmlFor="demo-goals"><textarea id="demo-goals" name="goals" defaultValue={draft?.goals ?? ''} maxLength={2000} /></FormField>
-            <FormField label={type === 'MOTOR' ? 'Movimento' : 'Padrão respiratório'} htmlFor="demo-specific1"><input id="demo-specific1" name="specific1" defaultValue={draft?.specific1 ?? ''} maxLength={2000} /></FormField>
-            <FormField label={type === 'MOTOR' ? 'Equilíbrio' : 'Esforço respiratório'} htmlFor="demo-specific2"><input id="demo-specific2" name="specific2" defaultValue={draft?.specific2 ?? ''} maxLength={2000} /></FormField>
-            <p className="form-note">Preencha ao menos um campo específico do modelo selecionado.</p>
-          </> : <>
-            <FormField label="Atendimento" htmlFor="demo-session"><select id="demo-session" name="sessionId" defaultValue={draft?.sessionId ?? initialSessionId ?? ''} required><option value="" disabled>Selecione um atendimento</option>{eligibleSessions.map((item) => <option key={item.id} value={item.id}>{formatHumanDate(extractLocalCivilDate(item.startsAt, item.timeZone))} · {formatTimeInterval(item.startsAt, item.endsAt, item.timeZone)} · Realizado</option>)}</select></FormField>
-            <FormField label="Evolução da sessão" htmlFor="demo-notes" fullWidth><textarea id="demo-notes" name="notes" defaultValue={draft?.notes ?? ''} maxLength={2000} required /></FormField>
-          </>}
-        </div>
-        <Button type="submit" variant="primary">{tab === 'avaliacao' ? 'Salvar avaliação' : 'Salvar evolução'}</Button>
-        <Button type="button" onClick={() => { drafts.delete(draftKey); setError(''); setRevision((value) => value + 1); }}>Descartar rascunho</Button>
-      </form>}
-    {error && <p className="error" role="alert">{error}</p>}
-    {tab === 'avaliacao' && assessment && <div className="timeline-item"><div className="timeline-date">{formatHumanDate(assessment.date)}</div><div className="timeline-main"><b>{assessment.type === 'RESPIRATORY' ? 'Avaliação respiratória' : 'Avaliação motora'}</b><p>Queixa: {assessment.complaint}</p>{assessment.history && <p>História: {assessment.history}</p>}{assessment.goals && <p>Objetivos: {assessment.goals}</p>}{assessment.specific1 && <p>{assessment.type === 'RESPIRATORY' ? 'Padrão respiratório' : 'Movimento'}: {assessment.specific1}</p>}{assessment.specific2 && <p>{assessment.type === 'RESPIRATORY' ? 'Esforço respiratório' : 'Equilíbrio'}: {assessment.specific2}</p>}</div></div>}
-    {tab === 'evolucoes' && (evolutions.length ? evolutions.map((item) => {
-      const linked = item.eventId ? sessions.find((s) => s.id === item.eventId) : undefined;
-      return <div key={item.id} className="timeline-item"><div className="timeline-date">{formatHumanDate(item.date)}</div><div className="timeline-main"><b>Evolução · {item.professional}</b>{linked && <p>Atendimento: {formatHumanDate(extractLocalCivilDate(linked.startsAt, linked.timeZone))} · {formatTimeInterval(linked.startsAt, linked.endsAt, linked.timeZone)} · {linked.status === 'COMPLETED' ? 'Realizado' : `Status atual: ${linked.status}`}</p>}<p>Evolução: {item.text}</p></div></div>;
-    }) : <div className="empty">Nenhuma evolução registrada.</div>)}
+  return <section className="panel detail-section prontuario-conectado">
+    {tab !== 'historico_clinico' ? (
+      <>
+        <h3>{tab === 'avaliacao' ? 'Nova avaliação clínica' : 'Nova evolução'}</h3>
+        {tab === 'evolucoes' && eligibleSessions.length === 0 ? <p className="notice">Não há atendimentos realizados disponíveis para vincular uma evolução.</p> :
+          <form key={`${tab}-${type}-${revision}`} onChange={(event) => rememberDraft(event.currentTarget)} onSubmit={save}>
+            <div className="form-grid">
+              <FormField label="Data do registro" htmlFor="demo-date"><input id="demo-date" type="date" name="date" min={birthDate || undefined} max={today} defaultValue={draft?.date ?? today} required /></FormField>
+              {tab === 'avaliacao' ? <>
+                <FormField label="Modelo" htmlFor="demo-model"><select id="demo-model" value={type} onChange={(event) => { const next = event.target.value === 'RESPIRATORY' ? 'RESPIRATORY' : 'MOTOR'; drafts.set(modelKey, { value: next }); setType(next); }}><option value="MOTOR">Motor</option><option value="RESPIRATORY">Respiratório</option></select></FormField>
+                <FormField label="Queixa principal" htmlFor="demo-complaint" fullWidth><textarea id="demo-complaint" name="complaint" defaultValue={draft?.complaint ?? ''} maxLength={2000} required /></FormField>
+                <FormField label="História clínica" htmlFor="demo-history"><textarea id="demo-history" name="history" defaultValue={draft?.history ?? ''} maxLength={2000} /></FormField>
+                <FormField label="Objetivos" htmlFor="demo-goals"><textarea id="demo-goals" name="goals" defaultValue={draft?.goals ?? ''} maxLength={2000} /></FormField>
+                <FormField label={type === 'MOTOR' ? 'Movimento' : 'Padrão respiratório'} htmlFor="demo-specific1"><input id="demo-specific1" name="specific1" defaultValue={draft?.specific1 ?? ''} maxLength={2000} /></FormField>
+                <FormField label={type === 'MOTOR' ? 'Equilíbrio' : 'Esforço respiratório'} htmlFor="demo-specific2"><input id="demo-specific2" name="specific2" defaultValue={draft?.specific2 ?? ''} maxLength={2000} /></FormField>
+                <p className="form-note">Preencha ao menos um campo específico do modelo selecionado.</p>
+              </> : <>
+                <FormField label="Atendimento" htmlFor="demo-session"><select id="demo-session" name="sessionId" defaultValue={draft?.sessionId ?? initialSessionId ?? ''} required><option value="" disabled>Selecione um atendimento</option>{eligibleSessions.map((item) => <option key={item.id} value={item.id}>{formatHumanDate(extractLocalCivilDate(item.startsAt, item.timeZone))} · {formatTimeInterval(item.startsAt, item.endsAt, item.timeZone)} · Realizado</option>)}</select></FormField>
+                <FormField label="Evolução da sessão" htmlFor="demo-notes" fullWidth><textarea id="demo-notes" name="notes" defaultValue={draft?.notes ?? ''} maxLength={2000} required /></FormField>
+              </>}
+            </div>
+            <div className="inline-actions prontuario-acoes">
+              <Button type="submit" variant="primary">{tab === 'avaliacao' ? 'Salvar avaliação' : 'Salvar evolução'}</Button>
+              <Button type="button" onClick={() => { drafts.delete(draftKey); setError(''); setRevision((value) => value + 1); }}>Descartar rascunho</Button>
+            </div>
+          </form>}
+        {error && <p className="error" role="alert">{error}</p>}
+      </>
+    ) : (
+      <>
+        <h3>Histórico clínico</h3>
+        {!assessment && evolutions.length === 0 ? (
+          <div className="empty">Nenhum registro clínico.</div>
+        ) : (
+          <>
+            {assessment && <div className="timeline-item"><div className="timeline-date">{formatHumanDate(assessment.date)}</div><div className="timeline-main"><b>{assessment.type === 'RESPIRATORY' ? 'Avaliação respiratória' : 'Avaliação motora'}</b><p>Queixa: {assessment.complaint}</p>{assessment.history && <p>História: {assessment.history}</p>}{assessment.goals && <p>Objetivos: {assessment.goals}</p>}{assessment.specific1 && <p>{assessment.type === 'RESPIRATORY' ? 'Padrão respiratório' : 'Movimento'}: {assessment.specific1}</p>}{assessment.specific2 && <p>{assessment.type === 'RESPIRATORY' ? 'Esforço respiratório' : 'Equilíbrio'}: {assessment.specific2}</p>}</div></div>}
+            {evolutions.map((item) => {
+              const linked = item.eventId ? sessions.find((s) => s.id === item.eventId) : undefined;
+              return <div key={item.id} className="timeline-item"><div className="timeline-date">{formatHumanDate(item.date)}</div><div className="timeline-main"><b>Evolução · {item.professional}</b>{linked && <p>Atendimento: {formatHumanDate(extractLocalCivilDate(linked.startsAt, linked.timeZone))} · {formatTimeInterval(linked.startsAt, linked.endsAt, linked.timeZone)} · {linked.status === 'COMPLETED' ? 'Realizado' : `Status atual: ${linked.status}`}</p>}<p>Evolução: {item.text}</p></div></div>;
+            })}
+          </>
+        )}
+      </>
+    )}
   </section>;
 }

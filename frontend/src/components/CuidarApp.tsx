@@ -72,7 +72,7 @@ export function CuidarApp() {
   const [showLogin, setShowLogin] = useState(true);
   const [restoringSession, setRestoringSession] = useState(true);
   const [recordInitial, setRecordInitial] = useState<string | null>(null);
-  const [recordInitialTab, setRecordInitialTab] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>('avaliacao');
+  const [recordInitialTab, setRecordInitialTab] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes' | 'historico_clinico'>('avaliacao');
   const [initialEvolutionSessionId, setInitialEvolutionSessionId] = useState<string | null>(null);
   const [sectionActive, setSectionActive] = useState<SectionNavigation>('Agenda');
   const [menuSidebarOpen, setMenuSidebarOpen] = useState(false);

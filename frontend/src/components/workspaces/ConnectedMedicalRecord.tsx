@@ -31,7 +31,7 @@ function isNotFoundError(error: unknown): boolean {
 }
 
 export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDate, professional, initialSessionId }: {
-  token: string; patientId: string; tab: 'avaliacao' | 'evolucoes';
+  token: string; patientId: string; tab: 'avaliacao' | 'evolucoes' | 'historico_clinico';
   drafts: ClinicalDraftStore; birthDate?: string; professional?: AuthProfessional;
   initialSessionId?: string | null;
 }) {
@@ -304,136 +304,154 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
 
   return (
     <section className="panel detail-section prontuario-conectado" aria-busy={(!assessments && !assessmentError) || (!evolutions && !evolutionError)}>
-      <h3>{tab === 'avaliacao' ? 'Nova avaliação clínica' : 'Nova evolução'}</h3>
-      {tab === 'evolucoes' && <div className="filterbar"><FormField label="Atendimentos a partir de" htmlFor="clinical-from"><input id="clinical-from" type="date" value={fromDate} onChange={(e) => { setSessionPage(1); setFromDate(e.target.value); }} /></FormField><FormField label="Atendimentos até" htmlFor="clinical-to"><input id="clinical-to" type="date" value={toDate} onChange={(e) => { setSessionPage(1); setToDate(e.target.value); }} /></FormField></div>}
-      {tab === 'evolucoes' && sessionError ? <p role="alert" className="error">Não foi possível consultar atendimentos: {sessionError} <Button type="button" onClick={() => retrySessions((value) => value + 1)}>Tentar novamente atendimentos</Button></p> : tab === 'evolucoes' && !sessionResult ? <p role="status">Carregando atendimentos…</p> : (
+      {tab !== 'historico_clinico' && (
         <>
-          {tab === 'evolucoes' && !sessionResult?.items.length && !selectedSession && !draft?.sessionId ? (
-            <p className="notice">Não há atendimentos disponíveis para vincular uma evolução.</p>
-          ) : (
-            <form onSubmit={save} onChange={(event) => rememberDraft(event.currentTarget)} key={`${tab}-${type}-${rev}`}>
-              <div className="form-grid">
-                <FormField label="Data do registro" htmlFor="clinica-data">
-                  <input id="clinica-data" type="date" name="date" min={birthDate || undefined} max={today()} defaultValue={draft?.date ?? today()} required />
-                </FormField>
-                {tab === 'avaliacao' ? (
-                  <>
-                    <FormField label="Modelo" htmlFor="clinica-tipo">
-                      <select id="clinica-tipo" value={type} onChange={(e) => {
-                        const next = e.target.value === 'MOTOR' ? 'MOTOR' : 'RESPIRATORY';
-                        drafts.set(modelKey, { value: next });
-                        setType(next);
-                      }}>
-                        <option value="MOTOR">Motor</option><option value="RESPIRATORY">Respiratório</option>
-                      </select>
+          <h3>{tab === 'avaliacao' ? 'Nova avaliação clínica' : 'Nova evolução'}</h3>
+          {tab === 'evolucoes' && <div className="filterbar"><FormField label="Atendimentos a partir de" htmlFor="clinical-from"><input id="clinical-from" type="date" value={fromDate} onChange={(e) => { setSessionPage(1); setFromDate(e.target.value); }} /></FormField><FormField label="Atendimentos até" htmlFor="clinical-to"><input id="clinical-to" type="date" value={toDate} onChange={(e) => { setSessionPage(1); setToDate(e.target.value); }} /></FormField></div>}
+          {tab === 'evolucoes' && sessionError ? <p role="alert" className="error">Não foi possível consultar atendimentos: {sessionError} <Button type="button" onClick={() => retrySessions((value) => value + 1)}>Tentar novamente atendimentos</Button></p> : tab === 'evolucoes' && !sessionResult ? <p role="status">Carregando atendimentos…</p> : (
+            <>
+              {tab === 'evolucoes' && !sessionResult?.items.length && !selectedSession && !draft?.sessionId ? (
+                <p className="notice">Não há atendimentos disponíveis para vincular uma evolução.</p>
+              ) : (
+                <form onSubmit={save} onChange={(event) => rememberDraft(event.currentTarget)} key={`${tab}-${type}-${rev}`}>
+                  <div className="form-grid">
+                    <FormField label="Data do registro" htmlFor="clinica-data">
+                      <input id="clinica-data" type="date" name="date" min={birthDate || undefined} max={today()} defaultValue={draft?.date ?? today()} required />
                     </FormField>
-                    <FormField label="Queixa principal" htmlFor="clinica-queixa" fullWidth>
-                      <textarea id="clinica-queixa" name="complaint" defaultValue={draft?.complaint ?? ''} maxLength={2000} required />
-                    </FormField>
-                    <FormField label="História clínica" htmlFor="clinica-historia">
-                      <textarea id="clinica-historia" name="history" defaultValue={draft?.history ?? ''} maxLength={2000} />
-                    </FormField>
-                    <FormField label="Objetivos" htmlFor="clinica-objetivos">
-                      <textarea id="clinica-objetivos" name="goals" defaultValue={draft?.goals ?? ''} maxLength={2000} />
-                    </FormField>
-                    <FormField label="Achados clínicos (opcional)" htmlFor="clinica-achados">
-                      <textarea id="clinica-achados" name="findings" defaultValue={draft?.findings ?? ''} maxLength={2000} />
-                    </FormField>
-                    <FormField label="Limitações funcionais (opcional)" htmlFor="clinica-limitacoes">
-                      <textarea id="clinica-limitacoes" name="limitations" defaultValue={draft?.limitations ?? ''} maxLength={2000} />
-                    </FormField>
-                    <FormField label="Plano terapêutico (opcional)" htmlFor="clinica-plano" fullWidth>
-                      <textarea id="clinica-plano" name="treatmentPlan" defaultValue={draft?.treatmentPlan ?? ''} maxLength={2000} />
-                    </FormField>
-                    <FormField label={type === 'MOTOR' ? 'Movimento' : 'Padrão respiratório'} htmlFor="clinica-especifico1">
-                      <input id="clinica-especifico1" name="specific1" defaultValue={draft?.specific1 ?? ''} maxLength={2000} />
-                    </FormField>
-                    <FormField label={type === 'MOTOR' ? 'Equilíbrio' : 'Esforço respiratório'} htmlFor="clinica-especifico2">
-                      <input id="clinica-especifico2" name="specific2" defaultValue={draft?.specific2 ?? ''} maxLength={2000} />
-                    </FormField>
-                    <div className="field full">
-                      <div className="inline-actions" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                        <label>Medidas opcionais (nome, valor e unidade)</label>
-                        <Button
-                          type="button"
-                          onClick={() => setMeasurements((prev) => [...prev, { name: '', value: '', unit: '' }])}
-                        >
-                          ＋ Adicionar medida
-                        </Button>
-                      </div>
-                      {measurements.map((item, idx) => (
-                        <div key={idx} className="inline-actions" style={{ marginTop: 8 }}>
-                          <input
-                            aria-label={`Nome da medida ${idx + 1}`}
-                            placeholder="Ex.: Flexão de ombro"
-                            value={item.name}
-                            maxLength={80}
-                            onChange={(e) =>
-                              setMeasurements((prev) => prev.map((m, i) => (i === idx ? { ...m, name: e.target.value } : m)))
-                            }
-                          />
-                          <input
-                            aria-label={`Valor da medida ${idx + 1}`}
-                            placeholder="Ex.: 120"
-                            value={item.value}
-                            maxLength={40}
-                            onChange={(e) =>
-                              setMeasurements((prev) => prev.map((m, i) => (i === idx ? { ...m, value: e.target.value } : m)))
-                            }
-                          />
-                          <input
-                            aria-label={`Unidade da medida ${idx + 1}`}
-                            placeholder="Ex.: graus"
-                            value={item.unit}
-                            maxLength={30}
-                            onChange={(e) =>
-                              setMeasurements((prev) => prev.map((m, i) => (i === idx ? { ...m, unit: e.target.value } : m)))
-                            }
-                          />
-                          <Button
-                            type="button"
-                            onClick={() => setMeasurements((prev) => prev.filter((_, i) => i !== idx))}
-                          >
-                            Remover
-                          </Button>
+                    {tab === 'avaliacao' ? (
+                      <>
+                        <FormField label="Modelo" htmlFor="clinica-tipo">
+                          <select id="clinica-tipo" value={type} onChange={(e) => {
+                            const next = e.target.value === 'MOTOR' ? 'MOTOR' : 'RESPIRATORY';
+                            drafts.set(modelKey, { value: next });
+                            setType(next);
+                          }}>
+                            <option value="MOTOR">Motor</option><option value="RESPIRATORY">Respiratório</option>
+                          </select>
+                        </FormField>
+                        <FormField label="Queixa principal" htmlFor="clinica-queixa" fullWidth>
+                          <textarea id="clinica-queixa" name="complaint" defaultValue={draft?.complaint ?? ''} maxLength={2000} required />
+                        </FormField>
+                        <FormField label="História clínica" htmlFor="clinica-historia">
+                          <textarea id="clinica-historia" name="history" defaultValue={draft?.history ?? ''} maxLength={2000} />
+                        </FormField>
+                        <FormField label="Objetivos" htmlFor="clinica-objetivos">
+                          <textarea id="clinica-objetivos" name="goals" defaultValue={draft?.goals ?? ''} maxLength={2000} />
+                        </FormField>
+                        <FormField label="Achados clínicos (opcional)" htmlFor="clinica-achados">
+                          <textarea id="clinica-achados" name="findings" defaultValue={draft?.findings ?? ''} maxLength={2000} />
+                        </FormField>
+                        <FormField label="Limitações funcionais (opcional)" htmlFor="clinica-limitacoes">
+                          <textarea id="clinica-limitacoes" name="limitations" defaultValue={draft?.limitations ?? ''} maxLength={2000} />
+                        </FormField>
+                        <FormField label="Plano terapêutico (opcional)" htmlFor="clinica-plano" fullWidth>
+                          <textarea id="clinica-plano" name="treatmentPlan" defaultValue={draft?.treatmentPlan ?? ''} maxLength={2000} />
+                        </FormField>
+                        <FormField label={type === 'MOTOR' ? 'Movimento' : 'Padrão respiratório'} htmlFor="clinica-especifico1">
+                          <input id="clinica-especifico1" name="specific1" defaultValue={draft?.specific1 ?? ''} maxLength={2000} />
+                        </FormField>
+                        <FormField label={type === 'MOTOR' ? 'Equilíbrio' : 'Esforço respiratório'} htmlFor="clinica-especifico2">
+                          <input id="clinica-especifico2" name="specific2" defaultValue={draft?.specific2 ?? ''} maxLength={2000} />
+                        </FormField>
+                        <div className="field full">
+                          <div className="inline-actions" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                            <label>Medidas opcionais (nome, valor e unidade)</label>
+                            <Button
+                              type="button"
+                              onClick={() => setMeasurements((prev) => [...prev, { name: '', value: '', unit: '' }])}
+                            >
+                              ＋ Adicionar medida
+                            </Button>
+                          </div>
+                          {measurements.map((item, idx) => (
+                            <div key={idx} className="inline-actions" style={{ marginTop: 8 }}>
+                              <input
+                                aria-label={`Nome da medida ${idx + 1}`}
+                                placeholder="Ex.: Flexão de ombro"
+                                value={item.name}
+                                maxLength={80}
+                                onChange={(e) =>
+                                  setMeasurements((prev) => prev.map((m, i) => (i === idx ? { ...m, name: e.target.value } : m)))
+                                }
+                              />
+                              <input
+                                aria-label={`Valor da medida ${idx + 1}`}
+                                placeholder="Ex.: 120"
+                                value={item.value}
+                                maxLength={40}
+                                onChange={(e) =>
+                                  setMeasurements((prev) => prev.map((m, i) => (i === idx ? { ...m, value: e.target.value } : m)))
+                                }
+                              />
+                              <input
+                                aria-label={`Unidade da medida ${idx + 1}`}
+                                placeholder="Ex.: graus"
+                                value={item.unit}
+                                maxLength={30}
+                                onChange={(e) =>
+                                  setMeasurements((prev) => prev.map((m, i) => (i === idx ? { ...m, unit: e.target.value } : m)))
+                                }
+                              />
+                              <Button
+                                type="button"
+                                onClick={() => setMeasurements((prev) => prev.filter((_, i) => i !== idx))}
+                              >
+                                Remover
+                              </Button>
+                            </div>
+                          ))}
                         </div>
-                      ))}
+                        <p className="form-note">Preencha ao menos um campo específico do modelo selecionado. Campos estruturados e medidas são opcionais.</p>
+                      </>
+                    ) : (
+                      <>
+                        <FormField label="Atendimento" htmlFor="clinica-sessao">
+                          <select id="clinica-sessao" name="sessionId" required defaultValue={draft?.sessionId ?? initialSessionId ?? ''} onChange={(event) => setSelectedSession((sessionResult?.items ?? []).find((item) => item.id === event.target.value) ?? selectedSession)}>
+                            <option value="" disabled>Selecione um atendimento</option>
+                            {selectedSession && !(sessionResult?.items ?? []).some((item) => item.id === selectedSession.id) && <option value={selectedSession.id}>Selecionado: {formatHumanDate(extractLocalCivilDate(selectedSession.startsAt, selectedSession.timeZone))} · {selectedSession.professional.name}</option>}
+                            {!selectedSession && (draft?.sessionId || initialSessionId) && !(sessionResult?.items ?? []).some((item) => item.id === (draft?.sessionId || initialSessionId)) && <option value={draft?.sessionId || initialSessionId || ''}>{draft?.sessionLabel || 'Atendimento selecionado'}</option>}
+                            {(sessionResult?.items ?? []).map((s) => (
+                              <option key={s.id} value={s.id}>{formatHumanDate(extractLocalCivilDate(s.startsAt, s.timeZone))} · {formatTimeInterval(s.startsAt, s.endsAt, s.timeZone)} · {s.professional.name} · Realizado</option>
+                            ))}
+                          </select>
+                        </FormField>
+                        <FormField label="Evolução da sessão" htmlFor="clinica-notas" fullWidth>
+                          <textarea id="clinica-notas" name="notes" defaultValue={draft?.notes ?? ''} maxLength={2000} required />
+                        </FormField>
+                      </>
+                    )}
+                  </div>
+                  {tab === 'evolucoes' && (
+                    <div className="toolbar prontuario-paginacao">
+                      <Button type="button" disabled={sessionPage === 1 || saving} onClick={() => setSessionPage((page) => page - 1)}>
+                        Atendimentos anteriores
+                      </Button>
+                      <span className="prontuario-pagina">Página {sessionPage}</span>
+                      <Button type="button" disabled={!sessionResult?.hasMore || saving} onClick={() => setSessionPage((page) => page + 1)}>
+                        Mais atendimentos
+                      </Button>
                     </div>
-                    <p className="form-note">Preencha ao menos um campo específico do modelo selecionado. Campos estruturados e medidas são opcionais.</p>
-                  </>
-                ) : (
-                  <>
-                    <FormField label="Atendimento" htmlFor="clinica-sessao">
-                      <select id="clinica-sessao" name="sessionId" required defaultValue={draft?.sessionId ?? initialSessionId ?? ''} onChange={(event) => setSelectedSession((sessionResult?.items ?? []).find((item) => item.id === event.target.value) ?? selectedSession)}>
-                        <option value="" disabled>Selecione um atendimento</option>
-                        {selectedSession && !(sessionResult?.items ?? []).some((item) => item.id === selectedSession.id) && <option value={selectedSession.id}>Selecionado: {formatHumanDate(extractLocalCivilDate(selectedSession.startsAt, selectedSession.timeZone))} · {selectedSession.professional.name}</option>}
-                        {!selectedSession && (draft?.sessionId || initialSessionId) && !(sessionResult?.items ?? []).some((item) => item.id === (draft?.sessionId || initialSessionId)) && <option value={draft?.sessionId || initialSessionId || ''}>{draft?.sessionLabel || 'Atendimento selecionado'}</option>}
-                        {(sessionResult?.items ?? []).map((s) => (
-                          <option key={s.id} value={s.id}>{formatHumanDate(extractLocalCivilDate(s.startsAt, s.timeZone))} · {formatTimeInterval(s.startsAt, s.endsAt, s.timeZone)} · {s.professional.name} · Realizado</option>
-                        ))}
-                      </select>
-                    </FormField>
-                    <FormField label="Evolução da sessão" htmlFor="clinica-notas" fullWidth>
-                      <textarea id="clinica-notas" name="notes" defaultValue={draft?.notes ?? ''} maxLength={2000} required />
-                    </FormField>
-                  </>
-                )}
-              </div>
-              {tab === 'evolucoes' && <div className="toolbar"><Button type="button" disabled={sessionPage === 1 || saving} onClick={() => setSessionPage((page) => page - 1)}>Atendimentos anteriores</Button><span>Página {sessionPage}</span><Button type="button" disabled={!sessionResult?.hasMore || saving} onClick={() => setSessionPage((page) => page + 1)}>Mais atendimentos</Button></div>}
-              <Button type="submit" variant="primary" disabled={saving}>
-                {saving ? 'Salvando…' : tab === 'avaliacao' ? 'Salvar avaliação' : 'Salvar evolução'}
-              </Button>
-              <Button type="button" disabled={saving} onClick={() => { drafts.delete(draftKey); setSubmitError(''); setRevision((previous) => previous + 1); }}>Descartar rascunho</Button>
-            </form>
+                  )}
+                  <div className="inline-actions prontuario-acoes">
+                    <Button type="submit" variant="primary" disabled={saving}>
+                      {saving ? 'Salvando…' : tab === 'avaliacao' ? 'Salvar avaliação' : 'Salvar evolução'}
+                    </Button>
+                    <Button type="button" disabled={saving} onClick={() => { drafts.delete(draftKey); setSubmitError(''); setRevision((previous) => previous + 1); }}>
+                      Descartar rascunho
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </>
+          )}
+          {submitError && <p role="alert" className="error">{submitError}</p>}
+          {tab === 'avaliacao' && assessments && assessments.length >= 2 && (
+            <AssessmentComparison assessments={assessments} />
           )}
         </>
       )}
-      {submitError && <p role="alert" className="error">{submitError}</p>}
-      {tab === 'avaliacao' && assessments && assessments.length >= 2 && (
-        <AssessmentComparison assessments={assessments} />
-      )}
-      {tab !== 'evolucoes' && <>
-      <h3 className="prontuario-historico-titulo">Histórico clínico</h3>
+      {tab === 'historico_clinico' && <>
+      <h3>Histórico clínico</h3>
       {assessmentError && <p role="alert" className="error">Não foi possível carregar avaliações: {assessmentError} <Button type="button" onClick={() => retryAssessments((value) => value + 1)}>Tentar novamente avaliações</Button></p>}
       {evolutionError && <p role="alert" className="error">Não foi possível carregar evoluções: {evolutionError} <Button type="button" onClick={() => retryEvolutions((value) => value + 1)}>Tentar novamente evoluções</Button></p>}
       {((!assessments && !assessmentError) || (!evolutions && !evolutionError)) && <p role="status">Carregando histórico…</p>}
