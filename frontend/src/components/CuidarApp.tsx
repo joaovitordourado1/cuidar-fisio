@@ -31,6 +31,11 @@ import { AuthModal } from './access/AuthModal';
 import { LoginScreen } from './access/LoginScreen';
 import { getJwtRemainingMs } from '../lib/jwt';
 import { getManageableRoles, isClinicManager } from '../lib/roles';
+import {
+  readSectionFromUrl,
+  resolvePermittedSection,
+  writeSectionToUrl,
+} from '../lib/section-url';
 import { PatientsWorkspace } from './workspaces/PatientsWorkspace';
 import type { ClinicalPatient } from '../types/clinical';
 import { MedicalRecordsWorkspace } from './workspaces/MedicalRecordsWorkspace';
@@ -65,6 +70,7 @@ function initialSelectedDate() {
 
 export function CuidarApp() {
   const [showLogin, setShowLogin] = useState(true);
+  const [restoringSession, setRestoringSession] = useState(true);
   const [recordInitial, setRecordInitial] = useState<string | null>(null);
   const [recordInitialTab, setRecordInitialTab] = useState<'visao' | 'historico' | 'avaliacao' | 'evolucoes'>('avaliacao');
   const [initialEvolutionSessionId, setInitialEvolutionSessionId] = useState<string | null>(null);
@@ -159,6 +165,11 @@ export function CuidarApp() {
     return () => window.clearTimeout(timer);
   }, [messageNotice]);
 
+  useEffect(() => {
+    if (showLogin || restoringSession) return;
+    writeSectionToUrl(sectionActive);
+  }, [sectionActive, showLogin, restoringSession]);
+
   const fetchWeekFromApi = useCallback(
     async (tokenActive: string, weekDate: string, professionalFilter: string) => {
       const request = ++agendaRequest.current;
@@ -185,11 +196,13 @@ export function CuidarApp() {
     [],
   );
 
-  const loginToApi = useCallback(
-    async (username: string, password: string) => {
-      const generation = ++loginGeneration.current;
-      const loginStartedAt = Date.now();
-      const loginRes = await agendaApi.login(username, password);
+  const applyAuthenticatedSession = useCallback(
+    async (
+      loginRes: Awaited<ReturnType<typeof agendaApi.login>>,
+      generation: number,
+      loginStartedAt: number,
+      options: { silent?: boolean } = {},
+    ) => {
       const sameAccount = apiOnline && loginRes.professional.id === userCurrent.id;
       const appliedFilter =
         sameAccount && isClinicManager(loginRes.professional.role) ? professionalFilter : '';
@@ -205,7 +218,9 @@ export function CuidarApp() {
         ]);
         if (generation !== loginGeneration.current) throw new Error('Solicitação de acesso substituída.');
       } catch (error) {
-        await agendaApi.logout(loginRes.accessToken).catch(() => undefined);
+        if (!options.silent) {
+          await agendaApi.logout(loginRes.accessToken).catch(() => undefined);
+        }
         throw error;
       }
       const previousToken = activeToken.current;
@@ -232,7 +247,17 @@ export function CuidarApp() {
         setDataSelected(appliedDate);
         setLoadingAgenda(false);
         setMenuSidebarOpen(false);
-        setSectionActive('Agenda');
+        if (options.silent) {
+          const permitted = resolvePermittedSection(
+            readSectionFromUrl(),
+            loginRes.professional.role,
+          );
+          setSectionActive(permitted);
+          writeSectionToUrl(permitted);
+        } else {
+          setSectionActive('Agenda');
+          writeSectionToUrl('Agenda');
+        }
         setRecordInitial(null);
         setAssessments({});
         setEvolutions([]);
@@ -252,7 +277,9 @@ export function CuidarApp() {
       if (!needsWeekRefresh) setRefreshWarning(null);
       setProfessionals(professionalsResponse.items);
       setShowLogin(false);
-      showToast(`Conectada como ${loginRes.professional.name}.`);
+      if (!options.silent) {
+        showToast(`Conectada como ${loginRes.professional.name}.`);
+      }
       if (needsWeekRefresh) {
         void fetchWeekFromApi(loginRes.accessToken, selectedDate, selectedFilter).catch(() => {
           if (activeToken.current === loginRes.accessToken) showToast('Não foi possível consultar a semana na API.');
@@ -261,6 +288,33 @@ export function CuidarApp() {
     },
     [apiOnline, userCurrent.id, professionalFilter, dataSelected, sectionActive, showToast, fetchWeekFromApi],
   );
+
+  const loginToApi = useCallback(
+    async (username: string, password: string) => {
+      const generation = ++loginGeneration.current;
+      const loginStartedAt = Date.now();
+      const loginRes = await agendaApi.login(username, password);
+      await applyAuthenticatedSession(loginRes, generation, loginStartedAt);
+    },
+    [applyAuthenticatedSession],
+  );
+
+  const initialRestoreStarted = useRef(false);
+  useEffect(() => {
+    if (initialRestoreStarted.current) return;
+    initialRestoreStarted.current = true;
+    const generation = ++loginGeneration.current;
+    const startedAt = Date.now();
+    agendaApi
+      .restoreSession()
+      .then((sessionRes) =>
+        applyAuthenticatedSession(sessionRes, generation, startedAt, { silent: true }),
+      )
+      .catch(() => undefined)
+      .finally(() => {
+        setRestoringSession(false);
+      });
+  }, [applyAuthenticatedSession]);
 
   const changeDataSelected = async (nextDate: string) => {
     selectedDateRef.current = nextDate;
@@ -430,6 +484,7 @@ export function CuidarApp() {
     setLoadingAgenda(false);
     setMenuSidebarOpen(false);
     setSectionActive('Agenda');
+    writeSectionToUrl('Agenda');
   };
 
   const reloadData = async () => {
@@ -479,6 +534,26 @@ export function CuidarApp() {
   }, [token]);
 
   if (showLogin) {
+    if (restoringSession) {
+      return (
+        <main className="login-page login-screen">
+          <section className="panel login-card login-panel" style={{ textAlign: 'center' }}>
+            <div className="brand login-brand">
+              <span className="brandmark">✳</span>
+              <span>
+                <b>
+                  cuidar<span className="branddot">.</span>
+                </b>
+                <small>GESTÃO EM FISIOTERAPIA</small>
+              </span>
+            </div>
+            <p role="status" style={{ margin: '12px 0 0' }}>
+              Verificando sessão ativa…
+            </p>
+          </section>
+        </main>
+      );
+    }
     return <LoginScreen onLogin={loginToApi} onDemo={() => { resetDemo(); setShowLogin(false); }} />;
   }
 
@@ -491,7 +566,10 @@ export function CuidarApp() {
       <AppShell
         key={apiOnline ? userCurrent.id : 'demonstracao'}
         sectionActive={sectionActive}
-        onSelectSection={(section) => { setRecordInitial(null); setSectionActive(section); }}
+        onSelectSection={(section) => {
+          setRecordInitial(null);
+          setSectionActive(section);
+        }}
         nameUser={userCurrent.name}
         roleUser={userCurrent.role}
         labelConnection={apiOnline ? 'CONECTADO À API' : 'MODO DEMONSTRAÇÃO'}

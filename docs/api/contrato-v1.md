@@ -37,9 +37,10 @@ As rotas devolvem erros em `application/json` na mesma estrutura, sem dados sens
 | Método e rota | Finalidade | Resposta de sucesso |
 | --- | --- | --- |
 | `GET /health` | API e conexão com banco; pública; **já implementada** | `200 {"status":"ok","database":"ok"}`; falha `503 SERVICE_UNAVAILABLE` |
-| `POST /auth/login` | Iniciar acesso; pública | `200`, conforme seção de autenticação |
+| `POST /auth/login` | Iniciar acesso; pública (retorna JWT e define cookie `HttpOnly` `cuidar_session`) | `200`, conforme seção de autenticação |
+| `GET /auth/session` | Restaurar a sessão JWT ativa a partir do cookie `HttpOnly` ao recarregar a página (`Cache-Control: no-store`); pública | `200` com o mesmo formato do login; `401` se ausente/expirada |
 | `GET /auth/me` | Identificar profissional autenticada pelo JWT | `200 {"id":"<uuid>","name":"Profissional Demo","username":"admin","role":"ADMIN"}` |
-| `POST /auth/logout` | Encerrar a sessão atual | `204`, sem corpo |
+| `POST /auth/logout` | Encerrar a sessão atual e limpar o cookie `HttpOnly` | `204`, sem corpo |
 | `GET /users` | Listar contas gerenciáveis (`ADMIN` vê todos os papéis; `USER` vê apenas `PARTNER`; `PARTNER` recebe `403`); **já implementada** | `200 {"items":[<usuário>],"allowedRolesToCreate":["PARTNER"]}` |
 | `POST /users` | Criar conta de usuário (`ADMIN` cria `ADMIN`/`USER`/`PARTNER`; `USER` cria apenas `PARTNER`); **já implementada** | corpo `{"name":"...","username":"...","password":"...","role":"PARTNER"}`; `201 <usuário>` |
 | `PATCH /users/{userId}/status` | Ativar ou desativar conta gerenciável (desativar revoga JWTs ativos imediatamente); **já implementada** | corpo `{"active":false}`; `200 <usuário>` |
