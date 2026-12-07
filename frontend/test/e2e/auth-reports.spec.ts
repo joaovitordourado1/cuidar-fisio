@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('relatório da conta anterior não aparece após troca e falha de consulta', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Nome de usuário').fill('admin-e2e');
+  await page.getByLabel('Nome de usuário').fill('user-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   const loginResponse = page.waitForResponse((response) => response.url().endsWith('/auth/login'));
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();

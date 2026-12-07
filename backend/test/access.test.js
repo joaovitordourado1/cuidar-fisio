@@ -54,7 +54,7 @@ test('validação de nome de usuário e configuração JWT (padrão de mercado)'
   });
 
   await t.test('aplica hierarquia RBAC de 3 papéis (ADMIN, USER, PARTNER)', () => {
-    assert.equal(isClinicManagerRole('ADMIN'), true);
+    assert.equal(isClinicManagerRole('ADMIN'), false);
     assert.equal(isClinicManagerRole('USER'), true);
     assert.equal(isClinicManagerRole('PARTNER'), false);
 

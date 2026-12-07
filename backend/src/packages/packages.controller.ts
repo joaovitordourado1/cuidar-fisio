@@ -15,7 +15,7 @@ import { Roles } from '../access/access.decorators';
 import { AuthenticatedRequest } from '../access/access.types';
 import { PackagesService } from './packages.service';
 
-@Roles(Role.ADMIN, Role.USER, Role.PARTNER)
+@Roles(Role.USER, Role.PARTNER)
 @ApiTags('Pacotes')
 @ApiBearerAuth()
 @Controller('packages')
@@ -39,7 +39,7 @@ export class PackagesController {
     return this.packages.getPackage(request.user, packageId);
   }
 
-  @Roles(Role.ADMIN, Role.USER)
+  @Roles(Role.USER)
   @ApiOperation({
     summary: 'Criar pacote de sessões para um paciente (PRIVATE ou HEALTH_PLAN, sem dados financeiros)',
   })

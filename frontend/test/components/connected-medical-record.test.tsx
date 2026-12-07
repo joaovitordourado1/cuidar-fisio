@@ -31,6 +31,7 @@ it('pagina atendimentos mantendo a seleção e o texto do rascunho', async () =>
   const second = { ...visit, id: 'second', professional: { id: 'p2', name: 'Outra Profissional' } };
   vi.spyOn(clinicalApi, 'listEvolutionSessions').mockImplementation(async (_token, _id, query) => query?.page === 2 ? { items: [second], hasMore: false } : { items: [visit], hasMore: true });
   render(<ConnectedMedicalRecord token="token-ficticio" patientId="patient" tab="evolucoes" drafts={new Map()} />);
+  expect(screen.queryByText('Histórico clínico')).not.toBeInTheDocument();
   const select = await screen.findByLabelText('Atendimento', { exact: true });
   await user.selectOptions(select, 'session');
   await user.type(screen.getByLabelText('Evolução da sessão'), 'Rascunho fictício');
@@ -127,7 +128,7 @@ it('indica divergência de status com justificativa preservando a evolução e p
   vi.spyOn(clinicalApi, 'loadEvolutions').mockResolvedValue([divergent]);
   vi.spyOn(clinicalApi, 'listEvolutionSessions').mockResolvedValue({ items: [visit], hasMore: false });
 
-  render(
+  const { rerender } = render(
     <ConnectedMedicalRecord
       token="token-ficticio"
       patientId="patient"
@@ -137,9 +138,11 @@ it('indica divergência de status com justificativa preservando a evolução e p
     />,
   );
 
+  expect(await screen.findByLabelText('Atendimento', { exact: true })).toHaveValue('session');
+  expect(screen.queryByText('Histórico clínico')).not.toBeInTheDocument();
+  rerender(<ConnectedMedicalRecord token="token-ficticio" patientId="patient" tab="avaliacao" drafts={new Map()} />);
   expect(await screen.findByText(/Divergência de status: atendimento alterado para CANCELLED · Justificativa: Correção administrativa\. Evolução clínica preservada\./)).toBeInTheDocument();
   expect(screen.getByText(/Evolução: Registro fictício/)).toBeInTheDocument();
-  expect(await screen.findByLabelText('Atendimento', { exact: true })).toHaveValue('session');
 });
 
 it('exibe aviso unificado e amigável quando o prontuário retorna 404 para parceiro sem vínculo', async () => {

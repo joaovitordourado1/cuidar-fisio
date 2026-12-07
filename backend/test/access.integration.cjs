@@ -201,19 +201,18 @@ test('autenticação por nome de usuário e senha com token JWT e permissões', 
       assert.equal((await call('/private-without-policy', { token: partnerToken })).status, 403);
     });
 
-    await t.test('parceira é bloqueada no financeiro; administradora chega ao recurso', async () => {
+    await t.test('parceira e administrador são bloqueados no financeiro', async () => {
       const denied = await call('/finance', { token: partnerToken });
       assert.equal(denied.status, 403);
       assert.deepEqual(denied.data, {
         error: { code: 'FORBIDDEN', message: 'Acesso negado.', details: [] },
       });
       const admin = await call('/finance', { token: adminToken });
-      assert.equal(admin.status, 200);
-      assert.ok(admin.data.competence && admin.data.cash);
+      assert.equal(admin.status, 403);
     });
 
     await t.test('troca de perfil e desativação passam a valer na requisição seguinte', async () => {
-      await prisma.professional.update({ where: { id: ids[1] }, data: { role: 'ADMIN' } });
+      await prisma.professional.update({ where: { id: ids[1] }, data: { role: 'USER' } });
       assert.equal((await call('/finance', { token: partnerToken })).status, 200);
       await prisma.professional.update({ where: { id: ids[1] }, data: { role: 'PARTNER' } });
       await prisma.account.update({ where: { professionalId: ids[1] }, data: { active: false } });

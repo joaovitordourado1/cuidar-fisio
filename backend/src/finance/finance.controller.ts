@@ -5,7 +5,7 @@ import { Roles } from '../access/access.decorators';
 import { AuthenticatedRequest } from '../access/access.types';
 import { FinanceService } from './finance.service';
 
-@Roles(Role.ADMIN, Role.USER)
+@Roles(Role.USER)
 @ApiTags('Financeiro')
 @ApiBearerAuth()
 @Controller('finance')

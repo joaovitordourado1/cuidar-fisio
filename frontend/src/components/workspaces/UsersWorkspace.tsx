@@ -208,6 +208,7 @@ export function UsersWorkspace({
                     label={item.active ? 'Ativo' : 'Inativo'}
                     tone={item.active ? 'blue' : 'red'}
                   />
+                  {userRole !== 'ADMIN' && <>
                   <Button
                     disabled={togglingId === item.id}
                     onClick={() => openEditModal(item)}
@@ -233,6 +234,7 @@ export function UsersWorkspace({
                         ? 'Desativar'
                         : 'Reativar'}
                   </Button>
+                  </>}
                 </div>
               );
             })}

@@ -23,6 +23,8 @@ describe('section-url', () => {
     expect(resolvePermittedSection('Pacientes', 'PARTNER')).toBe('Pacientes');
     expect(resolvePermittedSection('Financeiro', 'USER')).toBe('Financeiro');
     expect(resolvePermittedSection('Usuários', 'ADMIN')).toBe('Usuários');
+    expect(resolvePermittedSection('Agenda', 'ADMIN')).toBe('Usuários');
+    expect(resolvePermittedSection('Prontuários', 'ADMIN')).toBe('Usuários');
   });
 
   it('atualiza ?secao na URL e remove o parâmetro quando volta para Agenda', () => {

@@ -19,7 +19,7 @@ export function DemoMedicalRecord({ patientId, tab, drafts, sessions, profession
   const [revision, setRevision] = useState(0);
   const draftKey = clinicalDraftKey(patientId, `demo-${professional.id}-${tab}`, tab === 'avaliacao' ? type : '');
   const draft = drafts.get(draftKey);
-  const eligibleSessions = sessions.filter((item) => item.patientId === patientId && item.status === 'COMPLETED' && (professional.role === 'ADMIN' || item.professionalId === professional.id));
+  const eligibleSessions = sessions.filter((item) => item.patientId === patientId && item.status === 'COMPLETED' && (professional.role === 'USER' || item.professionalId === professional.id));
   const today = extractLocalCivilDate(new Date().toISOString());
 
   function rememberDraft(form: HTMLFormElement) {

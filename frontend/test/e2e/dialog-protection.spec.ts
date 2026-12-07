@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 async function login(page: Page) {
   await page.goto('/');
-  await page.getByLabel('Nome de usuário').fill('admin-e2e');
+  await page.getByLabel('Nome de usuário').fill('user-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sair', exact: true })).toBeVisible();
@@ -118,7 +118,7 @@ test('um diálogo oculto não impede a reautenticação após expiração durant
   await page.getByRole('button', { name: 'Salvar paciente' }).click();
   await expect(page.getByText('Sua sessão expirou. Entre novamente para continuar.')).toBeVisible();
   await page.unroute('**/api/v1/patients');
-  await page.getByLabel('Nome de usuário').fill('admin-e2e');
+  await page.getByLabel('Nome de usuário').fill('user-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Novo paciente' })).toBeVisible();

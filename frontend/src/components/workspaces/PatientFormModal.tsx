@@ -6,6 +6,26 @@ import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 import { ModalDialog } from '../ui/ModalDialog';
 
+function formatCpf(value: string): string {
+  const digits = value.replace(/\D/g, '');
+  if (digits.length > 11) return value;
+  return digits.replace(/^(\d{3})(\d)/, '$1.$2')
+    .replace(/^(\d{3}\.\d{3})(\d)/, '$1.$2')
+    .replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/, '$1-$2');
+}
+
+function formatPhone(value: string): string {
+  const digits = value.replace(/\D/g, '');
+  if (digits.length > 11) return value;
+  if (digits.length <= 2) return digits ? `(${digits}` : '';
+  const ddd = digits.slice(0, 2);
+  const number = digits.slice(2);
+  const prefixLength = number.length > 8 ? 5 : 4;
+  const prefix = number.slice(0, prefixLength);
+  const suffix = number.slice(prefixLength);
+  return `(${ddd}) ${prefix}${suffix ? `-${suffix}` : ''}`;
+}
+
 export function PatientFormModal({
   initial: initial,
   onClose: onClose,
@@ -111,12 +131,15 @@ export function PatientFormModal({
           {fieldError('birthDate')}
         </FormField>
         <FormField label="CPF" htmlFor="patient-cpf" required={connected}>
-          <input id="patient-cpf" inputMode="numeric" required={connected} aria-invalid={Boolean(fieldErrors.cpf) || undefined} aria-describedby={describedBy('cpf', 'patient-cpf-hint')} value={cpf} onChange={(e) => setCpf(e.target.value)} />
+          <input id="patient-cpf" inputMode="numeric" required={connected} aria-invalid={Boolean(fieldErrors.cpf) || undefined} aria-describedby={describedBy('cpf', 'patient-cpf-hint')} value={formatCpf(cpf)} onChange={(e) => setCpf(e.target.value.replace(/\D/g, '').slice(0, 11))} />
           <small id="patient-cpf-hint">11 dígitos, com ou sem pontuação.</small>
           {fieldError('cpf')}
         </FormField>
         <FormField label="Telefone" htmlFor="patient-phone" required={connected}>
-          <input id="patient-phone" type="tel" autoComplete="tel" required={connected} aria-invalid={Boolean(fieldErrors.phone) || undefined} aria-describedby={describedBy('phone', 'patient-phone-hint')} value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <input id="patient-phone" type="tel" autoComplete="tel" required={connected} aria-invalid={Boolean(fieldErrors.phone) || undefined} aria-describedby={describedBy('phone', 'patient-phone-hint')} value={formatPhone(phone)} onChange={(e) => {
+            const digits = e.target.value.replace(/\D/g, '');
+            setPhone((digits.length === 13 && digits.startsWith('55') ? digits.slice(2) : digits).slice(0, 11));
+          }} />
           <small id="patient-phone-hint">Informe telefone brasileiro com DDD.</small>
           {fieldError('phone')}
         </FormField>

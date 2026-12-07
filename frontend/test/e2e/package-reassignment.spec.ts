@@ -25,7 +25,7 @@ test('demonstração atualiza saldo e registra correção de pacote', async ({ p
 
 test('conta conectada corrige pacote de sessão encerrada com histórico', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Nome de usuário').fill('admin-e2e');
+  await page.getByLabel('Nome de usuário').fill('user-e2e');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaE2EFicticia123!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.getByRole('button', { name: /Pacientes/ }).click();

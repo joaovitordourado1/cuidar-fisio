@@ -8,7 +8,8 @@ const prisma = new PrismaClient();
 async function main() {
   const passwordHash = await argon2.hash('SenhaE2EFicticia123!');
   for (const [id, name, role, username, email] of [
-    ['11111111-1111-4111-8111-111111111111', 'Admin E2E', 'ADMIN', 'admin-e2e', 'admin-e2e@example.test'],
+    ['11111111-1111-4111-8111-111111111111', 'Responsável E2E', 'USER', 'user-e2e', 'user-e2e@example.test'],
+    ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Admin E2E', 'ADMIN', 'admin-e2e', 'admin-e2e@example.test'],
     ['22222222-2222-4222-8222-222222222222', 'Parceira E2E', 'PARTNER', 'partner-e2e', 'partner-e2e@example.test'],
   ]) {
     await prisma.professional.create({

@@ -55,7 +55,7 @@ test('recorrência semanal (US05–US06): criação de 1 a 3 meses, preservaçã
   try {
     await prisma.professional.createMany({
       data: [
-        { id: adminId, name: 'Paula Administradora', role: 'ADMIN' },
+        { id: adminId, name: 'Paula Administradora', role: 'USER' },
         { id: idPartner, name: 'Beatriz Parceira', role: 'PARTNER' },
       ],
     });

@@ -172,7 +172,7 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
     }
   }
 
-  const canAmend = (authorId: string) => !professional || professional.role === 'ADMIN' || professional.id === authorId;
+  const canAmend = (authorId: string) => !professional || professional.role === 'USER' || professional.id === authorId;
 
   async function saveAmendment(
     event: FormEvent<HTMLFormElement>,
@@ -432,6 +432,7 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
       {tab === 'avaliacao' && assessments && assessments.length >= 2 && (
         <AssessmentComparison assessments={assessments} />
       )}
+      {tab !== 'evolucoes' && <>
       <h3 className="prontuario-historico-titulo">Histórico clínico</h3>
       {assessmentError && <p role="alert" className="error">Não foi possível carregar avaliações: {assessmentError} <Button type="button" onClick={() => retryAssessments((value) => value + 1)}>Tentar novamente avaliações</Button></p>}
       {evolutionError && <p role="alert" className="error">Não foi possível carregar evoluções: {evolutionError} <Button type="button" onClick={() => retryEvolutions((value) => value + 1)}>Tentar novamente evoluções</Button></p>}
@@ -560,6 +561,7 @@ export function ConnectedMedicalRecord({ token, patientId, tab, drafts, birthDat
           </div>
         </article>
       ))}
+      </>}
       {notice && <p role="status">{notice}</p>}
     </section>
   );

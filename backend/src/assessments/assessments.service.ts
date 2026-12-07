@@ -176,7 +176,7 @@ export class AssessmentsService {
           include: { revisions: { select: { version: true } } },
         });
         if (!existing) return notFound();
-        if (user.role !== Role.ADMIN && existing.authorId !== user.professionalId) {
+        if (user.role !== Role.USER && existing.authorId !== user.professionalId) {
           throw new ForbiddenException({ error: { code: 'FORBIDDEN', message: 'Somente a autora ou a administradora pode retificar esta avaliação.', details: [] } });
         }
         const data = validateAssessmentAmendment(body, existing.type);
@@ -362,7 +362,7 @@ export class AssessmentsService {
           include: { revisions: { select: { version: true } } },
         });
         if (!existing) return notFound();
-        if (user.role !== Role.ADMIN && existing.authorId !== user.professionalId) {
+        if (user.role !== Role.USER && existing.authorId !== user.professionalId) {
           throw new ForbiddenException({ error: { code: 'FORBIDDEN', message: 'Somente a autora ou a administradora pode retificar esta evolução.', details: [] } });
         }
         const data = validateEvolutionAmendment(body);

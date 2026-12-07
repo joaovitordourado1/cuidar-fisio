@@ -66,7 +66,7 @@ test('pacientes persistem e só são acessíveis aos perfis permitidos', async (
   try {
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
     await prisma.professional.createMany({ data: [
-      { id: ids[0], name: 'Administradora Fictícia', role: 'ADMIN' },
+      { id: ids[0], name: 'Administradora Fictícia', role: 'USER' },
       { id: ids[1], name: 'Parceira Fictícia', role: 'PARTNER' },
     ] });
     await prisma.account.createMany({ data: [

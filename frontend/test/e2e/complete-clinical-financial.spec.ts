@@ -9,7 +9,7 @@ async function loginAs(page: Page, username: string) {
 }
 
 test('jornada financeira manual completa (título, liquidação parcial, estorno auditado) e isolamento por perfil', async ({ page }) => {
-  await loginAs(page, 'admin-e2e');
+  await loginAs(page, 'user-e2e');
   await page.getByRole('button', { name: /Financeiro/ }).click();
   await expect(page.getByText(/Valores operacionais reais/)).toBeVisible();
 
