@@ -4,6 +4,7 @@ import {
   Role as Role,
   SessionStatus as StateAppointment,
 } from '@prisma/client';
+import { requireClinicId } from '../access/roles.policy';
 import { CurrentUser } from '../agenda/agenda.types';
 import { extractLocalTimeParts } from '../agenda/agenda.validation';
 import { PrismaService } from '../prisma/prisma.service';
@@ -124,6 +125,7 @@ export class OperationalReportsService {
     limit: number;
     hasMore: boolean;
   }> {
+    const clinicId = requireClinicId(user);
     if (!hasUuidFormat(patientId)) {
       throw this.patientNotFound();
     }
@@ -136,6 +138,7 @@ export class OperationalReportsService {
     const patient = await this.prisma.patient.findFirst({
       where: {
         id: patientId,
+        clinicId,
         ...(user.role === Role.PARTNER
           ? {
               sessions: {
@@ -220,6 +223,7 @@ export class OperationalReportsService {
     limit: number;
     hasMore: boolean;
   }> {
+    const clinicId = requireClinicId(user);
     if (!hasUuidFormat(patientId)) {
       throw this.patientNotFound();
     }
@@ -232,6 +236,7 @@ export class OperationalReportsService {
     const patient = await this.prisma.patient.findFirst({
       where: {
         id: patientId,
+        clinicId,
         ...(user.role === Role.PARTNER
           ? {
               sessions: {
@@ -341,12 +346,15 @@ export class OperationalReportsService {
     ) {
       throw this.accessDenied();
     }
+    const clinicId = requireClinicId(user);
     const effectiveProfessionalId =
       user.role === Role.PARTNER ? user.professionalId : requestedProfessionalId ?? null;
 
     const where: Prisma.SessionWhereInput = {
       status: StateAppointment.COMPLETED,
       evolutions: { none: {} },
+      patient: { clinicId },
+      professional: { clinicId },
       ...(effectiveProfessionalId ? { professionalId: effectiveProfessionalId } : {}),
       ...(fromInstant || toInstant
         ? {
@@ -413,11 +421,14 @@ export class OperationalReportsService {
       throw this.accessDenied();
     }
 
+    const clinicId = requireClinicId(user);
     const effectiveProfessionalId =
       user.role === Role.PARTNER ? user.professionalId : professionalId ?? null;
 
     const weekSessions = await this.prisma.session.findMany({
       where: {
+        patient: { clinicId },
+        professional: { clinicId },
         ...(effectiveProfessionalId ? { professionalId: effectiveProfessionalId } : {}),
         startsAt: { lt: to },
         endsAt: { gt: from },
@@ -515,12 +526,15 @@ export class OperationalReportsService {
       throw this.accessDenied();
     }
 
+    const clinicId = requireClinicId(user);
     const effectiveProfessionalId =
       user.role === Role.PARTNER ? user.professionalId : professionalId ?? null;
 
     const grouping = await this.prisma.session.groupBy({
       by: ['status'],
       where: {
+        patient: { clinicId },
+        professional: { clinicId },
         ...(effectiveProfessionalId ? { professionalId: effectiveProfessionalId } : {}),
         startsAt: { lt: to },
         endsAt: { gt: from },

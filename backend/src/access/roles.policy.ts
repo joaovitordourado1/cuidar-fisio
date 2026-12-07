@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { Role } from '@prisma/client';
 
 export const ALL_ROLES: Role[] = [Role.ADMIN, Role.USER, Role.PARTNER];
@@ -8,6 +9,19 @@ export const CLINIC_MANAGER_ROLES: Role[] = [Role.USER];
  */
 export function isClinicManagerRole(role: Role): boolean {
   return role === Role.USER;
+}
+
+/**
+ * Extrai e valida o identificador da clínica (tenant) do usuário autenticado.
+ * Apenas papéis operacionais de clínica (USER e PARTNER) possuem clinicId.
+ */
+export function requireClinicId(user: { clinicId: string | null }): string {
+  if (!user.clinicId) {
+    throw new ForbiddenException({
+      error: { code: 'FORBIDDEN', message: 'Acesso negado.', details: [] },
+    });
+  }
+  return user.clinicId;
 }
 
 /**

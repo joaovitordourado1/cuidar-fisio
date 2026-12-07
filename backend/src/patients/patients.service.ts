@@ -1,8 +1,12 @@
 import { hasUuidFormat, positiveInteger } from '../validation/fields';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { AuthenticatedRequest } from '../access/access.types';
+import { requireClinicId } from '../access/roles.policy';
 import { PrismaService } from '../prisma/prisma.service';
 import { parsePatientBody, validatePatient } from './patient.validation';
+
+type User = AuthenticatedRequest['user'];
 
 const patientSelect = { id: true, name: true, birthDate: true, cpf: true, phone: true, address: true, guardian: true } satisfies Prisma.PatientSelect;
 type PatientRecord = Prisma.PatientGetPayload<{ select: typeof patientSelect }>;
@@ -28,14 +32,14 @@ function pagination(value: unknown, fallback: number, max: number, field: string
 export class PatientsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: Record<string, unknown>) {
+  async list(user: User, query: Record<string, unknown>) {
     if (Object.keys(query).some((key) => !['page', 'limit'].includes(key))) {
       throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Parâmetro inválido.', details: [] } });
     }
-    return this.findPatients(query, true);
+    return this.findPatients(user, query, true);
   }
 
-  async find(body: unknown) {
+  async find(user: User, body: unknown) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Dados de busca inválidos.', details: [] } });
     }
@@ -43,10 +47,11 @@ export class PatientsService {
     if (typeof query.q !== 'string' || !query.q.trim()) {
       throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Informe um nome para a busca.', details: [] } });
     }
-    return this.findPatients(query, false);
+    return this.findPatients(user, query, false);
   }
 
-  private async findPatients(query: Record<string, unknown>, includeGuardian: boolean) {
+  private async findPatients(user: User, query: Record<string, unknown>, includeGuardian: boolean) {
+    const clinicId = requireClinicId(user);
     if (Object.keys(query).some((key) => !['q', 'page', 'limit'].includes(key)) ||
         (query.q !== undefined && (typeof query.q !== 'string' || query.q.length > 100 || /[\x00-\x1f\x7f]/.test(query.q)))) {
       throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Parâmetro de busca inválido.', details: [] } });
@@ -56,31 +61,34 @@ export class PatientsService {
     const page = pagination(query.page, 1, 10000, 'page');
     const limit = pagination(query.limit, 20, 50, 'limit');
     const found = await this.prisma.patient.findMany({
-      where: q ? { name: { contains: q, mode: 'insensitive' } } : undefined,
+      where: { clinicId, ...(q ? { name: { contains: q, mode: 'insensitive' } } : {}) },
       select: { id: true, name: true, guardian: includeGuardian }, orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: (page - 1) * limit, take: limit + 1,
     });
     return { items: found.slice(0, limit), page, limit: limit, hasMore: found.length > limit };
   }
 
-  async get(id: string) {
+  async get(user: User, id: string) {
+    const clinicId = requireClinicId(user);
     validateId(id);
-    const patient = await this.prisma.patient.findUnique({ where: { id }, select: patientSelect });
+    const patient = await this.prisma.patient.findFirst({ where: { id, clinicId }, select: patientSelect });
     if (!patient) return notFound();
     return present(patient);
   }
 
-  async create(body: unknown) {
+  async create(user: User, body: unknown) {
+    const clinicId = requireClinicId(user);
     const data = validatePatient(parsePatientBody(body, false));
-    try { return present(await this.prisma.patient.create({ data: data, select: patientSelect })); }
+    try { return present(await this.prisma.patient.create({ data: { ...data, clinicId }, select: patientSelect })); }
     catch (error) { return this.handleErrorDatabase(error); }
   }
 
-  async update(id: string, body: unknown) {
+  async update(user: User, id: string, body: unknown) {
+    const clinicId = requireClinicId(user);
     validateId(id);
     const changes = parsePatientBody(body, true);
     try {
       const result = await this.prisma.$transaction(async (tx) => {
-        const previous = await tx.patient.findUnique({ where: { id }, select: patientSelect });
+        const previous = await tx.patient.findFirst({ where: { id, clinicId }, select: patientSelect });
         if (!previous) return notFound();
         const current = present(previous);
         const data = validatePatient({ ...current, ...changes });

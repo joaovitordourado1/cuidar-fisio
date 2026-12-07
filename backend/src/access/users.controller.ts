@@ -36,6 +36,12 @@ export class UsersController {
         password: { type: 'string', example: 'SenhaForte123!' },
         role: { type: 'string', enum: ['ADMIN', 'USER', 'PARTNER'], example: 'PARTNER' },
         email: { type: 'string', example: 'ana@example.test', nullable: true },
+        clinicId: {
+          type: 'string',
+          format: 'uuid',
+          description: 'Obrigatório quando ADMIN cria um PARTNER (professionalId da clínica USER).',
+          nullable: true,
+        },
       },
     },
   })

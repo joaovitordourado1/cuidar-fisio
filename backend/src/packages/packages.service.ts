@@ -9,6 +9,7 @@ import {
   Session as Appointment,
   SessionStatus as StateAppointment,
 } from '@prisma/client';
+import { requireClinicId } from '../access/roles.policy';
 import { CurrentUser } from '../agenda/agenda.types';
 import { validationError, isValidUuid } from '../agenda/agenda.validation';
 import { PrismaService } from '../prisma/prisma.service';
@@ -49,6 +50,7 @@ export class PackagesService {
   constructor(private readonly prisma: PrismaService) {}
 
   async listPackages(user: CurrentUser, rawQuery: unknown): Promise<{ items: SerializedPackage[] }> {
+    const clinicId = requireClinicId(user);
     const query =
       rawQuery && typeof rawQuery === 'object' && !Array.isArray(rawQuery)
         ? (rawQuery as Record<string, unknown>)
@@ -65,30 +67,33 @@ export class PackagesService {
     }
 
     if (user.role === Role.PARTNER && patientId) {
-      const hasRelationship = await this.partnerHasRelationshipWithPatient(user.professionalId, patientId);
+      const hasRelationship = await this.partnerHasRelationshipWithPatient(
+        clinicId,
+        user.professionalId,
+        patientId,
+      );
       if (!hasRelationship) {
         return { items: [] };
       }
     }
 
-    const partnerFilter: Prisma.PackageWhereInput =
+    const patientFilter: Prisma.PatientWhereInput =
       user.role === Role.PARTNER
         ? {
-            patient: {
-              sessions: {
-                some: {
-                  professionalId: user.professionalId,
-                  status: { not: StateAppointment.CANCELLED },
-                },
+            clinicId,
+            sessions: {
+              some: {
+                professionalId: user.professionalId,
+                status: { not: StateAppointment.CANCELLED },
               },
             },
           }
-        : {};
+        : { clinicId };
 
     const packages = await this.prisma.package.findMany({
       where: {
         ...(patientId ? { patientId: patientId } : {}),
-        ...partnerFilter,
+        patient: patientFilter,
       },
       include: {
         consumptions: {
@@ -107,6 +112,7 @@ export class PackagesService {
   }
 
   async getPackage(user: CurrentUser, packageId: string): Promise<SerializedPackage> {
+    const clinicId = requireClinicId(user);
     if (!isValidUuid(packageId)) {
       throw validationError('Dados inválidos.', [
         { field: 'packageId', message: 'Identificador de pacote inválido.' },
@@ -116,6 +122,7 @@ export class PackagesService {
     const packageRecord = await this.prisma.package.findUnique({
       where: { id: packageId },
       include: {
+        patient: { select: { clinicId: true } },
         consumptions: {
           include: {
             session: { select: { id: true, status: true, startsAt: true, endsAt: true } },
@@ -125,12 +132,13 @@ export class PackagesService {
       },
     });
 
-    if (!packageRecord) {
+    if (!packageRecord || packageRecord.patient.clinicId !== clinicId) {
       throw this.notFound();
     }
 
     if (user.role === Role.PARTNER) {
       const hasRelationship = await this.partnerHasRelationshipWithPatient(
+        clinicId,
         user.professionalId,
         packageRecord.patientId,
       );
@@ -143,15 +151,16 @@ export class PackagesService {
   }
 
   async createPackage(user: CurrentUser, input: unknown): Promise<SerializedPackage> {
-    if (user.role !== Role.ADMIN && user.role !== Role.USER) {
+    if (user.role !== Role.USER) {
       throw new ForbiddenException({
         error: { code: 'FORBIDDEN', message: 'Acesso negado.', details: [] },
       });
     }
+    const clinicId = requireClinicId(user);
 
     const validated = validatePackageCreation(input);
-    const patient = await this.prisma.patient.findUnique({
-      where: { id: validated.patientId },
+    const patient = await this.prisma.patient.findFirst({
+      where: { id: validated.patientId, clinicId },
     });
     if (!patient) {
       throw validationError('Dados inválidos.', [
@@ -245,6 +254,7 @@ export class PackagesService {
   }
 
   private async partnerHasRelationshipWithPatient(
+    clinicId: string,
     professionalId: string,
     patientId: string,
   ): Promise<boolean> {
@@ -252,6 +262,7 @@ export class PackagesService {
       where: {
         professionalId: professionalId,
         patientId: patientId,
+        patient: { clinicId },
         status: { not: StateAppointment.CANCELLED },
       },
       select: { id: true },

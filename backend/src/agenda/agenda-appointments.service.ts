@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Role as Role, SessionStatus as StateAppointment } from '@prisma/client';
+import { requireClinicId } from '../access/roles.policy';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgendaConflictsService } from './agenda-conflicts.service';
 import { AgendaRecurrenceService } from './agenda-recurrence.service';
@@ -25,6 +26,7 @@ export class AgendaAppointmentsService {
   ) {}
 
   async listAppointments(user: CurrentUser, rawQuery: unknown) {
+    const clinicId = requireClinicId(user);
     const query = rawQuery && typeof rawQuery === 'object' && !Array.isArray(rawQuery)
       ? (rawQuery as Record<string, unknown>)
       : {};
@@ -38,6 +40,8 @@ export class AgendaAppointmentsService {
 
     const appointments = await this.prisma.session.findMany({
       where: {
+        patient: { clinicId },
+        professional: { clinicId },
         ...(effectiveProfessionalId ? { professionalId: effectiveProfessionalId } : {}),
         ...(patientId ? { patientId: patientId } : {}),
         ...(idSeries ? { seriesId: idSeries } : {}),
@@ -76,7 +80,8 @@ export class AgendaAppointmentsService {
       throw this.rules.accessDenied();
     }
 
-    await this.rules.validateReferences(validated.patientId, validated.professionalId, validated.packageId);
+    const clinicId = requireClinicId(user);
+    await this.rules.validateReferences(clinicId, validated.patientId, validated.professionalId, validated.packageId);
     await this.conflicts.checkConflicts(validated.professionalId, validated.patientId, [
       { startsAt: validated.startsAt, endsAt: validated.endsAt },
     ]);
@@ -188,8 +193,11 @@ export class AgendaAppointmentsService {
       throw this.rules.accessDenied();
     }
 
+    const clinicId = requireClinicId(user);
     if (nextProfessionalId && nextProfessionalId !== existing.professionalId) {
-      const targetProfessional = await this.prisma.professional.findUnique({ where: { id: nextProfessionalId } });
+      const targetProfessional = await this.prisma.professional.findFirst({
+        where: { id: nextProfessionalId, clinicId },
+      });
       if (!targetProfessional) {
         throw validationError('Dados inválidos.', [{ field: 'professionalId', message: 'Profissional não encontrada.' }]);
       }

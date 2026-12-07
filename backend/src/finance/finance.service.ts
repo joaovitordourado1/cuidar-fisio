@@ -5,6 +5,7 @@ import {
   SettlementKind,
 } from '@prisma/client';
 import { AuthenticatedRequest } from '../access/access.types';
+import { requireClinicId } from '../access/roles.policy';
 import { PrismaService } from '../prisma/prisma.service';
 import { hasUuidFormat } from '../validation/fields';
 import {
@@ -95,9 +96,11 @@ function presentEntry(record: EntryWithRelations) {
 export class FinanceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listEntries(rawQuery: Record<string, unknown>) {
+  async listEntries(user: User, rawQuery: Record<string, unknown>) {
+    const clinicId = requireClinicId(user);
     const query = parseEntriesQuery(rawQuery);
     const where: Prisma.FinancialEntryWhereInput = {
+      clinicId,
       ...(query.competenceMonth ? { competenceMonth: query.competenceMonth } : {}),
       ...(query.direction ? { direction: query.direction } : {}),
       ...(query.category ? { category: query.category } : {}),
@@ -125,11 +128,12 @@ export class FinanceService {
   }
 
   async createEntry(user: User, body: unknown, headerKey?: string) {
+    const clinicId = requireClinicId(user);
     const data = validateCreateEntry(body, headerKey);
 
     if (data.idempotencyKey) {
       const existing = await this.prisma.financialEntry.findUnique({
-        where: { idempotencyKey: data.idempotencyKey },
+        where: { clinicId_idempotencyKey: { clinicId, idempotencyKey: data.idempotencyKey } },
         include: entryInclude,
       });
       if (existing) return presentEntry(existing);
@@ -138,23 +142,32 @@ export class FinanceService {
     try {
       const created = await this.prisma.$transaction(async (tx) => {
         if (data.patientId) {
-          const patient = await tx.patient.findUnique({ where: { id: data.patientId }, select: { id: true } });
+          const patient = await tx.patient.findFirst({
+            where: { id: data.patientId, clinicId },
+            select: { id: true },
+          });
           if (!patient) throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Paciente não encontrado.', details: [{ field: 'patientId', message: 'Paciente inválido.' }] } });
         }
         if (data.professionalId) {
-          const prof = await tx.professional.findUnique({ where: { id: data.professionalId }, select: { id: true } });
+          const prof = await tx.professional.findFirst({
+            where: { id: data.professionalId, clinicId },
+            select: { id: true },
+          });
           if (!prof) throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Profissional não encontrada.', details: [{ field: 'professionalId', message: 'Profissional inválida.' }] } });
         }
         if (data.packageId) {
-          const pkg = await tx.package.findUnique({ where: { id: data.packageId }, select: { id: true, patientId: true } });
+          const pkg = await tx.package.findFirst({
+            where: { id: data.packageId, patient: { clinicId } },
+            select: { id: true, patientId: true },
+          });
           if (!pkg || (data.patientId && pkg.patientId !== data.patientId)) {
             throw new BadRequestException({ error: { code: 'VALIDATION_ERROR', message: 'Pacote inválido para o paciente.', details: [{ field: 'packageId', message: 'Pacote não encontrado ou pertence a outro paciente.' }] } });
           }
         }
         let resolvedLocation = data.serviceLocation;
         if (data.sessionId) {
-          const session = await tx.session.findUnique({
-            where: { id: data.sessionId },
+          const session = await tx.session.findFirst({
+            where: { id: data.sessionId, patient: { clinicId }, professional: { clinicId } },
             select: { id: true, patientId: true, serviceLocation: true },
           });
           if (!session || (data.patientId && session.patientId !== data.patientId)) {
@@ -167,6 +180,7 @@ export class FinanceService {
 
         return tx.financialEntry.create({
           data: {
+            clinicId,
             direction: data.direction,
             category: data.category,
             description: data.description,
@@ -189,7 +203,7 @@ export class FinanceService {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && data.idempotencyKey) {
         const existing = await this.prisma.financialEntry.findUnique({
-          where: { idempotencyKey: data.idempotencyKey },
+          where: { clinicId_idempotencyKey: { clinicId, idempotencyKey: data.idempotencyKey } },
           include: entryInclude,
         });
         if (existing) return presentEntry(existing);
@@ -199,6 +213,7 @@ export class FinanceService {
   }
 
   async createSettlement(user: User, entryId: string, body: unknown, headerKey?: string) {
+    const clinicId = requireClinicId(user);
     if (!hasUuidFormat(entryId)) {
       throw new NotFoundException({ error: { code: 'NOT_FOUND', message: 'Título financeiro não encontrado.', details: [] } });
     }
@@ -211,9 +226,9 @@ export class FinanceService {
     if (preliminaryKey) {
       const existingSettlement = await this.prisma.financialSettlement.findUnique({
         where: { idempotencyKey: preliminaryKey },
-        select: { entryId: true },
+        select: { entryId: true, entry: { select: { clinicId: true } } },
       });
-      if (existingSettlement && existingSettlement.entryId === entryId) {
+      if (existingSettlement && existingSettlement.entryId === entryId && existingSettlement.entry.clinicId === clinicId) {
         const entry = await this.prisma.financialEntry.findUniqueOrThrow({ where: { id: entryId }, include: entryInclude });
         return presentEntry(entry);
       }
@@ -221,7 +236,7 @@ export class FinanceService {
 
     try {
       const updated = await this.prisma.$transaction(async (tx) => {
-        const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "FinancialEntry" WHERE id = ${entryId}::uuid FOR UPDATE`;
+        const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "FinancialEntry" WHERE id = ${entryId}::uuid AND "clinicId" = ${clinicId}::uuid FOR UPDATE`;
         if (!locked.length) {
           throw new NotFoundException({ error: { code: 'NOT_FOUND', message: 'Título financeiro não encontrado.', details: [] } });
         }
@@ -288,6 +303,7 @@ export class FinanceService {
   }
 
   async createReversal(user: User, entryId: string, body: unknown, headerKey?: string) {
+    const clinicId = requireClinicId(user);
     if (!hasUuidFormat(entryId)) {
       throw new NotFoundException({ error: { code: 'NOT_FOUND', message: 'Título financeiro não encontrado.', details: [] } });
     }
@@ -297,16 +313,16 @@ export class FinanceService {
     if (data.idempotencyKey) {
       const existing = await this.prisma.financialSettlement.findUnique({
         where: { idempotencyKey: data.idempotencyKey },
-        select: { entryId: true },
+        select: { entryId: true, entry: { select: { clinicId: true } } },
       });
-      if (existing && existing.entryId === entryId) {
+      if (existing && existing.entryId === entryId && existing.entry.clinicId === clinicId) {
         const entry = await this.prisma.financialEntry.findUniqueOrThrow({ where: { id: entryId }, include: entryInclude });
         return presentEntry(entry);
       }
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "FinancialEntry" WHERE id = ${entryId}::uuid FOR UPDATE`;
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "FinancialEntry" WHERE id = ${entryId}::uuid AND "clinicId" = ${clinicId}::uuid FOR UPDATE`;
       if (!locked.length) {
         throw new NotFoundException({ error: { code: 'NOT_FOUND', message: 'Título financeiro não encontrado.', details: [] } });
       }
@@ -370,7 +386,8 @@ export class FinanceService {
     return presentEntry(updated);
   }
 
-  async getReconciliation(rawQuery: Record<string, unknown>) {
+  async getReconciliation(user: User, rawQuery: Record<string, unknown>) {
+    const clinicId = requireClinicId(user);
     const month = parseMonthQuery(rawQuery);
     const [yearNum, monthNum] = month.split('-').map(Number);
     const monthStart = new Date(Date.UTC(yearNum, monthNum - 1, 1));
@@ -378,12 +395,15 @@ export class FinanceService {
 
     const [competenceEntries, cashSettlements] = await Promise.all([
       this.prisma.financialEntry.findMany({
-        where: { competenceMonth: month },
+        where: { clinicId, competenceMonth: month },
         include: entryInclude,
         orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
       }),
       this.prisma.financialSettlement.findMany({
-        where: { settlementDate: { gte: monthStart, lt: nextMonthStart } },
+        where: {
+          entry: { clinicId },
+          settlementDate: { gte: monthStart, lt: nextMonthStart },
+        },
         include: {
           entry: { select: { id: true, direction: true, category: true, counterparty: true, description: true, competenceMonth: true } },
           recordedBy: { select: { id: true, name: true } },

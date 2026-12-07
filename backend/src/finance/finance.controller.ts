@@ -18,8 +18,8 @@ export class FinanceController {
   @ApiResponse({ status: 403, description: 'Acesso negado à parceira.' })
   @Get()
   @Header('Cache-Control', 'no-store')
-  getFinance(@Query() query: Record<string, unknown>) {
-    return this.finance.getReconciliation(query);
+  getFinance(@Req() req: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
+    return this.finance.getReconciliation(req.user, query);
   }
 
   @ApiOperation({ summary: 'Listar títulos financeiros manuais (a receber e a pagar) com liquidações e estornos' })
@@ -32,8 +32,8 @@ export class FinanceController {
   @ApiQuery({ name: 'patientId', required: false, type: String })
   @Get('entries')
   @Header('Cache-Control', 'no-store')
-  listEntries(@Query() query: Record<string, unknown>) {
-    return this.finance.listEntries(query);
+  listEntries(@Req() req: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
+    return this.finance.listEntries(req.user, query);
   }
 
   @ApiOperation({ summary: 'Criar título manual a receber ou a pagar (centavos inteiros, chave de idempotência opcional)' })
@@ -75,7 +75,7 @@ export class FinanceController {
   @ApiQuery({ name: 'month', required: false, type: String, description: 'Mês YYYY-MM' })
   @Get('reports/reconciliation')
   @Header('Cache-Control', 'no-store')
-  getReconciliation(@Query() query: Record<string, unknown>) {
-    return this.finance.getReconciliation(query);
+  getReconciliation(@Req() req: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
+    return this.finance.getReconciliation(req.user, query);
   }
 }
