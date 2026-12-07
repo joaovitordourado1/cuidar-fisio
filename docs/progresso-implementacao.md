@@ -83,3 +83,7 @@ Atualize junto de cada mudança, com status, commit, validação e próximo pass
 - `fix/patient-schedule-conflict`: bloqueio de horários sobrepostos para o mesmo paciente, inclusive entre profissionais, preservando conflitos anteriores. Build e nove testes de agenda passaram em banco descartável. Uma sobreposição no banco local aguarda revisão. Próximo passo: validar CI e integrar.
 
 - Commit funcional: 285d419. Branch publicada para revisão; integração e checks remotos pendentes.
+
+- `ci/vps-deployment`: CD preparado para VPS após CI bem-sucedido na main. Sintaxe do script e estrutura YAML verificadas; implantação real depende da configuração da VPS e secrets. Próximo passo: validar CI, integrar e testar no servidor.
+
+- Commit funcional: d85054f. Branch publicada para revisão; integração e checks remotos pendentes.
