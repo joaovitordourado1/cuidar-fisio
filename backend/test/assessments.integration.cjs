@@ -54,15 +54,15 @@ test('avaliações persistem e são autorizadas por paciente', async (t) => {
   try {
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
     await prisma.professional.createMany({ data: [
-      { id: professionalIds[0], name: 'Administradora Fictícia', role: 'USER' },
-      { id: professionalIds[1], name: 'Parceira Fictícia', role: 'PARTNER' },
-      { id: professionalIds[2], name: 'Outra Profissional Fictícia', role: 'PARTNER' },
+      { id: professionalIds[0], name: 'Administradora Fictícia', role: 'USER', clinicId: professionalIds[0] },
+      { id: professionalIds[1], name: 'Parceira Fictícia', role: 'PARTNER', clinicId: professionalIds[0] },
+      { id: professionalIds[2], name: 'Outra Profissional Fictícia', role: 'PARTNER', clinicId: professionalIds[0] },
     ] });
     await prisma.account.createMany({ data: [
       { username: credentials('admin').username, passwordHash, professionalId: professionalIds[0] },
       { username: credentials('partner').username, passwordHash, professionalId: professionalIds[1] },
     ] });
-    await prisma.patient.createMany({ data: patientIds.map((id) => ({ id, name: 'Paciente Fictício' })) });
+    await prisma.patient.createMany({ data: patientIds.map((id) => ({ id, clinicId: professionalIds[0], name: 'Paciente Fictício' })) });
     await prisma.patient.update({ where: { id: patientIds[0] }, data: { birthDate: new Date('1990-01-01T00:00:00Z') } });
     const visit = (id, patientId, professionalId, status) => ({ id, patientId, professionalId, status,
       startsAt: new Date('2026-02-01T12:00:00Z'), endsAt: new Date('2026-02-01T12:30:00Z'), timeZone: 'America/Fortaleza' });

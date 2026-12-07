@@ -46,8 +46,8 @@ test('financeiro manual: títulos, liquidações parciais, estornos auditados, c
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
     await prisma.professional.createMany({
       data: [
-        { id: adminId, name: 'Admin Financeiro', role: 'USER' },
-        { id: partnerId, name: 'Parceira Financeiro', role: 'PARTNER' },
+        { id: adminId, name: 'Admin Financeiro', role: 'USER', clinicId: adminId },
+        { id: partnerId, name: 'Parceira Financeiro', role: 'PARTNER', clinicId: adminId },
       ],
     });
     const adminUsername = `adm_fin_${suffix.slice(0, 8)}`;
@@ -58,7 +58,7 @@ test('financeiro manual: títulos, liquidações parciais, estornos auditados, c
         { username: partnerUsername, email: `partner-fin-${suffix}@example.test`, passwordHash, professionalId: partnerId, active: true },
       ],
     });
-    await prisma.patient.create({ data: { id: patientId, name: 'Paciente Financeiro Fictício' } });
+    await prisma.patient.create({ data: { id: patientId, clinicId: adminId, name: 'Paciente Financeiro Fictício' } });
     await prisma.package.create({ data: { id: packageId, patientId, totalSessions: 10, coverageType: 'PRIVATE' } });
     await prisma.session.create({
       data: {

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Role as Role, Session as Appointment, SessionStatus as StateAppointment } from '@prisma/client';
+import { requireClinicId } from '../access/roles.policy';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgendaConflictsService } from './agenda-conflicts.service';
 import { AgendaRulesService } from './agenda-rules.service';
@@ -42,7 +43,8 @@ export class AgendaRecurrenceService {
     const validated = this.rules.validateCreationData(body, initialDetails);
     const validMonths = repeatMonths as 1 | 2 | 3;
 
-    await this.rules.validateReferences(validated.patientId, validated.professionalId, validated.packageId);
+    const clinicId = requireClinicId(user);
+    await this.rules.validateReferences(clinicId, validated.patientId, validated.professionalId, validated.packageId);
 
     const intervals = generateWeeklyIntervals(
       validated.startsAt,

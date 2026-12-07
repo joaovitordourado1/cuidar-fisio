@@ -73,6 +73,11 @@ model Professional {
   id                    String               @id @default(uuid()) @db.Uuid
   name                  String
   role                  Role
+  clinicId              String?              @db.Uuid
+  clinic                Professional?        @relation("ClinicMembers", fields: [clinicId], references: [id], onDelete: Restrict)
+  clinicMembers         Professional[]       @relation("ClinicMembers")
+  clinicPatients        Patient[]            @relation("ClinicPatients")
+  clinicFinancialEntries FinancialEntry[]    @relation("ClinicFinancialEntries")
   sessions              Session[]            @relation("SessionProfessional")
   statusUpdatedSessions Session[]            @relation("SessionStatusUpdatedBy")
   statusChanges         SessionStatusChange[]
@@ -87,6 +92,8 @@ model Professional {
   financialEntries      FinancialEntry[]      @relation("FinancialEntryProfessional")
   createdFinancialEntries FinancialEntry[]    @relation("FinancialEntryCreatedBy")
   financialSettlements  FinancialSettlement[] @relation("FinancialSettlementRecordedBy")
+
+  @@index([clinicId, role])
 }
 
 model Account {
@@ -112,18 +119,23 @@ model AuthSession {
 }
 
 model Patient {
-  id          String          @id @default(uuid()) @db.Uuid
-  name        String
-  birthDate   DateTime?       @db.Date
-  cpf         String?         @unique @db.VarChar(11)
-  phone       String?         @db.VarChar(11)
-  address     String?
-  guardian    String?
+  id               String           @id @default(uuid()) @db.Uuid
+  clinicId         String           @db.Uuid
+  name             String
+  birthDate        DateTime?        @db.Date
+  cpf              String?          @db.VarChar(11)
+  phone            String?          @db.VarChar(11)
+  address          String?
+  guardian         String?
+  clinic           Professional     @relation("ClinicPatients", fields: [clinicId], references: [id], onDelete: Restrict)
   packages         Package[]
   sessions         Session[]
   series           SessionSeries[]
   assessments      Assessment[]
   financialEntries FinancialEntry[]
+
+  @@unique([clinicId, cpf])
+  @@index([clinicId, name])
 }
 
 model Assessment {
@@ -319,6 +331,7 @@ model EvolutionRevision {
 
 model FinancialEntry {
   id              String                  @id @default(uuid()) @db.Uuid
+  clinicId        String                  @db.Uuid
   direction       FinancialEntryDirection
   category        FinancialEntryCategory
   description     String
@@ -331,9 +344,10 @@ model FinancialEntry {
   professionalId  String?                 @db.Uuid
   packageId       String?                 @db.Uuid
   sessionId       String?                 @db.Uuid
-  idempotencyKey  String?                 @unique
+  idempotencyKey  String?
   createdById     String                  @db.Uuid
   createdAt       DateTime                @default(now()) @db.Timestamptz(3)
+  clinic          Professional            @relation("ClinicFinancialEntries", fields: [clinicId], references: [id], onDelete: Restrict)
   patient         Patient?                @relation(fields: [patientId], references: [id], onDelete: Restrict)
   professional    Professional?           @relation("FinancialEntryProfessional", fields: [professionalId], references: [id], onDelete: Restrict)
   package         Package?                @relation(fields: [packageId], references: [id], onDelete: Restrict)
@@ -341,6 +355,9 @@ model FinancialEntry {
   createdBy       Professional            @relation("FinancialEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   settlements     FinancialSettlement[]
 
+  @@unique([clinicId, idempotencyKey])
+  @@index([clinicId, competenceMonth, direction])
+  @@index([clinicId, dueDate])
   @@index([competenceMonth, direction])
   @@index([dueDate])
   @@index([patientId])

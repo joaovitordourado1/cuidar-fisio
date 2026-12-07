@@ -5,21 +5,32 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { Prisma, Role } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
 import { hasUuidFormat } from '../validation/fields';
 import { AuthenticatedRequest } from './access.types';
 import { normalizeUsername } from './jwt.config';
-import { ALL_ROLES, canManageRole, getManageableRoles } from './roles.policy';
+import { ALL_ROLES, canManageRole, getManageableRoles, requireClinicId } from './roles.policy';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_BYTES = 1024;
 
+const accountWithClinicInclude = {
+  professional: {
+    include: {
+      clinic: { select: { id: true, name: true } },
+    },
+  },
+} satisfies Prisma.AccountInclude;
+
 export interface SerializedManagedUser {
   id: string;
   professionalId: string;
+  clinicId: string | null;
+  clinicName: string | null;
   name: string;
   username: string;
   email: string | null;
@@ -37,15 +48,16 @@ export class UsersService {
       throw this.forbidden();
     }
 
+    const clinicScope = actor.role === Role.USER ? { clinicId: requireClinicId(actor) } : {};
+
     const accounts = await this.prisma.account.findMany({
       where: {
         professional: {
           role: { in: allowedRoles },
+          ...clinicScope,
         },
       },
-      include: {
-        professional: true,
-      },
+      include: accountWithClinicInclude,
       orderBy: [{ professional: { role: 'asc' } }, { professional: { name: 'asc' } }],
     });
 
@@ -61,7 +73,7 @@ export class UsersService {
     }
 
     const body = input as Record<string, unknown>;
-    const allowedKeys = new Set(['name', 'username', 'password', 'role', 'email']);
+    const allowedKeys = new Set(['name', 'username', 'password', 'role', 'email', 'clinicId']);
     const unknownKeys = Object.keys(body).filter((key) => !allowedKeys.has(key));
     if (unknownKeys.length > 0) {
       throw this.validationError(
@@ -133,14 +145,55 @@ export class UsersService {
       });
     }
 
+    const newProfessionalId = randomUUID();
+    let targetClinicId: string | null = null;
+    if (targetRole === Role.USER) {
+      if (body.clinicId !== undefined && body.clinicId !== null && body.clinicId !== '') {
+        throw this.validationError([
+          { field: 'clinicId', message: 'Uma conta USER cria sua própria clínica independente.' },
+        ]);
+      }
+      targetClinicId = newProfessionalId;
+    } else if (targetRole === Role.ADMIN) {
+      if (body.clinicId !== undefined && body.clinicId !== null && body.clinicId !== '') {
+        throw this.validationError([
+          { field: 'clinicId', message: 'Contas ADMIN não pertencem a uma clínica.' },
+        ]);
+      }
+      targetClinicId = null;
+    } else if (targetRole === Role.PARTNER) {
+      if (actor.role === Role.USER) {
+        targetClinicId = requireClinicId(actor);
+      } else {
+        const rawClinicId = typeof body.clinicId === 'string' ? body.clinicId.trim() : '';
+        if (!hasUuidFormat(rawClinicId)) {
+          throw this.validationError([
+            { field: 'clinicId', message: 'Selecione a clínica responsável pelo parceiro.' },
+          ]);
+        }
+        const clinicOwner = await this.prisma.professional.findFirst({
+          where: { id: rawClinicId, role: Role.USER },
+          select: { id: true },
+        });
+        if (!clinicOwner) {
+          throw this.validationError([
+            { field: 'clinicId', message: 'Clínica responsável não encontrada.' },
+          ]);
+        }
+        targetClinicId = clinicOwner.id;
+      }
+    }
+
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
 
     try {
       const created = await this.prisma.$transaction(async (tx) => {
         const professional = await tx.professional.create({
           data: {
+            id: newProfessionalId,
             name,
             role: targetRole,
+            clinicId: targetClinicId,
           },
         });
         return tx.account.create({
@@ -150,7 +203,7 @@ export class UsersService {
             passwordHash,
             professionalId: professional.id,
           },
-          include: { professional: true },
+          include: accountWithClinicInclude,
         });
       });
 
@@ -189,7 +242,7 @@ export class UsersService {
 
     const target = await this.prisma.account.findUnique({
       where: { id: accountId },
-      include: { professional: true },
+      include: accountWithClinicInclude,
     });
     if (!target) {
       throw this.notFound();
@@ -197,6 +250,10 @@ export class UsersService {
 
     if (!canManageRole(actor.role, target.professional.role)) {
       throw this.forbidden();
+    }
+
+    if (actor.role === Role.USER && target.professional.clinicId !== requireClinicId(actor)) {
+      throw this.notFound();
     }
 
     if (target.id === actor.accountId && !body.active) {
@@ -209,7 +266,7 @@ export class UsersService {
       const account = await tx.account.update({
         where: { id: target.id },
         data: { active: body.active as boolean },
-        include: { professional: true },
+        include: accountWithClinicInclude,
       });
       if (!body.active) {
         await tx.authSession.deleteMany({ where: { accountId: target.id } });
@@ -234,7 +291,7 @@ export class UsersService {
     }
 
     const body = input as Record<string, unknown>;
-    const allowedKeys = new Set(['name', 'username', 'password', 'role', 'email']);
+    const allowedKeys = new Set(['name', 'username', 'password', 'role', 'email', 'clinicId']);
     const keys = Object.keys(body);
     const unknownKeys = keys.filter((key) => !allowedKeys.has(key));
     if (unknownKeys.length > 0) {
@@ -251,7 +308,7 @@ export class UsersService {
 
     const target = await this.prisma.account.findUnique({
       where: { id: accountId },
-      include: { professional: true },
+      include: accountWithClinicInclude,
     });
     if (!target) {
       throw this.notFound();
@@ -259,6 +316,10 @@ export class UsersService {
 
     if (!canManageRole(actor.role, target.professional.role)) {
       throw this.forbidden();
+    }
+
+    if (actor.role === Role.USER && target.professional.clinicId !== requireClinicId(actor)) {
+      throw this.notFound();
     }
 
     const details: { field: string; message: string }[] = [];
@@ -355,8 +416,12 @@ export class UsersService {
         ]);
       }
       if (nextRole !== target.professional.role) {
-        professionalData.role = nextRole;
-        shouldRevokeSessions = true;
+        throw this.validationError([
+          {
+            field: 'role',
+            message: 'Não é permitido alterar o papel de acesso após a criação da conta.',
+          },
+        ]);
       }
     }
 
@@ -380,11 +445,11 @@ export class UsersService {
             ? await tx.account.update({
                 where: { id: target.id },
                 data: accountData,
-                include: { professional: true },
+                include: accountWithClinicInclude,
               })
             : await tx.account.findUniqueOrThrow({
                 where: { id: target.id },
-                include: { professional: true },
+                include: accountWithClinicInclude,
               });
         if (shouldRevokeSessions) {
           await tx.authSession.deleteMany({ where: { accountId: target.id } });
@@ -408,11 +473,13 @@ export class UsersService {
   }
 
   private serialize(
-    account: Prisma.AccountGetPayload<{ include: { professional: true } }>,
+    account: Prisma.AccountGetPayload<{ include: typeof accountWithClinicInclude }>,
   ): SerializedManagedUser {
     return {
       id: account.id,
       professionalId: account.professional.id,
+      clinicId: account.professional.clinicId,
+      clinicName: account.professional.clinic?.name ?? null,
       name: account.professional.name,
       username: account.username,
       email: account.email,

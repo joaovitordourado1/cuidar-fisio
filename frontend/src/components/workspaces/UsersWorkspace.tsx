@@ -41,9 +41,11 @@ export function UsersWorkspace({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<Role>(defaultRoles[0] || 'PARTNER');
+  const [clinicId, setClinicId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const clinicUsers = users.filter((item) => item.role === 'USER');
 
   const reloadUsers = useCallback(async () => {
     setLoading(true);
@@ -76,6 +78,7 @@ export function UsersWorkspace({
     setEmail('');
     setPassword('');
     setRole(allowedRoles[0] || 'PARTNER');
+    setClinicId(clinicUsers[0]?.professionalId ?? '');
     setFormError('');
     setModalOpen(true);
   };
@@ -87,6 +90,7 @@ export function UsersWorkspace({
     setEmail(target.email ?? '');
     setPassword('');
     setRole(target.role);
+    setClinicId(target.clinicId ?? '');
     setFormError('');
     setModalOpen(true);
   };
@@ -114,12 +118,17 @@ export function UsersWorkspace({
         closeModal();
         await reloadUsers();
       } else {
+        const selectedClinicId =
+          userRole === 'ADMIN' && role === 'PARTNER'
+            ? clinicId || clinicUsers[0]?.professionalId || ''
+            : undefined;
         await onCreateUser({
           name,
           username,
           password,
           role,
           ...(email.trim() ? { email: email.trim() } : {}),
+          ...(selectedClinicId ? { clinicId: selectedClinicId } : {}),
         });
         closeModal();
         await reloadUsers();
@@ -201,6 +210,9 @@ export function UsersWorkspace({
                     <p>
                       @{item.username}
                       {item.email ? ` · ${item.email}` : ''}
+                      {userRole === 'ADMIN' && item.role === 'PARTNER' && item.clinicName
+                        ? ` · Clínica: ${item.clinicName}`
+                        : ''}
                     </p>
                   </div>
                   <StatusPill label={getRoleLabel(item.role)} tone={getRoleBadgeTone(item.role)} />
@@ -322,11 +334,14 @@ export function UsersWorkspace({
               <select
                 id="user-form-role"
                 value={role}
-                disabled={
-                  allowedRoles.length <= 1 ||
-                  (editingUser !== null && editingUser.professionalId === currentUserId)
-                }
-                onChange={(e) => setRole(e.target.value as Role)}
+                disabled={allowedRoles.length <= 1 || editingUser !== null}
+                onChange={(e) => {
+                  const nextRole = e.target.value as Role;
+                  setRole(nextRole);
+                  if (nextRole === 'PARTNER' && !clinicId && clinicUsers[0]) {
+                    setClinicId(clinicUsers[0].professionalId);
+                  }
+                }}
               >
                 {allowedRoles.map((optionRole) => (
                   <option key={optionRole} value={optionRole}>
@@ -335,6 +350,27 @@ export function UsersWorkspace({
                 ))}
               </select>
             </FormField>
+
+            {userRole === 'ADMIN' && !editingUser && role === 'PARTNER' && (
+              <FormField label="Clínica responsável" htmlFor="user-form-clinic">
+                <select
+                  id="user-form-clinic"
+                  value={clinicId || clinicUsers[0]?.professionalId || ''}
+                  onChange={(e) => setClinicId(e.target.value)}
+                  required
+                >
+                  {clinicUsers.length === 0 ? (
+                    <option value="">Cadastre uma conta de clínica (USER) primeiro</option>
+                  ) : (
+                    clinicUsers.map((clinicUser) => (
+                      <option key={clinicUser.professionalId} value={clinicUser.professionalId}>
+                        {clinicUser.name} (@{clinicUser.username})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </FormField>
+            )}
 
             <FormField label="E-mail (opcional)" htmlFor="user-form-email">
               <input

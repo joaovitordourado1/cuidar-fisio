@@ -1,5 +1,6 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Role as Role, Session as Appointment, SessionStatus as StateAppointment, ServiceLocation } from '@prisma/client';
+import { requireClinicId } from '../access/roles.policy';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgendaConflictsService } from './agenda-conflicts.service';
 import { SerializedSession, CurrentUser } from './agenda.types';
@@ -83,8 +84,19 @@ export class AgendaRulesService {
   }
 
   async findAppointmentAuthorized(user: CurrentUser, appointmentId: string): Promise<Appointment> {
-    const appointment = await this.prisma.session.findUnique({ where: { id: appointmentId } });
-    if (!appointment) {
+    const clinicId = requireClinicId(user);
+    const appointment = await this.prisma.session.findUnique({
+      where: { id: appointmentId },
+      include: {
+        patient: { select: { clinicId: true } },
+        professional: { select: { clinicId: true } },
+      },
+    });
+    if (
+      !appointment ||
+      appointment.patient.clinicId !== clinicId ||
+      appointment.professional.clinicId !== clinicId
+    ) {
       throw new NotFoundException({ error: { code: 'NOT_FOUND', message: 'Sessão não encontrada.', details: [] } });
     }
     if (user.role === Role.PARTNER && appointment.professionalId !== user.professionalId) {
@@ -93,10 +105,15 @@ export class AgendaRulesService {
     return appointment;
   }
 
-  async validateReferences(patientId: string, professionalId: string, packageId: string | null) {
+  async validateReferences(
+    clinicId: string,
+    patientId: string,
+    professionalId: string,
+    packageId: string | null,
+  ) {
     const [patient, professional, packageRecord] = await Promise.all([
-      this.prisma.patient.findUnique({ where: { id: patientId } }),
-      this.prisma.professional.findUnique({ where: { id: professionalId } }),
+      this.prisma.patient.findFirst({ where: { id: patientId, clinicId } }),
+      this.prisma.professional.findFirst({ where: { id: professionalId, clinicId } }),
       packageId ? this.prisma.package.findUnique({ where: { id: packageId } }) : Promise.resolve(null),
     ]);
     const details: FieldDetail[] = [];

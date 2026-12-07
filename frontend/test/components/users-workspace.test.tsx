@@ -171,4 +171,60 @@ describe('UsersWorkspace', () => {
       'Nome de usuário ou e-mail já está em uso.',
     );
   });
+
+  it('exibe seletor de clínica responsável quando ADMIN cria um PARTNER e mostra a clínica na listagem', async () => {
+    const user = userEvent.setup();
+    const clinicUser: ManagedUserApi = {
+      id: 'acc-clinic-1',
+      professionalId: 'prof-clinic-1',
+      clinicId: 'prof-clinic-1',
+      clinicName: 'Clínica Paula',
+      name: 'Clínica Paula',
+      username: 'paula',
+      email: 'paula@example.test',
+      role: 'USER',
+      active: true,
+    };
+    const partnerWithClinic: ManagedUserApi = {
+      ...partnerUser,
+      clinicId: clinicUser.professionalId,
+      clinicName: clinicUser.name,
+    };
+    const onCreateUser = vi.fn(async () => partnerWithClinic);
+
+    render(
+      <UsersWorkspace
+        currentUserId="prof-admin-1"
+        userRole="ADMIN"
+        apiOnline={true}
+        onLoadUsers={async () => ({
+          items: [clinicUser, partnerWithClinic],
+          allowedRolesToCreate: ['ADMIN', 'USER', 'PARTNER'],
+        })}
+        onCreateUser={onCreateUser}
+        onUpdateUser={vi.fn()}
+        onToggleUserStatus={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText(/Clínica: Clínica Paula/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '＋ Novo usuário' }));
+    await user.type(screen.getByLabelText('Nome completo'), 'Dra. Nova Parceira');
+    await user.type(screen.getByLabelText('Nome de usuário (login)'), 'nova.parceira');
+    await user.type(screen.getByLabelText('Senha inicial (mín. 8 caracteres)'), 'SenhaForte123!');
+    await user.selectOptions(screen.getByLabelText('Papel de acesso'), 'PARTNER');
+    expect(screen.getByLabelText('Clínica responsável')).toHaveValue('prof-clinic-1');
+    await user.click(screen.getByRole('button', { name: 'Criar conta' }));
+
+    await waitFor(() => {
+      expect(onCreateUser).toHaveBeenCalledWith({
+        name: 'Dra. Nova Parceira',
+        username: 'nova.parceira',
+        password: 'SenhaForte123!',
+        role: 'PARTNER',
+        clinicId: 'prof-clinic-1',
+      });
+    });
+  });
 });

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Role as Role, SessionStatus as StateAppointment } from '@prisma/client';
+import { requireClinicId } from '../access/roles.policy';
 import { PackagesService } from '../packages/packages.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgendaRecurrenceService } from './agenda-recurrence.service';
@@ -37,7 +38,7 @@ export class AgendaAttendanceService {
       if (!reason) throw validationError('Dados inválidos.', [{ field: 'reason', message: 'Informe a justificativa da correção.' }]);
     }
     const packageId = body.packageId as string | null;
-    await this.rules.validateReferences(existing.patientId, existing.professionalId, packageId);
+    await this.rules.validateReferences(requireClinicId(user), existing.patientId, existing.professionalId, packageId);
     if (existing.packageId === packageId) return this.rules.serializeAppointment(existing);
     const now = new Date();
     try {

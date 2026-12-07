@@ -16,6 +16,7 @@ export interface AuthenticatedRequest {
   user: {
     accountId: string;
     professionalId: string;
+    clinicId: string | null;
     username: string;
     name: string;
     role: Role;

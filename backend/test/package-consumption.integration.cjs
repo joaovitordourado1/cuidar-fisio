@@ -54,8 +54,8 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
   try {
     await prisma.professional.createMany({
       data: [
-        { id: adminId, name: 'Paula Administradora', role: 'USER' },
-        { id: idPartner, name: 'Beatriz Parceira', role: 'PARTNER' },
+        { id: adminId, name: 'Paula Administradora', role: 'USER', clinicId: adminId },
+        { id: idPartner, name: 'Beatriz Parceira', role: 'PARTNER', clinicId: adminId },
       ],
     });
     await prisma.account.createMany({
@@ -66,8 +66,8 @@ test('pacotes e consumo de sessões (US08–US09): saldo, falta em convênio, de
     });
     await prisma.patient.createMany({
       data: [
-        { id: healthPlanPatientId, name: 'Helena Convênio' },
-        { id: privatePatientId, name: 'Miguel Particular' },
+        { id: healthPlanPatientId, clinicId: adminId, name: 'Helena Convênio' },
+        { id: privatePatientId, clinicId: adminId, name: 'Miguel Particular' },
       ],
     });
 

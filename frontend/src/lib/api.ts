@@ -165,6 +165,7 @@ export const agendaApi = {
         password: payload.password,
         role: payload.role,
         ...(payload.email?.trim() ? { email: payload.email.trim() } : {}),
+        ...(payload.clinicId ? { clinicId: payload.clinicId } : {}),
       },
     });
   },

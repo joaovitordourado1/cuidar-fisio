@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { AssessmentType, Prisma, Role, SessionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedRequest } from '../access/access.types';
+import { requireClinicId } from '../access/roles.policy';
 import { type AssessmentMeasurement, validateAmendmentMeta, validateAssessment, validateAssessmentAmendment } from './assessment.validation';
 import { resolveCivilDayInterval } from '../agenda/agenda.validation';
 
@@ -93,13 +94,25 @@ export class AssessmentsService {
   private async patientAuthorized(tx: Prisma.TransactionClient, patientId: string, user: User) {
     if (
       !hasUuidFormat(patientId) ||
-      (user.role !== Role.ADMIN && user.role !== Role.USER && user.role !== Role.PARTNER)
+      (user.role !== Role.USER && user.role !== Role.PARTNER)
     )
       return notFound();
+    const clinicId = requireClinicId(user);
     const patient = await tx.patient.findFirst({
-      where: { id: patientId, ...(user.role === Role.PARTNER ? {
-        sessions: { some: { professionalId: user.professionalId, status: { not: SessionStatus.CANCELLED } } },
-      } : {}) },
+      where: {
+        id: patientId,
+        clinicId,
+        ...(user.role === Role.PARTNER
+          ? {
+              sessions: {
+                some: {
+                  professionalId: user.professionalId,
+                  status: { not: SessionStatus.CANCELLED },
+                },
+              },
+            }
+          : {}),
+      },
       select: { id: true, birthDate: true },
     });
     if (!patient) return notFound();

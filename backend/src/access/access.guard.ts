@@ -76,9 +76,23 @@ export class AccessGuard implements CanActivate {
       throw this.unauthenticated();
     }
 
+    const resolvedClinicId =
+      professional.role === Role.USER
+        ? professional.id
+        : professional.role === Role.PARTNER
+          ? professional.clinicId
+          : null;
+    if (
+      (professional.role === Role.USER || professional.role === Role.PARTNER) &&
+      !resolvedClinicId
+    ) {
+      throw this.unauthenticated();
+    }
+
     request.user = {
       accountId: session.accountId,
       professionalId: professional.id,
+      clinicId: resolvedClinicId,
       username: session.account.username,
       name: professional.name,
       role: professional.role,

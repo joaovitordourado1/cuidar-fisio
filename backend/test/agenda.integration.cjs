@@ -56,9 +56,9 @@ test('agenda: consulta por semana e data, agendamento com duração variável, c
   try {
     await prisma.professional.createMany({
       data: [
-        { id: adminId, name: 'Paula Administradora', role: 'USER' },
-        { id: idPartner, name: 'Beatriz Parceira', role: 'PARTNER' },
-        { id: otherPartnerId, name: 'Outra Parceira', role: 'PARTNER' },
+        { id: adminId, name: 'Paula Administradora', role: 'USER', clinicId: adminId },
+        { id: idPartner, name: 'Beatriz Parceira', role: 'PARTNER', clinicId: adminId },
+        { id: otherPartnerId, name: 'Outra Parceira', role: 'PARTNER', clinicId: adminId },
       ],
     });
     await prisma.account.createMany({
@@ -69,8 +69,8 @@ test('agenda: consulta por semana e data, agendamento com duração variável, c
     });
     await prisma.patient.createMany({
       data: [
-        { id: idPatientA, name: 'Helena Fictícia' },
-        { id: idPatientB, name: 'Miguel Fictício' },
+        { id: idPatientA, clinicId: adminId, name: 'Helena Fictícia' },
+        { id: idPatientB, clinicId: adminId, name: 'Miguel Fictício' },
       ],
     });
     await prisma.package.createMany({
